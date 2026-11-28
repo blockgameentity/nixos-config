@@ -283,6 +283,15 @@
                 python3 -m unittest -v test_preflight test_public_secrets test_storage
                 touch $out
               '';
+          storage-benchmark-tests =
+            pkgs.runCommand "storage-benchmark-tests"
+              { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                cp -r ${./benchmarks/storage} suite
+                cd suite
+                python3 -m unittest -v test_run
+                touch $out
+              '';
           runner-tests =
             pkgs.runCommand "runner-tests"
               {
