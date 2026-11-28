@@ -7,10 +7,13 @@
   config,
   lib,
   pkgs,
+  nixpkgs-nextest,
   ...
-}: let
+}:
+let
   cfg = config.desu;
-in {
+in
+{
   options.desu.primaryUser = lib.mkOption {
     type = lib.types.str;
     default = "desu";
@@ -22,7 +25,10 @@ in {
   };
 
   config = {
-    nix.settings.experimental-features = [ "nix-command" "flakes" ];
+    nix.settings.experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
 
     # Danish keyboard, English language, Danish money.
     #
@@ -89,6 +95,7 @@ in {
     home-manager = {
       useGlobalPkgs = true;
       useUserPackages = true;
+      extraSpecialArgs = { inherit nixpkgs-nextest; };
       # A pre-existing ~/.config/... file is moved aside instead of failing the
       # activation; delete the *.hm-backup copies once a host looks right.
       backupFileExtension = "hm-backup";
