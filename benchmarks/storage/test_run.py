@@ -8,7 +8,11 @@ from run import COMBINATIONS, cargo_command, validate_root
 
 class BenchmarkTests(unittest.TestCase):
     def test_full_matrix(self):
-        self.assertEqual(len(COMBINATIONS), 13)
+        self.assertEqual(set(COMBINATIONS), {
+            ("local", "local", "local"),
+            ("nfs", "remote", "local"), ("nfs", "local", "remote"), ("nfs", "remote", "remote"),
+            ("webdav", "local", "remote"), ("webdav", "remote", "local"), ("webdav", "remote", "remote"),
+        })
         self.assertIn(("local", "local", "local"), COMBINATIONS)
         self.assertIn(("webdav", "remote", "remote"), COMBINATIONS)
         self.assertIn(("nfs", "remote", "local"), COMBINATIONS)
