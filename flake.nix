@@ -268,7 +268,7 @@
               ''
                 cp -r ${./scripts} scripts
                 cd scripts
-                python3 -m unittest -v test_preflight test_public_secrets
+                python3 -m unittest -v test_preflight test_public_secrets test_storage
                 touch $out
               '';
           runner-tests =

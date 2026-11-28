@@ -8,6 +8,7 @@
     ../../modules/apps.nix
     ../../modules/backup.nix
     ../../modules/btrfs.nix
+    ../../modules/storage.nix
     ../../modules/memory.nix
     ../../modules/maintenance.nix
     ttml.nixosModules.default
