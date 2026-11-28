@@ -40,35 +40,93 @@ in {
         on the server, for example).
       '';
     };
-  };
 
-  config = {
-    # Hard rule, not a default: a host that tries `zramSwap.enable = true`
-    # fails evaluation instead of silently running two compressors on top of
-    # each other.
-    zramSwap.enable = false;
+    protectSession = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Workstation policy: nothing the user is working in is killed for
+        memory. Under pressure the work slows down instead.
 
-    boot.zswap = {
-      enable = true;
-      # zstd: best ratio, and the swap-out path is not latency critical here.
-      compressor = "zstd";
-      maxPoolPercent = 25;
-      shrinkerEnabled = true;
+        - systemd-oomd is off. Ghostty puts every terminal in its own scope
+          with `ManagedOOMMemoryPressure=kill`, so with oomd running, 30 s of
+          heavy pressure (a cargo gate, a big link) kills that terminal and
+          everything in it.
+        - The login session (compositor, terminal emulator, bars, portals)
+          keeps `sessionMemoryLow` resident. With swappiness 100 the kernel
+          otherwise swaps the compositor and Ghostty out like anything else,
+          and a GUI process waiting on swap-in stops reading its Wayland
+          socket.
+        - Nix builds are throttled at `MemoryHigh` rather than allowed to push
+          the session out, and are the kernel OOM killer's first choice if
+          RAM and swap are both exhausted: a failed build can be rerun.
+      '';
     };
 
-    swapDevices = lib.mkIf (cfg.swapFile != null) [
-      {
-        device = cfg.swapFile;
-        size = cfg.swapSizeMiB;
-      }
-    ];
-
-    boot.kernel.sysctl = {
-      # With zswap, swapped pages are still in RAM (compressed), so pushing
-      # anonymous pages out early is cheap. 100 also keeps page cache for I/O.
-      "vm.swappiness" = 100;
-      # zswap works on single pages; readahead clusters only add latency.
-      "vm.page-cluster" = 0;
+    sessionMemoryLow = lib.mkOption {
+      type = lib.types.str;
+      default = "3G";
+      description = ''
+        Memory the login session keeps resident under pressure (cgroup
+        memory.low on session-*.scope and on each parent slice). The desktop
+        session sits around 1 GiB with Wayfire, Ghostty, Xwayland and the bars.
+      '';
     };
   };
+
+  config = lib.mkMerge [
+    (lib.mkIf cfg.protectSession {
+      systemd.oomd.enable = false;
+
+      # memory.low protects only as far as every ancestor protects too, so the
+      # whole chain user.slice -> user-UID.slice -> session-N.scope carries it.
+      # memory_recursiveprot (systemd's default cgroup2 mount option) hands a
+      # parent's unclaimed protection on to its other children.
+      systemd.units = lib.genAttrs ["user.slice" "user-.slice" "session-.scope"] (name: {
+        overrideStrategy = "asDropin";
+        text = ''
+          [${
+            if lib.hasSuffix ".scope" name
+            then "Scope"
+            else "Slice"
+          }]
+          MemoryLow=${cfg.sessionMemoryLow}
+        '';
+      });
+
+      systemd.services.nix-daemon.serviceConfig = {
+        MemoryHigh = "75%";
+        OOMScoreAdjust = 500;
+      };
+    })
+    {
+      # Hard rule, not a default: a host that tries `zramSwap.enable = true`
+      # fails evaluation instead of silently running two compressors on top of
+      # each other.
+      zramSwap.enable = false;
+
+      boot.zswap = {
+        enable = true;
+        # zstd: best ratio, and the swap-out path is not latency critical here.
+        compressor = "zstd";
+        maxPoolPercent = 25;
+        shrinkerEnabled = true;
+      };
+
+      swapDevices = lib.mkIf (cfg.swapFile != null) [
+        {
+          device = cfg.swapFile;
+          size = cfg.swapSizeMiB;
+        }
+      ];
+
+      boot.kernel.sysctl = {
+        # With zswap, swapped pages are still in RAM (compressed), so pushing
+        # anonymous pages out early is cheap. 100 also keeps page cache for I/O.
+        "vm.swappiness" = 100;
+        # zswap works on single pages; readahead clusters only add latency.
+        "vm.page-cluster" = 0;
+      };
+    }
+  ];
 }

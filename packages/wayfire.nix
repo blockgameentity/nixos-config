@@ -36,6 +36,10 @@ in
     patches = (old.patches or []) ++ [
       ../patches/wayfire-3171-transformed-outputs.patch
       ../patches/wayfire-renai-decorations.patch
+      # Wayland clients get a 16 MiB connection buffer instead of 4 KiB, so a
+      # briefly stalled client is not disconnected (it closed every Ghostty
+      # window seven times between 24 and 28 Nov).
+      ../patches/wayfire-client-buffer-size.patch
     ];
 
     # The wf-config subproject needs GLM's headers; nixpkgs' 0.10 derivation did

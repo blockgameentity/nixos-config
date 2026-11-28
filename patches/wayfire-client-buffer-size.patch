@@ -1,0 +1,17 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index a1edd55..f44c7fe 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -411,6 +411,12 @@ int main(int argc, char *argv[])
+     /* First create display and initialize safe-list's event loop, so that
+      * wf objects (which depend on safe-list) can work */
+     auto display = wl_display_create();
++    /* libwayland disconnects a client whose connection buffer overflows, and its
++     * default cap is 4 KiB: a client that stops reading briefly while a
++     * high-rate pointer moves over it (a terminal busy rendering, a page swapped
++     * out) is killed with "Data too big for buffer". Buffers grow on demand, so a
++     * large cap costs memory only while a client is actually behind. */
++    wl_display_set_default_max_buffer_size(display, 16 * 1024 * 1024);
+     auto& core   = wf::compositor_core_impl_t::allocate_core();
+ 
+     core.argc = argc;

@@ -76,6 +76,8 @@
   # zswap + one swap file on / (modules/memory.nix). Generous: this machine
   # ran ~25 GiB of swap on the old install, and zswap keeps the hot part in RAM.
   desu.memory.swapSizeMiB = 65536;
+  # Nothing in the session is killed for memory; see modules/memory.nix.
+  desu.memory.protectSession = true;
 
   system.stateVersion = "26.05";
 }
