@@ -92,6 +92,10 @@
   # authority" and never shows a prompt. The agent that answers the prompt is
   # wired separately: home/wayfire.nix and the [autostart] line in wayfire.ini.
   security.polkit.enable = true;
+  # Enabling polkit alone only starts the authority; pkexec is a separate,
+  # disabled-by-default setuid wrapper. Mission Center's setup script needs
+  # /run/wrappers/bin/pkexec, not the unprivileged binary in the system profile.
+  security.wrappers.pkexec.enable = lib.mkForce true;
 
   # Storage for the file managers. Dolphin mounts through Solid -> the
   # org.freedesktop.UDisks2 D-Bus API, and nautilus through gvfs, so without

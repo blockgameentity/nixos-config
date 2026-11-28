@@ -13,6 +13,7 @@
     ../../modules/cachyos.nix
     ../../modules/btrfs.nix
     ../../modules/memory.nix
+    ../../modules/nfs-clients.nix
   ];
 
   networking.hostName = "laptop";

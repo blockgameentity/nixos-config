@@ -32,9 +32,9 @@
     # Real origin IP(s), one CIDR per line, never written to git or the Nix store.
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
-  # No automatic backup target is configured. modules/backup.nix remains available
-  # for a future local, SFTP, or other destination; do not enable it without one.
-  # The USB migration backup and Bitwarden remain the only independent copies.
+  # Deliberate operating policy: no automatic backup service. The optional module
+  # is retained for compatibility and must not be enabled by deployment checks.
+  # RAID1 and encrypted cloud overflow are primary storage, not independent copies.
   desu.backup.enable = false;
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).

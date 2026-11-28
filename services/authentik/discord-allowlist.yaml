@@ -1,0 +1,44 @@
+version: 1
+metadata:
+  name: Discord immutable-ID access control
+entries:
+  - model: authentik_policies_expression.expressionpolicy
+    id: discord-id-allowlist
+    identifiers:
+      name: discord-id-allowlist
+    attrs:
+      expression: |
+        info = context.get("oauth_userinfo")
+        if not isinstance(info, dict):
+            ak_message("Discord profile unavailable; access denied.")
+            return False
+        discord_id = info.get("id")
+        if not isinstance(discord_id, str) or not discord_id.isdigit():
+            ak_message("Discord user ID unavailable; access denied.")
+            return False
+        try:
+            with open("/run/secrets/discord-allowlist", encoding="utf-8") as stream:
+                approved = {
+                    line.strip() for line in stream
+                    if line.strip() and not line.lstrip().startswith("#")
+                }
+        except (OSError, UnicodeError):
+            ak_message("Account allowlist unavailable; access denied.")
+            return False
+        return discord_id in approved
+  - model: authentik_sources_oauth.oauthsource
+    id: discord
+    identifiers:
+      slug: discord
+    attrs:
+      name: Discord
+      provider_type: discord
+      enabled: true
+      consumer_key: !Env DISCORD_CLIENT_ID
+      consumer_secret: !Env DISCORD_CLIENT_SECRET
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf discord
+      policy: !KeyOf discord-id-allowlist
+      order: 0

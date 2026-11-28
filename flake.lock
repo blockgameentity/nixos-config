@@ -43,6 +43,44 @@
         "type": "github"
       }
     },
+    "crane": {
+      "locked": {
+        "lastModified": 1787326676,
+        "narHash": "sha256-lWhBbBvC05/xwivKBBiM2YNizpmgqCgyOIzomvRuwxs=",
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "32daa78aa882b7a43c508d1d5a5ad18a7968d731",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "32daa78aa882b7a43c508d1d5a5ad18a7968d731",
+        "type": "github"
+      }
+    },
+    "fenix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "rust-analyzer-src": "rust-analyzer-src"
+      },
+      "locked": {
+        "lastModified": 1795879074,
+        "narHash": "sha256-QAqbRlrmBFayVaAGr+vV/1iU5aVgot96FqTsX/7NdKw=",
+        "owner": "nix-community",
+        "repo": "fenix",
+        "rev": "609e13405ef28bce28bde1715bed15f6585e8ef5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "fenix",
+        "rev": "609e13405ef28bce28bde1715bed15f6585e8ef5",
+        "type": "github"
+      }
+    },
     "flake-schemas": {
       "locked": {
         "lastModified": 1780327564,
@@ -189,6 +227,38 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
       }
     },
+    "nixpkgs-apps": {
+      "locked": {
+        "lastModified": 1795761588,
+        "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "type": "github"
+      }
+    },
+    "nixpkgs-nextest": {
+      "locked": {
+        "lastModified": 1794278734,
+        "narHash": "sha256-olC/CitcO/HBuYSjzvQMQ40RnRYkCIBPtJ8v3jSvJvc=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ec6f7c48c75737d92c604970d30250b2611fd2a1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ec6f7c48c75737d92c604970d30250b2611fd2a1",
+        "type": "github"
+      }
+    },
     "nixpkgs-stable": {
       "locked": {
         "lastModified": 1795502373,
@@ -307,15 +377,37 @@
       "inputs": {
         "chaotic": "chaotic",
         "cheesetool": "cheesetool",
+        "crane": "crane",
+        "fenix": "fenix",
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
         "invokeai": "invokeai",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_3",
+        "nixpkgs-apps": "nixpkgs-apps",
+        "nixpkgs-nextest": "nixpkgs-nextest",
         "nixpkgs-stable": "nixpkgs-stable",
         "spar": "spar",
+        "strata": "strata",
         "ttml": "ttml",
         "yapfast": "yapfast"
+      }
+    },
+    "rust-analyzer-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795770336,
+        "narHash": "sha256-Im4O82izrAEn69fGbBe3/6q/7bGCXstELUz4PDnzqFM=",
+        "owner": "rust-lang",
+        "repo": "rust-analyzer",
+        "rev": "efc6ca74690b36e0b13961537ce043db912363f9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "rust-lang",
+        "ref": "nightly",
+        "repo": "rust-analyzer",
+        "type": "github"
       }
     },
     "rust-overlay": {
@@ -377,6 +469,27 @@
       "original": {
         "owner": "O-Blocken",
         "repo": "tilbuds-bot",
+        "type": "github"
+      }
+    },
+    "strata": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795541479,
+        "narHash": "sha256-V5FcVvY099hyylEcTWkPckslHhXsYIJLfgh3zlO+dGY=",
+        "owner": "lgse",
+        "repo": "strata",
+        "rev": "ed544cf3bbb3968299ed8223148a65823739d48f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "lgse",
+        "repo": "strata",
+        "rev": "ed544cf3bbb3968299ed8223148a65823739d48f",
         "type": "github"
       }
     },
