@@ -57,7 +57,7 @@ but explicitly reduces redundant capacity and must not contain irreplaceable dat
 
 ## Unlocking and boot
 
-The module requests each LUKS passphrase in initrd by default, then runs `btrfs device scan`.
+The module requests each LUKS passphrase in initrd by default, then runs a stage-1 `btrfs device scan` service before `initrd-fs.target`.
 Interactive console unlock is the safest initial headless design. Authenticated initrd SSH can
 provide remote unlock, but adds network, host-key and credential exposure and requires deliberate
 firewall design. TPM unlock improves unattended restarts but trusts firmware/boot measurements;

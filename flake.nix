@@ -303,6 +303,17 @@
                 python3 -m unittest -v test_controller
                 touch $out
               '';
+          hosting-eval =
+            let
+              system = nixpkgs-stable.lib.nixosSystem {
+                system = "x86_64-linux";
+                specialArgs = { inherit nixpkgs-apps; };
+                modules = [ ./modules/hosting-eval.nix ];
+              };
+            in
+            pkgs.runCommand "hosting-eval" { } ''
+              echo ${builtins.unsafeDiscardStringContext system.config.system.build.toplevel.drvPath} > $out
+            '';
           config-eval = pkgs.runCommand "nixos-config-eval" { } ''
             # Discard the string context: this check proves each configuration
             # evaluates, without pulling the whole NixOS system into its closure.
