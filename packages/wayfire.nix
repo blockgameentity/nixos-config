@@ -33,7 +33,10 @@ in
       hash = "sha256-G6GakEpnqw3xORXP7mr2YoyAEymozV0CYeof+a1Nh74=";
     };
 
-    patches = (old.patches or []) ++ [../patches/wayfire-3171-transformed-outputs.patch];
+    patches = (old.patches or []) ++ [
+      ../patches/wayfire-3171-transformed-outputs.patch
+      ../patches/wayfire-renai-decorations.patch
+    ];
 
     # The wf-config subproject needs GLM's headers; nixpkgs' 0.10 derivation did
     # not, because it linked a system wf-config that resolved GLM itself.

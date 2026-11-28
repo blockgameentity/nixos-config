@@ -97,10 +97,10 @@
   # /run/wrappers/bin/pkexec, not the unprivileged binary in the system profile.
   security.wrappers.pkexec.enable = lib.mkForce true;
 
-  # Storage for the file managers. Dolphin mounts through Solid -> the
-  # org.freedesktop.UDisks2 D-Bus API, and nautilus through gvfs, so without
-  # these the "insert a USB stick" path fails inside the app with a generic
-  # error while polkit itself is healthy: the request never reaches the daemon.
+  # Storage for Strata and removable-media aware applications. They mount via
+  # the org.freedesktop.UDisks2 D-Bus API or gvfs, so without these the
+  # "insert a USB stick" path fails with a generic error while polkit itself is
+  # healthy: the request never reaches the daemon.
   # udisks2 also creates /run/media/$USER as ACL-controlled, which is where the
   # mounts land. It enables security.polkit on its own as well; that line is
   # kept explicit above so the intent survives a future removal of udisks2.

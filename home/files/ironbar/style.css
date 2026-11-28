@@ -1,5 +1,5 @@
 /*
- * ironbar 0.19 (GTK 4) theme - Gruvbox Dark Hard, to match ghostty and helix.
+ * ironbar 0.19 (GTK 4) theme - Renai, matching the shared TUI palette.
  *
  * The bar background is deliberately translucent: Wayfire's blur plugin blurs
  * every top-layer surface ([blur] blur_by_default = type is "panel" in
@@ -14,17 +14,17 @@
  */
 
 :root {
-    --bg:          rgba(29, 32, 33, 0.55);   /* #1d2021, bar glass        */
-    --bg-popup:    rgba(29, 32, 33, 0.94);   /* popups: readable w/o blur */
-    --pill:        rgba(235, 219, 178, 0.07);
-    --pill-hover:  rgba(235, 219, 178, 0.14);
-    --pill-border: rgba(235, 219, 178, 0.08);
-    --fg:          #ebdbb2;
-    --fg-dim:      #a89984;
-    --accent:      #fe8019;                  /* gruvbox orange */
-    --accent-2:    #8ec07c;                  /* gruvbox aqua   */
-    --warn:        #fabd2f;
-    --urgent:      #fb4934;
+    --bg:          rgba(12, 12, 12, 0.82);   /* #0c0c0c, bar glass */
+    --bg-popup:    rgba(34, 34, 34, 0.97);   /* popups: readable w/o blur */
+    --pill:        rgba(255, 77, 109, 0.06);
+    --pill-hover:  rgba(255, 77, 109, 0.12);
+    --pill-border: rgba(212, 212, 212, 0.08);
+    --fg:          #d4d4d4;
+    --fg-dim:      #8f8f8f;
+    --accent:      #ff4d6d;                  /* Renai rose */
+    --accent-2:    #6aa8ff;                  /* Renai blue */
+    --warn:        #e8c547;
+    --urgent:      #ff6b6b;
 
     --radius:      9px;
     --gap:         6px;
@@ -99,14 +99,14 @@ box, label, button, calendar {
 }
 
 #bar button:active, popover button:active {
-    background-color: rgba(235, 219, 178, 0.20);
+    background-color: rgba(255, 77, 109, 0.20);
 }
 
 /* ---------- menu ---------- */
 
 #bar .menu label {
     font-size: 16px;
-    color: #7ebae4; /* NixOS blue */
+    color: #ff4d6d; /* Renai accent */
 }
 
 /* ---------- launcher ---------- */
@@ -206,7 +206,7 @@ box, label, button, calendar {
     margin: 3px 2px 0 0;
     border-radius: 6px;
     background-color: var(--accent);
-    color: #1d2021;
+    color: #0c0c0c;
 }
 
 /* ---------- power ---------- */
@@ -246,7 +246,7 @@ scale trough {
     min-height: 4px;
     min-width: 4px;
     border-radius: 2px;
-    background-color: rgba(235, 219, 178, 0.15);
+    background-color: rgba(212, 212, 212, 0.15);
 }
 
 scale highlight {
@@ -315,7 +315,7 @@ scale slider {
 
 .popup-clock .calendar .today {
     background-color: var(--accent);
-    color: #1d2021;
+    color: #0c0c0c;
     border-radius: 5px;
 }
 
@@ -375,7 +375,7 @@ scale slider {
 }
 
 .popup-power-menu .power-btn.danger:hover {
-    background-color: rgba(251, 73, 52, 0.25);
+    background-color: rgba(255, 107, 107, 0.25);
 }
 
 .popup-power-menu .power-btn label {

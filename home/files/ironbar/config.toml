@@ -120,7 +120,7 @@ name = "buttons"
 type = "button"
 class = "power-btn"
 label = "󰌾"
-on_click = "!swaylock -f -c 000000"
+on_click = "!swaylock -f"
 
 [[end.popup.widgets.widgets]]
 type = "button"
@@ -248,7 +248,7 @@ name = "buttons"
 type = "button"
 class = "power-btn"
 label = "󰌾"
-on_click = "!swaylock -f -c 000000"
+on_click = "!swaylock -f"
 
 [[monitors.DP-2.end.popup.widgets.widgets]]
 type = "button"
