@@ -60,6 +60,8 @@ limits before enabling concurrency; no performance or quota result is asserted h
 The remote tier is not a Btrfs member, NFS export or rclone/mergerfs mount. Remote-only primary
 data can become unavailable or permanently lost through account suspension, provider deletion,
 revoked credentials or lost keys. This does not alter the deliberate no-restic policy. Cryptomator
-CLI is omitted because no maintained Nixpkgs package was found and rclone crypt already covers
+CLI is omitted from the universal profile because it adds a Java runtime and duplicates rclone
+crypt's optional client-side vault role; Nixpkgs' maintained 0.6.2 package can be added when vault
+compatibility is required. rclone crypt covers
 optional user-controlled encryption; the server-side tier is encryption relative to Google, not
 zero-knowledge E2EE between users and recipients.
