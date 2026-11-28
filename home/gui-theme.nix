@@ -987,28 +987,41 @@ PY
   home.activation.renaiLibreOfficeTheme = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     f="$HOME/.config/libreoffice/4/user/registrymodifications.xcu"
     if [ -f "$f" ]; then
-      ${pkgs.python3}/bin/python3 - "$f" <<'PY'
-import sys, xml.etree.ElementTree as ET
+      # Cosmetic: a failure leaves the file as LibreOffice wrote it, and must never
+      # fail the whole home-manager activation. ElementTree has no prefix map in a
+      # predicate, so attributes are matched by qualified name, not `@oor:path`.
+      ${pkgs.python3}/bin/python3 - "$f" <<'PY' || echo "renaiLibreOfficeTheme: $f left unchanged" >&2
+import os, sys, xml.etree.ElementTree as ET
 path = sys.argv[1]
-tree = ET.parse(path)
-root = tree.getroot()
 ns = "http://openoffice.org/2001/registry"
 ET.register_namespace("oor", ns)
-def setting(path, name, value):
-    for item in root.findall(f"{{}}item[@oor:path='{path}']"):
-        prop = item.find(f"{{}}prop[@oor:name='{name}']")
-        if prop is not None:
-            child = prop.find("{}value")
-            if child is None: child = ET.SubElement(prop, "value")
-            child.text = str(value)
-            return
-    item = ET.SubElement(root, "item", {"oor:path": path})
-    prop = ET.SubElement(item, "prop", {"oor:name": name, "oor:op": "fuse"})
+ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
+tree = ET.parse(path)
+root = tree.getroot()
+A = "{" + ns + "}"
+# Values such as oor:type="xs:string" name this prefix, which ElementTree cannot
+# see as a use, so it would drop the declaration on write.
+root.set("xmlns:xs", "http://www.w3.org/2001/XMLSchema")
+def setting(item_path, name, value):
+    for item in root.iter("item"):
+        if item.get(A + "path") != item_path:
+            continue
+        for prop in item.iter("prop"):
+            if prop.get(A + "name") == name:
+                child = prop.find("value")
+                if child is None:
+                    child = ET.SubElement(prop, "value")
+                child.text = str(value)
+                return
+    item = ET.SubElement(root, "item", {A + "path": item_path})
+    prop = ET.SubElement(item, "prop", {A + "name": name, A + "op": "fuse"})
     ET.SubElement(prop, "value").text = str(value)
 setting("/org.openoffice.Office.Common/Misc", "ApplicationTheme", 2)
 setting("/org.openoffice.Office.Common/Misc", "UseSystemColorTheme", "false")
 setting("/org.openoffice.Office.Common/Accessibility", "IsAutomaticFontColor", "true")
-tree.write(path, encoding="UTF-8", xml_declaration=True)
+tmp = path + ".renai-tmp"
+tree.write(tmp, encoding="UTF-8", xml_declaration=True)
+os.replace(tmp, path)
 PY
     fi
   '';
