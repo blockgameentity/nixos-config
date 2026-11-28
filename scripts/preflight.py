@@ -48,7 +48,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--secrets', type=Path, default=Path('/var/lib/secrets'))
     parser.add_argument('--skip-git', action='store_true')
+    parser.add_argument('--hosting', choices=('none', 'zipline', 'oxicloud', 'authentik', 'all'), default='none',
+                        help='also require runtime secrets for explicitly enabled new services')
     args = parser.parse_args()
+
     checks = Checks(args.secrets)
     for relative in ['fluxer.env', 'desu-password-hash',
                         'ci-desu-renai-token', 'ci-examwatcher-token',
@@ -56,7 +59,25 @@ def main():
                          'tailscale-auth-key', 'cheesetool-reseed-token',
                         'ghcr-token', 'ci-blocked-ipv4']:
         checks.secret(relative)
+    hosting_files = {
+        'zipline': ['zipline.env'],
+        'oxicloud': ['oxicloud.env'],
+        'authentik': ['authentik.env', 'discord-allowlist'],
+    }
+    selected = [] if args.hosting == 'none' else list(hosting_files) if args.hosting == 'all' else [args.hosting]
+    for service in selected:
+        for relative in hosting_files[service]:
+            checks.secret(relative)
+    allowlist = args.secrets / 'discord-allowlist'
+    if 'authentik' in selected and allowlist.is_file():
+        ids = [line.strip() for line in allowlist.read_text().splitlines()
+               if line.strip() and not line.lstrip().startswith('#')]
+        checks.require(bool(ids), 'discord-allowlist must contain at least one immutable Discord user ID')
+        checks.require(all(re.fullmatch(r'[0-9]{17,20}', value) for value in ids),
+                       'discord-allowlist entries must be numeric Discord user IDs, one per line')
+        checks.require(len(ids) == len(set(ids)), 'discord-allowlist contains duplicate IDs')
     # The origin IP is a secret kept out of git: one public IPv4 CIDR per line.
+
     origin = args.secrets / 'ci-blocked-ipv4'
     if origin.is_file():
         entries = [line.strip() for line in origin.read_text().splitlines()
