@@ -12,8 +12,8 @@ files into the repository or a Nix expression: the Nix store is readable by loca
 ## Bitwarden
 
 Keep independent vault copies of the server password, LUKS passphrases, recovered Fluxer/SPAR
-secrets, GitHub tokens, and any future backup encryption password. Store an offline Bitwarden
-recovery code. Automatic restic backups are currently disabled; there are no restic credentials.
+secrets, GitHub tokens, and remote-storage encryption keys. Store an offline Bitwarden recovery
+code. Automatic restic backups are deliberately not operated; there are no restic credentials.
 
 The reseed identity is newly generated on the server. Its endpoint ID and private key stay out of
 this repository. Record operational identifiers only in the private cheesetool configuration and

@@ -228,12 +228,10 @@ nix-darwin trusted-runner service.
 
 ### Backups and maintenance
 
-- `modules/backup.nix`: restic, nightly at 03:30. It stops Fluxer, Overleaf, TTML and SPAR, takes
-  the snapshot, then restarts them even if the snapshot failed. Paths: `/var/lib/secrets`,
-  `/srv/overleaf`, `/srv/spar`, `/var/lib/ttml-fixer` and the Fluxer database volumes. The
-  repository and credentials come from `/var/lib/secrets/restic.env`. Snapshots are not backups
-  (`docs/remaining-work.md`, "Snapshots"); NixOS rollback does **not** roll back databases or
-  container images.
+- `modules/backup.nix`: optional, disabled restic integration retained for compatibility. This
+  deployment deliberately does not install restic, schedule backups or require restic credentials.
+  Btrfs RAID1 and encrypted cloud overflow are primary storage, not independent backups; NixOS
+  rollback does **not** roll back databases or container images.
 - `modules/maintenance.nix`: weekly store GC (30 days) and an opt-in flake auto-upgrade
   (`desu.maintenance.autoUpgrade.enable`, off, no automatic reboot).
 
@@ -264,7 +262,6 @@ nothing in it. Storage, reuse and rotation policy: `docs/secrets.md`.
 | `ci-cheesetool-token`, `ci-pawchive-downloader-token` | CI repository pools | Fine-grained, restricted to that repository, Administration:write |
 | `ci-blocked-ipv4` | CI runners | The server's public origin IPv4 CIDR(s), one per line. **Secret; never commit.** |
 | `tailscale-auth-key` | Tailscale | One-off, preauthorized, non-ephemeral key for headless enrolment |
-| `restic.env` (or `restic-password`) | backups | Repository URL, password and S3/R2 credentials; needed once `desu.backup.enable = true` |
 
 Not used any more: `ttml.env` (settings are in `modules/apps.nix`) and the Cloudflare Origin CA
 files (`cloudflare/origin*.pem`; Caddy uses ACME).
@@ -278,8 +275,8 @@ never prints secret contents:
 nix run nixpkgs#python3 -- scripts/preflight.py   # as root (it reads /var/lib/secrets); --secrets DIR, --skip-git
 ```
 
-One strong passphrase is shared by the Bitwarden master, LUKS and restic (a documented, accepted
-tradeoff); everything never typed by hand is a random string that lives only in the vault.
+The Bitwarden master passphrase and LUKS recovery material must be retained independently;
+everything never typed by hand is a random string that lives only in the vault.
 
 ## Migrating the old server
 
@@ -659,11 +656,11 @@ Two different rollback mechanisms; only the second is enabled anywhere.
 | Boot entry | yes, `nh os rollback` or an older Limine entry | only if you add entries yourself |
 
 A NixOS rollback does **not** restore `/var/lib/docker`, the Overleaf Mongo data or anything else
-under `/srv`: those are mutable data, not store paths. That gap is what `services.snapper` or the
-restic backups cover. Snapshots are not backups either (they share the disk), so restic stays the
-off-site copy. Enabling snapper later needs one more subvolume (`@snapshots` at `/.snapshots`) and
-its own rollback runbook; do not mount it on top of an existing layout without redoing the
-partitioning.
+under `/srv`: those are mutable data, not store paths. Optional `services.snapper` snapshots could
+address some local data changes, but are not independent backups. The selected RAID1/cloud-overflow
+design does not protect against deletion, ransomware, total server loss or key loss. Enabling
+snapper later needs one more subvolume (`@snapshots` at `/.snapshots`) and its own rollback runbook;
+do not mount it on top of an existing layout without redoing the partitioning.
 
 ### Encryption (LUKS): the verdict per machine
 
@@ -673,13 +670,12 @@ Decision taken, so it does not get re-litigated every time a disk is touched:
 | --- | --- | --- |
 | laptop | **yes** (configured) | Leaves the house. Full disk encryption is the difference between "stolen laptop" and "someone reading `/home/desu/.ssh` and every saved session". |
 | desktop | **yes** (configured) | Stays at home, but it holds the same secrets plus a Windows partition. AES-NI on a 14700K makes the I/O overhead a rounding error, and deciding later means reformatting. |
-| server | **no** | A headless box that must come back after a power cut cannot ask for a passphrase. Adding LUKS there means initrd SSH (`boot.initrd.network.ssh`) or TPM2 unlock, and with Secure Boot off a TPM2-bound key can be replayed by booting a custom kernel, so the protection is thin for the operational cost. |
+| server | **planned for new data pool** | The separate encrypted Btrfs RAID1 data pool uses interactive initrd unlocking. The existing boot pool is unchanged until the physical migration is approved; see `docs/storage-migration.md`. |
 
-LUKS protects data at rest, not a running system: anyone with five minutes and a USB stick reads an
-unlocked machine, and a stolen *server* is compromised even with FDE unless it was powered off. So
-the server compensates differently: secrets under `/var/lib/secrets` are rotatable (Tailscale key,
-restic credentials, CI and registry tokens), restic sends encrypted backups off-site, and
-`swapDevices.*.randomEncryption` can be turned on to keep plaintext out of the swap file. LUKS is
+LUKS protects data at rest, not a running system: anyone with physical access to an unlocked machine
+can read its data. Remote unlocking changes availability and attack surface; TPM-bound unlocking
+changes trust assumptions rather than making a headless server automatically safe. Secrets under
+`/var/lib/secrets` remain rotatable, and LUKS recovery material must be kept separately. LUKS is
 unrelated to the Windows anticheat/Secure Boot question: Linux FDE does not touch the firmware.
 
 ## Bootloader (Limine)
@@ -844,9 +840,8 @@ Run these on the server after install and again after a reboot:
   through the SSH tunnel with the token.
 - Containers return after a power-cut simulation: reboot (or `systemctl kill`) and confirm every
   unit above is back without logging in.
-- Backups: `systemctl list-timers restic-backups-desu.timer`, then
-  `systemctl start restic-backups-desu.service`, then an actual `restic restore` drill. Verify the
-  Docker volume names with `docker volume ls` first.
+- Storage: inspect `btrfs filesystem usage`, device errors, scrub results and SMART health. No
+  automatic backup timer or restore drill is expected under the deliberate no-restic policy.
 - Workstations: walk `docs/wayfire.md`'s checklist once on real hardware (session, ironbar, OLED mode
   staging, voice/screenshare, one Steam launch). On the desktop, after a Windows update confirm
   `Windows Boot Manager` is still in the boot order (`efibootmgr -o` to fix, never delete the entry).
