@@ -11,8 +11,10 @@
   config,
   lib,
   pkgs,
+  strata,
   ...
-}: let
+}:
+let
   # nixpkgs-unstable ships wayfire 0.10.1, on master too, and the ecosystem bump
   # (NixOS/nixpkgs PR #492535 "wayfire: update ecosystem to 0.11.0") has been
   # open since 2026-10-24. 0.11 is not cosmetic: new blur renderer, wlroots 0.20,
@@ -22,7 +24,8 @@
   #
   # When #492535 lands: delete packages/wayfire.nix, use pkgs.wayfire, and check
   # whether the patch is still needed (it targets 0.11.0 source).
-  wayfire = pkgs.callPackage ../packages/wayfire.nix {};
+  wayfire = pkgs.callPackage ../packages/wayfire.nix { };
+  strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
   # ironbar 0.19.1's launcher never resets a pinned (favorite) item when its
   # last window closes: the bar button keeps its window count and the hover popup
@@ -58,7 +61,7 @@
   #   socket cleanup and the next start warned "Socket already exists". It now
   #   handles SIGTERM too, and that stale-socket recovery logs at debug.
   ironbar = pkgs.ironbar.overrideAttrs (old: {
-    patches = (old.patches or []) ++ [
+    patches = (old.patches or [ ]) ++ [
       ../patches/ironbar-launcher-stale-windows.patch
       ../patches/ironbar-autohide-reveal-on-scroll.patch
       ../patches/ironbar-autohide-close-hotspot.patch
@@ -70,39 +73,53 @@
   # Category icon names hard-coded in ironbar 0.19's menu widget, mapped to the
   # AdwaitaLegacy icon used for each. Legacy has no education/multimedia icon, so
   # those two borrow the closest one.
-  ironbarMenuIcons = let
-    legacy = "${pkgs.adwaita-icon-theme-legacy}/share/icons/AdwaitaLegacy";
-    icons = {
-      applications-accessories = "applications-accessories";
-      applications-utilities = "applications-utilities";
-      applications-development = "applications-development";
-      applications-education = "accessories-dictionary";
-      applications-games = "applications-games";
-      applications-graphics = "applications-graphics";
-      applications-multimedia = "audio-x-generic";
-      applications-internet = "applications-internet";
-      applications-office = "applications-office";
-      applications-science = "applications-science";
-      applications-system = "applications-system";
-      preferences-system = "preferences-system";
-      applications-other = "applications-other";
-    };
-  in
-    pkgs.runCommand "ironbar-menu-icons" {} (lib.concatStrings (lib.mapAttrsToList (name: src: ''
-      for size in 16x16 22x22 24x24 32x32 48x48; do
-        f=$(find ${legacy}/$size -name '${src}.png' | head -n1)
-        if [ -n "$f" ]; then
-          mkdir -p $out/share/icons/hicolor/$size/apps
-          cp "$f" $out/share/icons/hicolor/$size/apps/${name}.png
-        fi
-      done
-      ls $out/share/icons/hicolor/*/apps/${name}.png >/dev/null
-    '') icons));
-in {
+  ironbarMenuIcons =
+    let
+      legacy = "${pkgs.adwaita-icon-theme-legacy}/share/icons/AdwaitaLegacy";
+      icons = {
+        applications-accessories = "applications-accessories";
+        applications-utilities = "applications-utilities";
+        applications-development = "applications-development";
+        applications-education = "accessories-dictionary";
+        applications-games = "applications-games";
+        applications-graphics = "applications-graphics";
+        applications-multimedia = "audio-x-generic";
+        applications-internet = "applications-internet";
+        applications-office = "applications-office";
+        applications-science = "applications-science";
+        applications-system = "applications-system";
+        preferences-system = "preferences-system";
+        applications-other = "applications-other";
+      };
+    in
+    pkgs.runCommand "ironbar-menu-icons" { } (
+      lib.concatStrings (
+        lib.mapAttrsToList (name: src: ''
+          for size in 16x16 22x22 24x24 32x32 48x48; do
+            f=$(find ${legacy}/$size -name '${src}.png' | head -n1)
+            if [ -n "$f" ]; then
+              mkdir -p $out/share/icons/hicolor/$size/apps
+              cp "$f" $out/share/icons/hicolor/$size/apps/${name}.png
+            fi
+          done
+          ls $out/share/icons/hicolor/*/apps/${name}.png >/dev/null
+        '') icons
+      )
+    );
+in
+{
+  xdg.portal.config.common."org.freedesktop.impl.portal.FileChooser" = [
+    "strata"
+    "gtk"
+  ];
+  services.dbus.packages = [ strataPackage.fileManagerService ];
   # The build in systemPackages has to be the one offering the session: the
   # wayfire package installs share/wayland-sessions/wayfire.desktop whose
   # Exec=wayfire must resolve to it.
-  environment.systemPackages = [wayfire] ++ (with pkgs; [
+  environment.systemPackages = [
+    wayfire
+  ]
+  ++ (with pkgs; [
     # Steam, Wine/Proton and every X11 client need XWayland, and Wayfire looks
     # for the binary on PATH. services.xserver.enable is deliberately not set -
     # that would pull in a full X server neither host uses.
@@ -163,12 +180,10 @@ in {
     playerctl
     walker # super+x (elephant is its backend)
     elephant
-    # super+e. Dolphin, not nautilus: split view, real bulk rename, KIO for
-    # remote/archive/MTP. It brings KDE Frameworks (Qt6, KIO, Solid) but not
-    # Plasma; outside Plasma it needs the plugins below and the menu file at the
-    # bottom of this module. Theme comes from the Qt settings in
-    # home/graphical.nix; the terminal it opens is set in home/wayfire.nix.
-    kdePackages.dolphin
+    # super+e. Strata is the file manager for both workstations. Its separate
+    # integration packages avoid claiming portal/D-Bus names merely by existing.
+    strataPackage
+
     kdePackages.ark # archive manager; Dolphin's extract/compress menu entries use it
     kdePackages.kio-extras # thumbnails, sftp://, smb://, mtp:// (phones), recently-used
     kdePackages.ffmpegthumbs # video thumbnails
@@ -181,7 +196,7 @@ in {
   # does not create one (programs.sway would), and without /etc/pam.d/swaylock
   # PAM falls back to `other`, which denies everything: every password, the
   # right one included, is reported wrong and the screen stays locked.
-  security.pam.services.swaylock = {};
+  security.pam.services.swaylock = { };
 
   # blueman-applet (in [autostart]) needs its system half: the blueman-mechanism
   # D-Bus service and polkit rules. Installing the package alone gives an applet
@@ -224,7 +239,7 @@ in {
   # validated against their `providedSessions`, not against whatever is in
   # /run/current-system/sw. (The wayfire package's passthru.providedSessions
   # comes from nixpkgs and survives the overrideAttrs in packages/wayfire.nix.)
-  services.displayManager.sessionPackages = [wayfire];
+  services.displayManager.sessionPackages = [ wayfire ];
   services.displayManager.defaultSession = "wayfire";
 
   # Dolphin's "Open With" list and its file associations come from KService's
@@ -259,22 +274,26 @@ in {
     # wlr only implements ScreenCast and Screenshot. gtk supplies the rest -
     # FileChooser (Firefox/Electron/flatpak "Open file" dialogs) and Settings,
     # which serves the prefer-dark color-scheme from dconf to libadwaita apps.
-    extraPortals = [pkgs.xdg-desktop-portal-wlr pkgs.xdg-desktop-portal-gtk];
+    extraPortals = [
+      pkgs.xdg-desktop-portal-wlr
+      pkgs.xdg-desktop-portal-gtk
+      strataPackage.fileChooserPortal
+    ];
     # Keyed by XDG_CURRENT_DESKTOP. Wayfire's session file ships
     # DesktopNames=Wayfire;wlroots and the lookup is case-insensitive, so
     # "wayfire" matches it.
     config.wayfire = {
-      default = ["gtk"];
-      "org.freedesktop.impl.portal.ScreenCast" = ["wlr"];
-      "org.freedesktop.impl.portal.Screenshot" = ["wlr"];
+      default = [ "gtk" ];
+      "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
+      "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
       # Wayfire handles its own idle/screensaver and has no Inhibit backend;
       # "none" is what upstream ships in wayfire-portals.conf.
-      "org.freedesktop.impl.portal.Inhibit" = ["none"];
+      "org.freedesktop.impl.portal.Inhibit" = [ "none" ];
       # gnome-keyring's portal backend carries the Secret interface, which is
       # how flatpak/portal apps get at org.freedesktop.secrets. Wayfire's session
       # name is not in the backend's UseIn list, so it has to be named here or
       # the Secret portal resolves to nothing. Screencast stays on wlr.
-      "org.freedesktop.impl.portal.Secret" = ["gnome-keyring"];
+      "org.freedesktop.impl.portal.Secret" = [ "gnome-keyring" ];
     };
     # Written where xdg-desktop-portal-wlr reads it. The chooser is what turns a
     # screencast request into a specific output; without one the portal can
@@ -290,5 +309,5 @@ in {
 
   # Home profile: writes wayfire.ini, the ironbar config and the scripts into
   # ~/.config. Kept separate because it is all user-level files.
-  home-manager.users.${config.desu.primaryUser}.imports = [../home/wayfire.nix];
+  home-manager.users.${config.desu.primaryUser}.imports = [ ../home/wayfire.nix ];
 }

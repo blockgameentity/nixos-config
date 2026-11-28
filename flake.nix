@@ -9,6 +9,9 @@
     # Only the fixed Nextest package is taken from this later revision. Both host
     # channels otherwise stay independent (RUSTSEC-2026-0412).
     nixpkgs-nextest.url = "github:NixOS/nixpkgs/ec6f7c48c75737d92c604970d30250b2611fd2a1";
+    # Server-only application packages. Stable Zipline is marked insecure and
+    # stable OxiCloud predates required auth/storage fixes; the OS stays stable.
+    nixpkgs-apps.url = "github:NixOS/nixpkgs/78cc855faf4382e44b781c23bf9f456b924ef0e2";
     # Project dev shells use complete, matching stable/nightly toolchains. The
     # global profile deliberately remains on Nixpkgs' stable Rust packages.
     fenix = {
@@ -58,6 +61,11 @@
     # rust-overlay), and building it against unstable is untested upstream.
     # Compiled from source; there is no binary cache for it.
     yapfast.url = "github:yapfast/yapfast";
+    # GTK4 file manager used by both Wayfire workstations.
+    strata = {
+      url = "github:lgse/strata/ed544cf3bbb3968299ed8223148a65823739d48f"; # v1.2.2
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # InvokeAI (image generation), built from upstream's uv.lock: see
     # packages/invokeai/. A path input so it versions with this repo; the flake is
     # self-contained and can move to its own repo unchanged. No `follows`: it pins
@@ -71,6 +79,7 @@
       nixpkgs,
       nixpkgs-stable,
       nixpkgs-nextest,
+      nixpkgs-apps,
       fenix,
       nix-darwin,
       home-manager,
@@ -80,6 +89,7 @@
       spar,
       cheesetool,
       yapfast,
+      strata,
       invokeai,
       ...
     }:
@@ -117,8 +127,10 @@
               cheesetool
               chaotic
               yapfast
+              strata
               invokeai
               nixpkgs-nextest
+              nixpkgs-apps
               ;
           };
           modules = [
