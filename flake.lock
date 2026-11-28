@@ -211,6 +211,22 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
       }
     },
+    "nixpkgs-apps": {
+      "locked": {
+        "lastModified": 1795761588,
+        "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "type": "github"
+      }
+    },
     "nixpkgs-nextest": {
       "locked": {
         "lastModified": 1794278734,
@@ -351,9 +367,11 @@
         "invokeai": "invokeai",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_3",
+        "nixpkgs-apps": "nixpkgs-apps",
         "nixpkgs-nextest": "nixpkgs-nextest",
         "nixpkgs-stable": "nixpkgs-stable",
         "spar": "spar",
+        "strata": "strata",
         "ttml": "ttml",
         "yapfast": "yapfast"
       }
@@ -434,6 +452,27 @@
       "original": {
         "owner": "O-Blocken",
         "repo": "tilbuds-bot",
+        "type": "github"
+      }
+    },
+    "strata": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795541479,
+        "narHash": "sha256-V5FcVvY099hyylEcTWkPckslHhXsYIJLfgh3zlO+dGY=",
+        "owner": "lgse",
+        "repo": "strata",
+        "rev": "ed544cf3bbb3968299ed8223148a65823739d48f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "lgse",
+        "repo": "strata",
+        "rev": "ed544cf3bbb3968299ed8223148a65823739d48f",
         "type": "github"
       }
     },
