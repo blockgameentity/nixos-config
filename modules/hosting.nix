@@ -1,27 +1,58 @@
 # Private, single-user file/image hosting behind the existing Cloudflare edge.
 # New storage, identity and transfer services are independently switchable and
 # disabled by default; enabling one never supplies or prints its runtime secrets.
-{ config, lib, pkgs, nixpkgs-apps, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  nixpkgs-apps,
+  ...
+}:
 let
   cfg = config.desu.hosting;
   appPkgs = nixpkgs-apps.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   oidc = application: "https://auth.desu.re/application/o/${application}";
   envFileType = lib.types.strMatching "/var/lib/secrets/[^/]+";
-  secretType = lib.mkOption { type = envFileType; description = "Root-only runtime environment file outside the Nix store."; };
-  unitNames = [ "zipline" "oxicloud" "podman-authentik-server" "podman-authentik-worker" ];
-  hostingUnits = lib.optional cfg.webdavTailscale "oxicloud-tailscale";
-  storageUnits = lib.filter (unit: cfg.${unit}) unitNames;
-in {
+  secretType = lib.mkOption {
+    type = envFileType;
+    description = "Root-only runtime environment file outside the Nix store.";
+  };
+  storageUnits =
+    lib.optional cfg.zipline "zipline"
+    ++ lib.optional cfg.oxicloud "oxicloud"
+    ++ lib.optionals cfg.authentik [
+      "podman-authentik-server"
+      "podman-authentik-worker"
+    ]
+    ++ lib.optional cfg.webdavTailscale "oxicloud-tailscale"
+    ++ lib.optional cfg.nfs "nfs-server";
+in
+{
   options.desu.hosting = {
-    storageRoot = lib.mkOption { type = lib.types.absolutePathname; default = "/srv/storage"; };
-    postgresqlRoot = lib.mkOption { type = lib.types.absolutePathname; default = "/srv/storage/postgresql"; };
+    storageRoot = lib.mkOption {
+      type = lib.types.path;
+      default = "/srv/storage";
+    };
+    # Mixed SSD/HDD RAID1 has no SSD-only placement guarantee. Keep the default
+    # database on the root pool; an explicitly allocated SSD pool can override it.
+    postgresqlRoot = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Optional explicit PostgreSQL dataDir; null preserves the stable channel's versioned cluster path.";
+    };
     zipline = lib.mkEnableOption "Zipline image hosting";
     oxicloud = lib.mkEnableOption "OxiCloud file hosting";
     authentik = lib.mkEnableOption "Authentik identity provider";
     nfs = lib.mkEnableOption "private NFSv4.2 export";
-    ziplineEnvironmentFile = secretType // { default = "/var/lib/secrets/zipline.env"; };
-    oxicloudEnvironmentFile = secretType // { default = "/var/lib/secrets/oxicloud.env"; };
-    authentikEnvironmentFile = secretType // { default = "/var/lib/secrets/authentik.env"; };
+    ziplineEnvironmentFile = secretType // {
+      default = "/var/lib/secrets/zipline.env";
+    };
+    oxicloudEnvironmentFile = secretType // {
+      default = "/var/lib/secrets/oxicloud.env";
+    };
+    authentikEnvironmentFile = secretType // {
+      default = "/var/lib/secrets/authentik.env";
+    };
     discordAllowlistFile = lib.mkOption {
       type = envFileType;
       default = "/var/lib/secrets/discord-allowlist";
@@ -32,12 +63,18 @@ in {
       default = "ghcr.io/goauthentik/server@sha256:1675a017c46ba7f4f15333aeafeeb64538c581673bcbcd36af872cdf7de4e7f7";
       description = "Authentik 2026.8.7 multi-architecture registry digest, verified with skopeo.";
     };
-    defaultQuotaBytes = lib.mkOption { type = lib.types.ints.positive; default = 50 * 1024 * 1024 * 1024; };
+    defaultQuotaBytes = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 50 * 1024 * 1024 * 1024;
+    };
     webdavTailscale = lib.mkEnableOption "OxiCloud WebDAV listener on the host's Tailscale interface";
     nfsClients = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "desktop.example.ts.net" "laptop.example.ts.net" ];
+      example = [
+        "desktop.example.ts.net"
+        "laptop.example.ts.net"
+      ];
       description = "Explicit Tailscale client hostnames permitted by the export and tailnet ACL.";
     };
   };
@@ -45,37 +82,59 @@ in {
   config = lib.mkMerge [
     {
       assertions = [
-        { assertion = cfg.webdavTailscale -> cfg.oxicloud; message = "Tailscale WebDAV requires OxiCloud."; }
-        { assertion = cfg.nfs -> cfg.nfsClients != [ ]; message = "NFS requires explicit trusted Tailscale client hostnames."; }
+        {
+          assertion = (cfg.zipline || cfg.oxicloud || cfg.authentik || cfg.nfs) -> config.desu.storage.enable;
+          message = "Hosting and NFS require the encrypted storage pool to be explicitly enabled.";
+        }
+        {
+          assertion = cfg.webdavTailscale -> cfg.oxicloud;
+          message = "Tailscale WebDAV requires OxiCloud.";
+        }
+        {
+          assertion = cfg.nfs -> cfg.nfsClients != [ ];
+          message = "NFS requires explicit trusted Tailscale client hostnames.";
+        }
       ];
-      desu.storage.serviceUnits = storageUnits ++ hostingUnits;
+      desu.storage.serviceUnits = storageUnits;
       services.caddy.virtualHosts = lib.mkMerge [
-        (lib.mkIf cfg.zipline { "i.desu.re" = { extraConfig = ''
-          @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
-          respond @notCloudflare 403
-          reverse_proxy 127.0.0.1:3000 {
-            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-          }
-        ''; }; })
-        (lib.mkIf cfg.oxicloud { "files.desu.re" = { extraConfig = ''
-          @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
-          respond @notCloudflare 403
-          header Cache-Control "no-store"
-          reverse_proxy 127.0.0.1:8086 {
-            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-          }
-        ''; }; })
-        (lib.mkIf cfg.authentik { "auth.desu.re" = { extraConfig = ''
-          @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
-          respond @notCloudflare 403
-          header Cache-Control "no-store"
-          reverse_proxy 127.0.0.1:9000 {
-            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-          }
-        ''; }; })
+        (lib.mkIf cfg.zipline {
+          "i.desu.re" = {
+            extraConfig = ''
+              @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
+              respond @notCloudflare 403
+              reverse_proxy 127.0.0.1:3000 {
+                header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+                header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+              }
+            '';
+          };
+        })
+        (lib.mkIf cfg.oxicloud {
+          "files.desu.re" = {
+            extraConfig = ''
+              @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
+              respond @notCloudflare 403
+              header Cache-Control "no-store"
+              reverse_proxy 127.0.0.1:8086 {
+                header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+                header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+              }
+            '';
+          };
+        })
+        (lib.mkIf cfg.authentik {
+          "auth.desu.re" = {
+            extraConfig = ''
+              @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
+              respond @notCloudflare 403
+              header Cache-Control "no-store"
+              reverse_proxy 127.0.0.1:9000 {
+                header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+                header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+              }
+            '';
+          };
+        })
       ];
     }
     (lib.mkIf cfg.zipline {
@@ -111,13 +170,22 @@ in {
         };
       };
       # DynamicUser can only write its StateDirectory; explicitly own the pool path.
-      users.users.zipline = { isSystemUser = true; group = "zipline"; };
+      users.users.zipline = {
+        isSystemUser = true;
+        group = "zipline";
+      };
       users.groups.zipline = { };
       systemd.services.zipline.serviceConfig = {
         DynamicUser = lib.mkForce false;
         User = "zipline";
         Group = "zipline";
-        ReadWritePaths = [ "${cfg.storageRoot}/zipline" "/var/lib/zipline" ];
+        # Private users cannot resolve the private container host's user IDs or
+        # connect to the host PostgreSQL socket reliably across the namespace.
+        PrivateUsers = lib.mkForce false;
+        ReadWritePaths = [
+          "${cfg.storageRoot}/zipline"
+          "/var/lib/zipline"
+        ];
       };
       systemd.tmpfiles.rules = [
         "d ${cfg.storageRoot}/zipline 0700 zipline zipline -"
@@ -126,19 +194,30 @@ in {
       ];
     })
     (lib.mkIf cfg.oxicloud {
-      users.users.oxicloud = { isSystemUser = true; group = "oxicloud"; };
+      services.postgresql.dataDir = lib.mkIf (cfg.postgresqlRoot != null) cfg.postgresqlRoot;
+      users.users.oxicloud = {
+        isSystemUser = true;
+        group = "oxicloud";
+      };
       users.groups.oxicloud = { };
       services.postgresql = {
         enable = true;
-        dataDir = cfg.postgresqlRoot;
         ensureDatabases = [ "oxicloud" ];
-        ensureUsers = [ { name = "oxicloud"; ensureDBOwnership = true; } ];
+        ensureUsers = [
+          {
+            name = "oxicloud";
+            ensureDBOwnership = true;
+          }
+        ];
       };
       systemd.services.oxicloud = {
         description = "OxiCloud private file hosting";
         wantedBy = [ "multi-user.target" ];
         requires = [ "postgresql.service" ];
-        after = [ "postgresql.service" "network-online.target" ];
+        after = [
+          "postgresql.service"
+          "network-online.target"
+        ];
         wants = [ "network-online.target" ];
         environment = {
           OXICLOUD_SERVER_HOST = "127.0.0.1";
@@ -170,7 +249,10 @@ in {
           ExecStart = "${appPkgs.oxicloud}/bin/oxicloud";
           StateDirectory = "oxicloud";
           WorkingDirectory = "/var/lib/oxicloud";
-          ReadWritePaths = [ "${cfg.storageRoot}/oxicloud" "/var/lib/oxicloud" ];
+          ReadWritePaths = [
+            "${cfg.storageRoot}/oxicloud"
+            "/var/lib/oxicloud"
+          ];
           Restart = "on-failure";
           RestartSec = 10;
           NoNewPrivileges = true;
@@ -195,9 +277,13 @@ in {
     (lib.mkIf cfg.authentik {
       services.postgresql = {
         enable = true;
-        dataDir = cfg.postgresqlRoot;
         ensureDatabases = [ "authentik" ];
-        ensureUsers = [ { name = "authentik"; ensureDBOwnership = true; } ];
+        ensureUsers = [
+          {
+            name = "authentik";
+            ensureDBOwnership = true;
+          }
+        ];
       };
       services.redis.servers.authentik = {
         enable = true;
@@ -208,7 +294,6 @@ in {
       virtualisation.oci-containers.containers = {
         authentik-server = {
           image = cfg.authentikImage;
-          ports = [ "127.0.0.1:9000:9000" "127.0.0.1:9443:9443" ];
           volumes = [
             "${cfg.storageRoot}/authentik/media:/media"
             "${cfg.storageRoot}/authentik/custom-templates:/templates"
@@ -217,15 +302,18 @@ in {
           ];
           environmentFiles = [ cfg.authentikEnvironmentFile ];
           environment = {
-            AUTHENTIK_REDIS__HOST = "host.containers.internal";
-            AUTHENTIK_POSTGRESQL__HOST = "host.containers.internal";
+            AUTHENTIK_REDIS__HOST = "127.0.0.1";
+            AUTHENTIK_POSTGRESQL__HOST = "127.0.0.1";
             AUTHENTIK_POSTGRESQL__NAME = "authentik";
             AUTHENTIK_POSTGRESQL__USER = "authentik";
             AUTHENTIK_POSTGRESQL__PORT = "5432";
-            AUTHENTIK_LISTEN__HTTP = "0.0.0.0:9000";
-            AUTHENTIK_LISTEN__HTTPS = "0.0.0.0:9443";
+            AUTHENTIK_LISTEN__HTTP = "127.0.0.1:9000";
+            AUTHENTIK_LISTEN__HTTPS = "127.0.0.1:9443";
           };
-          extraOptions = [ "--network=host" ];
+          extraOptions = [
+            "--network=host"
+            "--add-host=host.containers.internal:127.0.0.1"
+          ];
         };
         authentik-worker = {
           image = cfg.authentikImage;
@@ -243,11 +331,16 @@ in {
             AUTHENTIK_POSTGRESQL__HOST = "127.0.0.1";
             AUTHENTIK_POSTGRESQL__NAME = "authentik";
             AUTHENTIK_POSTGRESQL__USER = "authentik";
+            AUTHENTIK_POSTGRESQL__PORT = "5432";
           };
-          extraOptions = [ "--network=host" ];
+          extraOptions = [
+            "--network=host"
+            "--add-host=host.containers.internal:127.0.0.1"
+          ];
         };
       };
       systemd.tmpfiles.rules = [
+        "C ${cfg.storageRoot}/authentik/discord-allowlist.yaml 0600 root root - ${../services/authentik/discord-allowlist.yaml}"
         "d ${cfg.storageRoot}/authentik 0700 root root -"
         "d ${cfg.storageRoot}/authentik/media 0700 root root -"
         "d ${cfg.storageRoot}/authentik/custom-templates 0700 root root -"
@@ -255,11 +348,32 @@ in {
         "d ${cfg.storageRoot}/authentik/blueprints 0700 root root -"
       ];
     })
+    (lib.mkIf cfg.webdavTailscale {
+      # `tailscale serve` terminates TLS on the tailnet and forwards to this
+      # loopback-only proxy; the tailnet address and ACL never enter the repo.
+      systemd.services.oxicloud-tailscale = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          ExecStart = "${pkgs.caddy}/bin/caddy reverse-proxy --listen 127.0.0.1:8443 --to 127.0.0.1:8086";
+          DynamicUser = true;
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          Restart = "on-failure";
+        };
+      };
+    })
     (lib.mkIf cfg.nfs {
+
       services.nfs.server = {
         enable = true;
         exports = ''
-          ${cfg.storageRoot}/nfs ${lib.concatMapStringsSep " " (client: "${client}(rw,sync,root_squash,all_squash,anonuid=65534,anongid=65534,no_subtree_check)") cfg.nfsClients}
+          ${cfg.storageRoot}/nfs ${
+            lib.concatMapStringsSep " " (
+              client: "${client}(rw,sync,root_squash,all_squash,anonuid=65534,anongid=65534,no_subtree_check)"
+            ) cfg.nfsClients
+          }
         '';
       };
       networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 2049 ];

@@ -1,6 +1,11 @@
 # Declarative mount/unlock integration for an already-created encrypted pool.
 # This module NEVER partitions, formats, initialises LUKS or creates a filesystem.
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.desu.storage;
   deviceType = lib.types.submodule {
@@ -26,7 +31,12 @@ let
     };
   };
   mapperPaths = map (member: "/dev/mapper/${member.name}") cfg.devices;
-in {
+  escapedMount = lib.replaceStrings [ "/" "-" ] [ "\\x2d" "\\x2d" ] (
+    lib.removePrefix "/" cfg.mountPoint
+  );
+  mountUnit = "${escapedMount}.mount";
+in
+{
   options.desu.storage = {
     enable = lib.mkEnableOption "mounting an existing encrypted Btrfs RAID1 data pool";
     devices = lib.mkOption {
@@ -38,7 +48,7 @@ in {
       description = "Existing LUKS2 members. Empty is valid only while the module is disabled.";
     };
     mountPoint = lib.mkOption {
-      type = lib.types.absolutePathname;
+      type = lib.types.path;
       default = "/srv/storage";
     };
     subvolume = lib.mkOption {
@@ -48,12 +58,18 @@ in {
     };
     mountOptions = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ "noatime" "compress=zstd:1" ];
+      default = [
+        "noatime"
+        "compress=zstd:1"
+      ];
     };
     serviceUnits = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "oxicloud.service" "zipline.service" ];
+      example = [
+        "oxicloud.service"
+        "zipline.service"
+      ];
       description = "Services that must not run or write fallback directories when the pool is absent.";
     };
   };
@@ -66,24 +82,44 @@ in {
           message = "desu.storage requires at least two verified LUKS members; enable only after physical inventory and explicit migration approval.";
         }
         {
-          assertion = cfg.enable -> lib.unique (map (member: member.name) cfg.devices) == map (member: member.name) cfg.devices;
+          assertion =
+            cfg.enable
+            -> lib.unique (map (member: member.name) cfg.devices) == map (member: member.name) cfg.devices;
           message = "desu.storage cryptsetup names must be unique.";
         }
       ];
-      environment.systemPackages = [ pkgs.btrfs-progs pkgs.cryptsetup pkgs.smartmontools pkgs.nvme-cli ];
+      environment.systemPackages = [
+        pkgs.btrfs-progs
+        pkgs.cryptsetup
+        pkgs.smartmontools
+        pkgs.nvme-cli
+      ];
     }
     (lib.mkIf cfg.enable {
       # All mappers must be registered before stage 2 mounts a multi-device
       # filesystem. No degraded= mount option is supplied: a missing member is
       # an explicit recovery event, not a silent read-write fallback.
-      boot.initrd.postDeviceCommands = "${pkgs.btrfs-progs}/bin/btrfs device scan";
-      boot.initrd.luks.devices = lib.listToAttrs (map (member: {
-        inherit (member) name;
-        value = {
-          inherit (member) device allowDiscards;
-          keyFile = lib.mkIf (member.keyFile != null) member.keyFile;
+      boot.initrd.systemd.services.btrfs-data-scan = {
+        description = "Discover all unlocked Btrfs data-pool members";
+        requiredBy = [ "initrd-fs.target" ];
+        before = [ "initrd-fs.target" ];
+        after = [ "cryptsetup.target" ];
+        wants = [ "cryptsetup.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${pkgs.btrfs-progs}/bin/btrfs device scan";
         };
-      }) cfg.devices);
+      };
+      boot.initrd.luks.devices = lib.listToAttrs (
+        map (member: {
+          inherit (member) name;
+          value = {
+            inherit (member) device allowDiscards;
+            keyFile = lib.mkIf (member.keyFile != null) member.keyFile;
+          };
+        }) cfg.devices
+      );
       fileSystems.${cfg.mountPoint} = {
         device = lib.head mapperPaths;
         fsType = "btrfs";
@@ -95,10 +131,11 @@ in {
         fileSystems = lib.mkAfter [ cfg.mountPoint ];
       };
       services.fstrim.enable = true;
-      # A failed mount cancels these services; requiresMountsFor also adds the
-      # correct after= dependencies. Stop services before an intentional umount.
+      # requiresMountsFor is not a portable unitConfig key on the stable NFS
+      # module. Explicit dependencies work for native and container services.
       systemd.services = lib.genAttrs cfg.serviceUnits (_: {
-        requiresMountsFor = [ cfg.mountPoint ];
+        requires = [ mountUnit ];
+        after = [ mountUnit ];
       });
     })
   ];
