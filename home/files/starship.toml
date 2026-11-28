@@ -4,15 +4,15 @@ add_newline = false
 
 [username]
 show_always = true
-style_user = "fg:#7E46B6"
-style_root = "fg:#7E46B6"
+style_user = "fg:#ff4d6d"
+style_root = "fg:#ff6b6b"
 format = '[$user]($style) in '
 disabled = false
 
 [directory]
 truncation_length = -1
 truncate_to_repo = false
-style = '#87FF00'
+style = '#6aa8ff'
 read_only = " 󰌾"
 
 [line_break]
@@ -20,8 +20,8 @@ disabled = true
 
 # Replace the '❯' symbol in the prompt with '➜'
 [character] # The name of the module we are configuring is 'character'
-success_symbol = '[λ](#D75F00)'
-error_symbol = '[λ](#D75F00)'
+success_symbol = '[λ](#ff4d6d)'
+error_symbol = '[λ](#ff6b6b)'
 
 # Disable the package module, hiding it from the prompt completely
 #[package]

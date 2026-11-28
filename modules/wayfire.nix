@@ -184,7 +184,7 @@ in
     # integration packages avoid claiming portal/D-Bus names merely by existing.
     strataPackage
 
-    kdePackages.ark # archive manager; Dolphin's extract/compress menu entries use it
+    kdePackages.ark # standalone archive manager
     kdePackages.kio-extras # thumbnails, sftp://, smb://, mtp:// (phones), recently-used
     kdePackages.ffmpegthumbs # video thumbnails
     kdePackages.kdegraphics-thumbnailers # PDF/PostScript/RAW thumbnails
@@ -233,7 +233,16 @@ in
     # Wayland-only machine: no Xorg server or xauth for the greeter.
     x11Support = false;
     # Day-month date and 24-hour time, as LC_TIME=da_DK gives the session.
-    settings.clock = "%a %d-%m %H:%M";
+    settings = {
+      clock = "%a %d-%m %H:%M";
+      # Match the session before it starts: neutral near-black and Renai rose.
+      bg = "0x000C0C0C";
+      fg = "0x00D4D4D4";
+      border_fg = "0x00FF4D6D";
+      error_bg = "0x000C0C0C";
+      error_fg = "0x01FF6B6B";
+      box_title = "renai";
+    };
   };
   # Only the session packages listed here are offered, and `defaultSession` is
   # validated against their `providedSessions`, not against whatever is in
@@ -286,6 +295,7 @@ in
       default = [ "gtk" ];
       "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
       "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
+      "org.freedesktop.impl.portal.Settings" = [ "gtk" ];
       # Wayfire handles its own idle/screensaver and has no Inhibit backend;
       # "none" is what upstream ships in wayfire-portals.conf.
       "org.freedesktop.impl.portal.Inhibit" = [ "none" ];

@@ -8,7 +8,7 @@
   ...
 }:
 {
-  imports = [ ./rust.nix ];
+  imports = [ ./rust.nix ./theme.nix ];
 
   # First Home Manager generation for this configuration; bump only for a
   # deliberate migration, never implicitly.
@@ -92,7 +92,6 @@
       navigate = true;
       line-numbers = true;
       side-by-side = true;
-      syntax-theme = "gruvbox-dark";
     };
   };
 
@@ -112,13 +111,10 @@
 
   programs.btop.enable = true;
 
-  # Helix is the only terminal editor on every host: gruvbox_dark_hard to match
-  # the ghostty theme, nothing else configured. No vim/vis/nvim here by design -
-  # the graphical editor is zed (home/graphical.nix).
-  programs.helix = {
-    enable = true;
-    settings.theme = "gruvbox_dark_hard"; # top-level key, not under [editor]
-  };
+  # Helix is the only terminal editor on every host; home/theme.nix supplies
+  # the Renai palette. No vim/vis/nvim here by design - the graphical editor is
+  # zed (home/graphical.nix).
+  programs.helix.enable = true;
 
   # Same SSH aliases on every host. Only aliases and directives live here - key
   # material stays on each machine, and host-specific addresses can be added per
@@ -170,7 +166,6 @@
   home.packages = with pkgs; [
     pfetch-rs # replaces catnap
     eza
-    bat
     dust
     ripgrep
     fd
@@ -193,7 +188,6 @@
     ipinfo # ipinfo-cli
     iperf3
     fend # TUI calculator
-    yazi # TUI file manager (also on the server)
     yt-dlp
     typst
     zstd

@@ -8,6 +8,7 @@
   # Title-bar buttons for client-side decorations; see gtk below.
   buttonLayout = "appmenu:minimize,maximize,close";
 in {
+  imports = [ ./gui-theme.nix ];
   # Keep Claude Code out of git history: no "Co-Authored-By: Claude" trailer on
   # commits and no "Generated with Claude Code" footer on PRs. `attribution` is
   # the current key (empty string = omit); `includeCoAuthoredBy` is its
@@ -23,12 +24,11 @@ in {
       && run mv "$tmp" "$f" || rm -f "$tmp"
   '';
 
-  # Copied from ~/.config/ghostty/config.ghostty: theme, bar cursor, and the
-  # cursor_warp shader. Background, font size and keybinds stay on defaults.
+  # Renai palette lives in home/theme.nix; the bar cursor and cursor_warp
+  # shader stay here. Font size and keybinds stay on defaults.
   programs.ghostty = {
     enable = true;
     settings = {
-      theme = "Gruvbox Dark Hard";
       cursor-style = "bar";
       custom-shader = [ "shaders/cursor_warp.glsl" ];
     };
@@ -83,17 +83,10 @@ in {
     gtk.enable = true;
   };
 
-  # Qt gets the same treatment from the other side: the gtk3 platform theme makes
-  # Qt 5 and Qt 6 read the GTK settings above (colors, fonts, native file
-  # picker), and `adwaita-dark` pins the widget style so a Qt app never falls
-  # back to the light Fusion default. Home Manager exports both as
-  # QT_QPA_PLATFORMTHEME and QT_STYLE_OVERRIDE, in home.sessionVariables and in
-  # systemd.user.sessionVariables so dbus-activated apps see them too.
-  qt = {
-    enable = true;
-    platformTheme.name = "gtk3";
-    style.name = "adwaita-dark";
-  };
+  # Qt 5 and 6 use the explicit Renai palette in gui-theme.nix. Home Manager
+  # exports QT_QPA_PLATFORMTHEME and QT_STYLE_OVERRIDE to the session and
+  # systemd user services, so D-Bus-activated apps see the same colors.
+  qt.enable = true;
 
   # Applications used on both machines. Steam is absent on purpose: it is a
   # NixOS service (programs.steam.enable in modules/graphical.nix), not a package.
@@ -101,7 +94,6 @@ in {
     claude-code # `claude`; unfree, allowed by name in modules/graphical.nix
     libsecret # secret-tool: store/look up gnome-keyring entries from a shell
     seahorse # keyring frontend: create, unlock and inspect keyrings
-    firefox
     libreoffice # school
     # LibreOffice's wrapper adds share/hyphen and share/hunspell from every
     # profile in NIX_PROFILES to DICPATH, so dictionaries in the user profile
@@ -115,7 +107,6 @@ in {
     bitwarden-desktop
     celluloid
     (callPackage ../packages/limusic.nix {}) # YouTube Music client; wraps the release AppImage
-    zed-editor
     imhex
     signal-desktop
     teams-for-linux # school
