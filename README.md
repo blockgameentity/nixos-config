@@ -52,6 +52,8 @@ docs/                      see the table below
 
 | Document | What it covers |
 | --- | --- |
+| `docs/storage-layout.md`, `docs/storage-migration.md`, `docs/sata-expansion.md`, `docs/storage-recovery.md` | Disabled encrypted Btrfs RAID1 foundation, inventory, controller and recovery procedures |
+| `docs/file-hosting.md` | Disabled Zipline/OxiCloud/Authentik/WebDAV/NFS services and external setup |
 | `docs/secrets.md` | Storage, reuse and rotation policy for every secret; the one-passphrase decision |
 | `docs/fluxer.md` | Vendored Fluxer bundle: provenance, digests, env keys, upgrade and restore order |
 | `docs/overleaf-upgrade.md` | Mongo 6.0 to 7.0 and Redis 6.2 to 7.4: dump-first rule, no downgrade |

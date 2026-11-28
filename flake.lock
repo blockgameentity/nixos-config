@@ -43,6 +43,22 @@
         "type": "github"
       }
     },
+    "crane": {
+      "locked": {
+        "lastModified": 1787326676,
+        "narHash": "sha256-lWhBbBvC05/xwivKBBiM2YNizpmgqCgyOIzomvRuwxs=",
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "32daa78aa882b7a43c508d1d5a5ad18a7968d731",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "32daa78aa882b7a43c508d1d5a5ad18a7968d731",
+        "type": "github"
+      }
+    },
     "fenix": {
       "inputs": {
         "nixpkgs": [
@@ -361,6 +377,7 @@
       "inputs": {
         "chaotic": "chaotic",
         "cheesetool": "cheesetool",
+        "crane": "crane",
         "fenix": "fenix",
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
