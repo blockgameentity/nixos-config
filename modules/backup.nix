@@ -21,7 +21,9 @@ let
   usesRepository = cfg.repository != "";
 in {
   options.desu.backup = {
-    enable = lib.mkEnableOption "encrypted off-host restic backups";
+    # Compatibility only. The operator deliberately runs no automatic backup
+    # service; enabling this is an explicit, independent configuration choice.
+    enable = lib.mkEnableOption "optional encrypted off-host restic backups";
     repository = lib.mkOption {
       type = lib.types.str;
       default = "";

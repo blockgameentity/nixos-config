@@ -35,8 +35,8 @@ Written against the current repository state: three NixOS hosts (server `desu`, 
 - TTML and SPAR image references are pinned in `hosts/desu/local.nix`; no placeholder remains.
 - Four CI pools use separate root-only tokens. Organization groups must explicitly exclude public
   repositories and untrusted fork workflows. Public `nixos-config` checks use GitHub-hosted runners.
-- Provision the files required by `scripts/preflight.py`, outside Git. Automatic restic backups are
-  disabled, so `restic.env` is not required and there is no automatic server backup.
+- Provision the files required by `scripts/preflight.py`, outside Git. No restic credentials or
+  automatic backup service are required by the deliberate storage policy.
 - Verify a fresh quiesced off-host Overleaf/SPAR backup immediately before the destructive install.
   Fluxer starts fresh; do not restore its old database or volumes. Do not migrate the reseed identity
   or write its old/new endpoint ID into this public repository.
@@ -75,11 +75,12 @@ Written against the current repository state: three NixOS hosts (server `desu`, 
   acceptance checklist. Plasma is no longer configured anywhere.
 - **Secure Boot**: off everywhere. Needed only for Windows anticheats on the dual-boot desktop;
   Limine's module has the sbctl path when that day comes.
-- **Backups**: automatic restic backups are currently disabled; the migration archive is not
-  a continuing backup policy. NixOS generations do not protect application data. Choose a local,
-  SFTP, or other destination before enabling `desu.backup`.
-- **Server LUKS**: decided against (headless box must come back after a power cut); the reasoning
-  is in the README.
+- **Backups**: deliberately not operated. Optional restic code remains disabled and no deployment
+  check requires it. RAID1, NixOS generations and encrypted cloud overflow do not protect against
+  deletion, ransomware, total server loss or loss of encryption keys.
+- **Server LUKS**: planned for the separate new data pool; the existing boot pool is unchanged
+  until physical migration is approved. Interactive unlocking is required unless a later reviewed
+  remote/TPM design is selected.
 - **Hibernation on desktop/server**: not configured (btrfs swap file); laptop only.
 - `nixos-generate-config` aborts on the CachyOS installs because `/nix/store` is a btrfs bind
   mount there. It works from a NixOS ISO or with `--root /mnt`; the committed hardware files are

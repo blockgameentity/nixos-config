@@ -44,7 +44,7 @@
   services.openssh.enable = false;
   users.users.desu = { isNormalUser = true; extraGroups = [ "wheel" ]; };
   # local.nix supplies a local console/sudo password hash, not an SSH password.
-  environment.systemPackages = with pkgs; [ git curl jq restic ];
+  environment.systemPackages = with pkgs; [ git curl jq ];
   # cheesetool reseed node (relay-only Iroh endpoint; outbound connections only, so
   # no inbound port). State, including the identity key iroh-endpoint.key, is
   # /var/lib/cheesetool-reseed: restore the OLD key there before the first start or
