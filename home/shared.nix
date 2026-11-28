@@ -6,7 +6,10 @@
 {
   pkgs,
   ...
-}: {
+}:
+{
+  imports = [ ./rust.nix ];
+
   # First Home Manager generation for this configuration; bump only for a
   # deliberate migration, never implicitly.
   home.stateVersion = "26.05";
@@ -172,10 +175,7 @@
     ripgrep
     fd
     jq
-    # Language/toolchain basics used on every machine, server included.
-    cargo
-    sccache # cargo rustc-wrapper, see ~/.cargo/config.toml below
-    mold # cargo linker, see ~/.cargo/config.toml below
+    # Other language toolchains; Rust lives in home/rust.nix.
     ruff
     bun
     uv

@@ -43,6 +43,28 @@
         "type": "github"
       }
     },
+    "fenix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "rust-analyzer-src": "rust-analyzer-src"
+      },
+      "locked": {
+        "lastModified": 1795879074,
+        "narHash": "sha256-QAqbRlrmBFayVaAGr+vV/1iU5aVgot96FqTsX/7NdKw=",
+        "owner": "nix-community",
+        "repo": "fenix",
+        "rev": "609e13405ef28bce28bde1715bed15f6585e8ef5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "fenix",
+        "rev": "609e13405ef28bce28bde1715bed15f6585e8ef5",
+        "type": "github"
+      }
+    },
     "flake-schemas": {
       "locked": {
         "lastModified": 1780327564,
@@ -189,6 +211,22 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
       }
     },
+    "nixpkgs-nextest": {
+      "locked": {
+        "lastModified": 1794278734,
+        "narHash": "sha256-olC/CitcO/HBuYSjzvQMQ40RnRYkCIBPtJ8v3jSvJvc=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ec6f7c48c75737d92c604970d30250b2611fd2a1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ec6f7c48c75737d92c604970d30250b2611fd2a1",
+        "type": "github"
+      }
+    },
     "nixpkgs-stable": {
       "locked": {
         "lastModified": 1795502373,
@@ -307,15 +345,34 @@
       "inputs": {
         "chaotic": "chaotic",
         "cheesetool": "cheesetool",
+        "fenix": "fenix",
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
         "invokeai": "invokeai",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_3",
+        "nixpkgs-nextest": "nixpkgs-nextest",
         "nixpkgs-stable": "nixpkgs-stable",
         "spar": "spar",
         "ttml": "ttml",
         "yapfast": "yapfast"
+      }
+    },
+    "rust-analyzer-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795770336,
+        "narHash": "sha256-Im4O82izrAEn69fGbBe3/6q/7bGCXstELUz4PDnzqFM=",
+        "owner": "rust-lang",
+        "repo": "rust-analyzer",
+        "rev": "efc6ca74690b36e0b13961537ce043db912363f9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "rust-lang",
+        "ref": "nightly",
+        "repo": "rust-analyzer",
+        "type": "github"
       }
     },
     "rust-overlay": {
