@@ -314,12 +314,13 @@ in
       id = 0;
       isDefault = true;
       settings = {
-        "browser.display.background_color" = p.bg;
-        "browser.display.foreground_color" = p.fg;
+        # Never override webpage colors (1 = Never; 2 = Always enabled Firefox
+        # High Contrast / forced-colors on every website). Only Firefox's own
+        # chrome (`userChrome`) and `about:` pages (`userContent`) use the Renai skin.
+        "browser.display.document_color_use" = 1;
         "browser.display.use_system_colors" = false;
-        "browser.display.document_color_use" = 2;
-        "browser.anchor_color" = p.info;
-        "browser.visited_color" = t.keyword;
+        "ui.prefersContrast" = 0;
+        "toolkit.legacyUserProfileCustomizations.stylesheets" = true;
         "browser.theme.toolbar-theme" = 0;
         "browser.theme.content-theme" = 0;
         "ui.systemUsesDarkTheme" = 1;

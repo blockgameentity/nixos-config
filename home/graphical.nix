@@ -71,6 +71,7 @@ in {
     gtk4.extraConfig.gtk-decoration-layout = buttonLayout;
   };
   dconf.settings."org/gnome/desktop/wm/preferences".button-layout = buttonLayout;
+  dconf.settings."org/gnome/desktop/a11y/interface".high-contrast = false;
 
   # One cursor everywhere: writes ~/.icons/default (so anything asking for the
   # "default" theme gets Adwaita), GTK's cursor-theme setting and the XCURSOR_*
