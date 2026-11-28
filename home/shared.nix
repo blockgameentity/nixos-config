@@ -5,10 +5,15 @@
 # machines that import modules/graphical.nix pull in.
 {
   pkgs,
+  lig,
   ...
 }:
 {
-  imports = [ ./rust.nix ./theme.nix ];
+  imports = [
+    ./rust.nix
+    ./theme.nix
+    lig.homeModules.default
+  ];
 
   # First Home Manager generation for this configuration; bump only for a
   # deliberate migration, never implicitly.
@@ -45,6 +50,13 @@
   };
 
   programs.fzf = {
+    enable = true;
+    enableFishIntegration = true;
+  };
+
+  # Lig: IDE-style terminal autocomplete popup (works in Ghostty, SSH, etc.).
+  # Colors live in home/theme.nix.
+  programs.lig = {
     enable = true;
     enableFishIntegration = true;
   };

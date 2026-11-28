@@ -3,6 +3,9 @@
 let
   p = import ../palette.nix;
   t = p.tokens;
+  # Fish treats an unquoted leading `#` as a comment, so hex colors must be
+  # stripped of `#` when passed to `set -g fish_color_*`.
+  hex = lib.removePrefix "#";
   yaziFlavor = pkgs.writeTextDir "flavor.toml" ''
     [manager]
     cwd = { fg = "${t.attribute}" }
@@ -149,27 +152,48 @@ in
   };
 
   programs.fish.interactiveShellInit = ''
-    set -g fish_color_normal ${p.fg}
-    set -g fish_color_command ${p.info}
-    set -g fish_color_keyword ${t.keyword}
-    set -g fish_color_quote ${t.string}
-    set -g fish_color_redirection ${t.attribute}
-    set -g fish_color_end ${t.operator}
-    set -g fish_color_error ${p.error}
-    set -g fish_color_param ${p.fg}
-    set -g fish_color_comment ${t.comment}
-    set -g fish_color_selection --background=${p.selection}
-    set -g fish_color_search_match --background=${p.selection}
-    set -g fish_color_operator ${t.operator}
-    set -g fish_color_escape ${t.constant}
-    set -g fish_color_autosuggestion ${p.muted}
-    set -g fish_color_cancel ${p.error}
-    set -g fish_pager_color_progress ${p.muted}
-    set -g fish_pager_color_prefix ${p.accent}
-    set -g fish_pager_color_completion ${p.fg}
-    set -g fish_pager_color_description ${p.muted}
-    set -g fish_pager_color_selected_background --background=${p.selection}
+    set -g fish_color_normal ${hex p.fg}
+    set -g fish_color_command ${hex p.info}
+    set -g fish_color_keyword ${hex t.keyword}
+    set -g fish_color_quote ${hex t.string}
+    set -g fish_color_redirection ${hex t.attribute}
+    set -g fish_color_end ${hex t.operator}
+    set -g fish_color_error ${hex p.error}
+    set -g fish_color_param ${hex p.fg}
+    set -g fish_color_comment ${hex t.comment}
+    set -g fish_color_selection --background=${hex p.selection}
+    set -g fish_color_search_match --background=${hex p.selection}
+    set -g fish_color_operator ${hex t.operator}
+    set -g fish_color_escape ${hex t.constant}
+    set -g fish_color_autosuggestion ${hex p.borderStrong}
+    set -g fish_color_cancel ${hex p.error}
+    set -g fish_pager_color_progress ${hex p.muted}
+    set -g fish_pager_color_prefix ${hex p.accent}
+    set -g fish_pager_color_completion ${hex p.fg}
+    set -g fish_pager_color_description ${hex p.muted}
+    set -g fish_pager_color_selected_background --background=${hex p.selection}
   '';
+
+  programs.lig.settings = {
+    ui = {
+      border = "rounded";
+      icons = "nerd";
+    };
+    colors = {
+      bg = p.surface;
+      fg = p.fg;
+      selected_bg = p.selection;
+      selected_fg = p.fgBright;
+      description_fg = p.muted;
+      selected_description_fg = p.fg;
+      match_fg = p.accent;
+      border_fg = p.borderStrong;
+      border_bg = p.surface;
+      scrollbar_fg = p.border;
+      scrollbar_thumb = p.borderStrong;
+      info_fg = p.muted;
+    };
+  };
 
   programs.fzf = {
     colors = {

@@ -73,6 +73,11 @@
     # the nixpkgs its CUDA/pnpm hashes were produced against, and its closure is
     # independent of the system's.
     invokeai.url = "path:./packages/invokeai";
+    # Lig: IDE-style terminal autocomplete (fish/zsh/bash/nu popup).
+    lig = {
+      url = "github:KevenGoncalves/lig";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
   outputs =
     {
@@ -93,6 +98,7 @@
       yapfast,
       strata,
       invokeai,
+      lig,
       ...
     }:
     let
@@ -131,6 +137,7 @@
               yapfast
               strata
               invokeai
+              lig
               nixpkgs-nextest
               nixpkgs-apps
               ;

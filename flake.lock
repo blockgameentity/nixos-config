@@ -193,6 +193,26 @@
         "type": "github"
       }
     },
+    "lig": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795784713,
+        "narHash": "sha256-kaX4wchFWhsDy1uqCS/A5XbIYTc9vNQmk/mwXhj1Zm0=",
+        "owner": "KevenGoncalves",
+        "repo": "lig",
+        "rev": "ef9102482259616992b4f109162c898bf62a82ad",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KevenGoncalves",
+        "repo": "lig",
+        "type": "github"
+      }
+    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -382,6 +402,7 @@
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
         "invokeai": "invokeai",
+        "lig": "lig",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-apps": "nixpkgs-apps",
