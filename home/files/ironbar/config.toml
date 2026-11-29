@@ -1,6 +1,5 @@
 # ============================================================
-# ironbar 0.19 - every key here is checked against the 0.19.1 docs/source
-# (docs/Configuration guide.md, docs/modules/*.md).
+# ironbar 0.20-pre (blockgameentity/ironbar) - includes Wayfire workspaces.
 #
 # Look: one full-width, translucent bar (Wayfire blurs what is behind it, see
 # [blur] in wayfire.ini) with the modules grouped into rounded "pills". All
@@ -12,8 +11,6 @@
 # - `launch_command` is a per-module option (launcher/menu) whose default is
 #   already `gtk-launch {app_name}`; gtk-launch comes from gtk3 in
 #   modules/wayfire.nix.
-# - No workspaces module: ironbar 0.19 supports it on Sway/Hyprland/Niri only,
-#   on Wayfire it renders nothing.
 # ============================================================
 icon_theme = "Adwaita"
 
@@ -36,11 +33,24 @@ mode = "middle"
 max_length = 40
 
 [[start]]
+type = "workspaces"
+sort = "index"
+
+[[start]]
 type = "music"
 player_type = "mpris"
 format = "{title} · {artist}"
 
 [start.truncate]
+mode = "end"
+max_length = 40
+
+[[center]]
+type = "focused"
+icon_size = 20
+monitor_filter = true
+
+[center.truncate]
 mode = "end"
 max_length = 40
 
@@ -144,8 +154,7 @@ on_click = "!systemctl poweroff"
 # ============================================================
 # Dell AW3425DW OLED ultrawide (DP-2): same bar, but it auto-hides after 2 s
 # without the pointer, for burn-in protection. Scroll on the top edge to reveal
-# it; just passing the pointer over the edge does not. `autohide_listener` comes
-# from patches/ironbar-autohide-reveal-on-scroll.patch (upstream PR #1537).
+# it; just passing the pointer over the edge does not.
 # ============================================================
 [monitors.DP-2]
 position = "top"
@@ -169,11 +178,24 @@ mode = "middle"
 max_length = 40
 
 [[monitors.DP-2.start]]
+type = "workspaces"
+sort = "index"
+
+[[monitors.DP-2.start]]
 type = "music"
 player_type = "mpris"
 format = "{title} · {artist}"
 
 [monitors.DP-2.start.truncate]
+mode = "end"
+max_length = 40
+
+[[monitors.DP-2.center]]
+type = "focused"
+icon_size = 20
+monitor_filter = true
+
+[monitors.DP-2.center.truncate]
 mode = "end"
 max_length = 40
 

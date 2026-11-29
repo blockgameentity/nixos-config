@@ -11,6 +11,7 @@
   config,
   lib,
   pkgs,
+  ironbar,
   strata,
   ...
 }:
@@ -25,50 +26,10 @@ let
   # When #492535 lands: delete packages/wayfire.nix, use pkgs.wayfire, and check
   # whether the patch is still needed (it targets 0.11.0 source).
   wayfire = pkgs.callPackage ../packages/wayfire.nix { };
+  ironbarPackage = ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
   strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
-  # ironbar 0.19.1's launcher never resets a pinned (favorite) item when its
-  # last window closes: the bar button keeps its window count and the hover popup
-  # keeps the closed window's entry, so Firefox still "has" a window after it is
-  # quit. Drop the patch once nixpkgs ships a release whose
-  # src/modules/launcher/mod.rs handles RemoveItem in the popup.
-  #
-  # The second patch is upstream PR #1537 (merged 2026-09-20, 14 minutes after
-  # v0.19.1 was tagged, so in no release yet): a per-bar
-  # `autohide_listener = "hover" | "scroll" | "click"`, used on the OLED so the
-  # bar only comes back on a scroll at the top edge, not on every pointer pass.
-  # Drop it once nixpkgs ships an ironbar newer than 0.19.1.
-  #
-  # The third is upstream PR #1672 (fixes #1671, also after 0.19.1): closing a
-  # bar left its autohide hotspot window behind. Every time the OLED drops off
-  # DP (sleep, panel refresh) ironbar rebuilds its bar, and the orphaned strip
-  # stays stacked over the new one, swallowing the scroll meant to reveal it.
-  #
-  # The fourth is local, not upstream: it gives the hotspot window a CSS class
-  # (`autohide-hotspot`) so style.css can paint it. ironbar/style.css makes
-  # `.background` (every GTK window) transparent, and a GTK4 window that draws
-  # nothing never attaches a buffer, so Wayfire never mapped the hotspot and it
-  # got no pointer events at all - no reveal, by hover or by scroll.
-  #
-  # The fifth is local too: a quiet startup log, with Vulkan kept as the GSK
-  # renderer.
-  # - GTK sends every Vulkan loader INFO line (device sorting, unused Mesa
-  #   drivers) through g_info, which GLib hides by default, but ironbar logged it
-  #   at INFO. It now logs at debug (IRONBAR_LOG=debug shows it again).
-  # - GTK's startup probe of the Inhibit portal, which is deliberately "none"
-  #   below, drops from warn to debug.
-  # - ironbar only waited on SIGINT, so `kill <pid>` (SIGTERM) skipped its
-  #   socket cleanup and the next start warned "Socket already exists". It now
-  #   handles SIGTERM too, and that stale-socket recovery logs at debug.
-  ironbar = pkgs.ironbar.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [
-      ../patches/ironbar-launcher-stale-windows.patch
-      ../patches/ironbar-autohide-reveal-on-scroll.patch
-      ../patches/ironbar-autohide-close-hotspot.patch
-      ../patches/ironbar-autohide-hotspot-css-class.patch
-      ../patches/ironbar-quiet-startup-logs.patch
-    ];
-  });
+  # This fork carries the Wayfire workspaces backend and the focused module.
 
   # Category icon names hard-coded in ironbar 0.19's menu widget, mapped to the
   # AdwaitaLegacy icon used for each. Legacy has no education/multimedia icon, so
@@ -116,9 +77,8 @@ in
   # The build in systemPackages has to be the one offering the session: the
   # wayfire package installs share/wayland-sessions/wayfire.desktop whose
   # Exec=wayfire must resolve to it.
-  environment.systemPackages = [
-    wayfire
-  ]
+  environment.systemPackages = [ wayfire ]
+
   ++ (with pkgs; [
     # Steam, Wine/Proton and every X11 client need XWayland, and Wayfire looks
     # for the binary on PATH. services.xserver.enable is deliberately not set -
@@ -144,7 +104,7 @@ in
     polkit_gnome
     swaybg # wallpaper.sh
     jq # wallpaper.sh and slideshow.sh parse wlr-randr output with it
-    ironbar
+    ironbarPackage
     # ironbar's menu widget draws each category with a full-colour
     # `applications-<category>` icon, which adwaita-icon-theme dropped in 3.x/46.
     # These are copied from adwaita-icon-theme-legacy into hicolor - the fallback

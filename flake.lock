@@ -81,6 +81,21 @@
         "type": "github"
       }
     },
+    "flake-compat": {
+      "locked": {
+        "lastModified": 1767039857,
+        "narHash": "sha256-vNpUSpF5Nuw8xvDLj2KCwwksIbjua2LZCqhV1LNRDns=",
+        "owner": "edolstra",
+        "repo": "flake-compat",
+        "rev": "5edf11c44bc78a0d334f6334cdaf7d60d732daab",
+        "type": "github"
+      },
+      "original": {
+        "owner": "edolstra",
+        "repo": "flake-compat",
+        "type": "github"
+      }
+    },
     "flake-schemas": {
       "locked": {
         "lastModified": 1780327564,
@@ -190,6 +205,30 @@
         "owner": "invoke-ai",
         "ref": "v7.0.0-beta.2",
         "repo": "InvokeAI",
+        "type": "github"
+      }
+    },
+    "ironbar": {
+      "inputs": {
+        "crane": [
+          "crane"
+        ],
+        "flake-compat": "flake-compat",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795929178,
+        "narHash": "sha256-sMQF58+SRD9vFxGJMNqUqVh0PLaqYmd0f9pJLUrKU2U=",
+        "owner": "blockgameentity",
+        "repo": "ironbar",
+        "rev": "0bacc6430ab1a1db99e1fb04af788ad1deaabc49",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "ironbar",
         "type": "github"
       }
     },
@@ -402,6 +441,7 @@
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
         "invokeai": "invokeai",
+        "ironbar": "ironbar",
         "lig": "lig",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_3",

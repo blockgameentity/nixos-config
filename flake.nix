@@ -19,6 +19,11 @@
       url = "github:nix-community/fenix/609e13405ef28bce28bde1715bed15f6585e8ef5";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    ironbar = {
+      url = "github:blockgameentity/ironbar";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.crane.follows = "crane";
+    };
     nix-darwin = {
       url = "github:nix-darwin/nix-darwin/master";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -88,6 +93,7 @@
       nixpkgs-apps,
       fenix,
       crane,
+      ironbar,
       nix-darwin,
       home-manager,
       home-manager-stable,
@@ -135,6 +141,7 @@
               cheesetool
               chaotic
               yapfast
+              ironbar
               strata
               invokeai
               lig
