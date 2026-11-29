@@ -102,6 +102,10 @@ in
       backupFileExtension = "hm-backup";
       users.${cfg.primaryUser} = {
         imports = [ ../home/shared.nix ];
+        # nixos-unstable has entered 27.05pre, but Home Manager has not
+        # branched for 27.05 yet. Keep the check on stable hosts, where both
+        # inputs have matching release branches.
+        home.enableNixpkgsReleaseCheck = lib.mkDefault (lib.versionOlder pkgs.lib.version "26.11");
       };
     };
   };
