@@ -105,7 +105,7 @@
       cheesetool,
       yapfast,
       tsgo,
-      renai
+      renai,
       strata,
       invokeai,
       lig,
