@@ -72,6 +72,7 @@
       url = "github:lgse/strata/ed544cf3bbb3968299ed8223148a65823739d48f"; # v1.2.2
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    tsgo.url = "github:Effect-TS/tsgo";
     # InvokeAI (image generation), built from upstream's uv.lock: see
     # packages/invokeai/. A path input so it versions with this repo; the flake is
     # self-contained and can move to its own repo unchanged. No `follows`: it pins
@@ -102,6 +103,7 @@
       spar,
       cheesetool,
       yapfast,
+      tsgo,
       strata,
       invokeai,
       lig,
@@ -141,6 +143,7 @@
               cheesetool
               chaotic
               yapfast
+              tsgo
               ironbar
               strata
               invokeai
