@@ -82,19 +82,22 @@ docs/                      see the table below
   not here. The cheesetool reseed node (`github:blockgameentity/cheesetool`,
   `nixosModules.reseed`) is a native systemd service. InvokeAI is a path flake in
   `packages/invokeai` imported by `modules/desktop.nix` only.
-- **Private flake input.** `cheesetool` is a private repository, and its `flake.nix` currently
+- **Private flake inputs.** `cheesetool` (`github:blockgameentity/cheesetool`) and `renai`
+  (`github:desu-renai/renai`) are private repositories, and cheesetool's `flake.nix` currently
   exists only on the branch `plan/vapor-forge-windows-host` (the input uses `?ref=` for that
   until it is merged to `main`). Every machine that evaluates this flake (desktop, laptop,
-  server, CI) needs a GitHub token in Nix's `access-tokens`, even though only the server
-  uses the module. Put it in `~/.config/nix/nix.conf` (mode 0600), never in the Nix store or
-  this repository:
+  server, CI) needs GitHub tokens in Nix's `access-tokens`, even though only the server
+  uses the module. A fine-grained token covers a single owner, so key one per org; Nix picks the
+  longest matching key and falls back to the bare host. Put them in `~/.config/nix/nix.conf`
+  (mode 0600), never in the Nix store or this repository:
 
   ```console
-  access-tokens = github.com=<fine-grained token, read-only Contents, cheesetool only>
+  access-tokens = github.com/blockgameentity=<fine-grained token, read-only Contents> github.com/desu-renai=<fine-grained token, read-only Contents>
   ```
 
-  The workstations can use `gh auth token`; the server should have its own narrow token. During
-  `nixos-install` export `NIX_CONFIG='access-tokens = github.com=<token>'` first. CI reads the
+  The workstations may add `github.com=<output of gh auth token>` as the host-level fallback,
+  which reaches every org the account can read; the server should have its own narrow tokens.
+  During `nixos-install` export `NIX_CONFIG='access-tokens = ...'` first. CI reads the
   Actions secret `NIX_ACCESS_TOKEN`. Details in `docs/cheesetool-reseed.md`.
 - **Images are pinned by digest.** Fluxer's images are pinned inside
   `services/fluxer/docker-compose.yml`; Overleaf is pinned in `hosts/desu/local.nix`; TTML and SPAR

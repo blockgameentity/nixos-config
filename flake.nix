@@ -73,6 +73,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
+    # Private, and in its own org: needs a second `access-tokens` entry (see above).
     renai.url = "github:desu-renai/renai";
     # InvokeAI (image generation), built from upstream's uv.lock: see
     # packages/invokeai/. A path input so it versions with this repo; the flake is
