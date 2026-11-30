@@ -73,6 +73,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
+    renai.url = "github:desu-renai/renai"
     # InvokeAI (image generation), built from upstream's uv.lock: see
     # packages/invokeai/. A path input so it versions with this repo; the flake is
     # self-contained and can move to its own repo unchanged. No `follows`: it pins
@@ -104,6 +105,7 @@
       cheesetool,
       yapfast,
       tsgo,
+      renai
       strata,
       invokeai,
       lig,
@@ -144,6 +146,7 @@
               chaotic
               yapfast
               tsgo
+              renai
               ironbar
               strata
               invokeai
