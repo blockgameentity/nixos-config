@@ -18,17 +18,26 @@
 #     +4.1 dB against -4.5 dB of preamp, so nothing clips (filter-chain links
 #     are float, so the boost between the two stages does not clip either).
 #
-# The WirePlumber hook below sends limusic to the tilt only while limusic
-# would otherwise be linked to sink 1, so limusic still follows the default
-# output to the speakers and elsewhere.
+# Resilience against USB disconnects / re-enumeration / `.2` node-name suffixes:
+#  - Both filter-chains set `node.linger = true` + `node.dont-fallback = true`
+#    + `node.dont-reconnect = false`. Without `node.linger = true`, WirePlumber's
+#    `find-defined-target` calls `node:request_destroy()` whenever the target is
+#    absent (e.g. at boot or during a USB reset), permanently unloading both
+#    filter-chain modules until PipeWire restarts.
+#  - `effect_output.bathys_eq` does NOT hardcode a fragile ALSA `node.name`
+#    (which drifts to `.analog-stereo.2`, `-01`, etc. across USB reconnects).
+#    Instead, the WirePlumber `linking/bathys-target` hook resolves the live
+#    DG60P sink dynamically by USB VID:PID (`USB0a12:4007`), ALSA card/id
+#    (`DG60P` / `Avantree DG60P`), or `node.name` pattern on every rescan.
+#  - An ALSA monitor rule tags the DG60P sink and lowers its session priority
+#    below `Headphones (Bathys EQ)` so a USB reconnect does not steal default
+#    output away to the raw un-EQ'd dongle.
 #
 # Try changes live before writing them down, e.g.
 #   pw-cli s <id of effect_input.bathys_music> Props '{ params = [ "bass:Gain" 6.0 ] }'
 # (filter-chain runs these mono graphs once per channel and applies a control
 # to both copies). Keep each path's preamp at least as low as its largest boost.
 { ... }: let
-  dg60p = "alsa_output.usb-Qualcomm_Avantree_DG60P_A4DC15BF41D315C5E505-02.analog-stereo";
-
   bq = name: label: freq: q: gain: {
     type = "builtin";
     inherit name label;
@@ -41,9 +50,24 @@
     control = { Mult = mult; Add = 0.0; };
   };
 
-  # A stereo sink running `nodes` in series and playing into `target`.
-  sink = { id, description, nodes, target }: let
+  # A stereo sink running `nodes` in series.
+  # When `target` is null, WirePlumber's `linking/bathys-target` hook resolves
+  # the live hardware sink dynamically so USB renames never break the chain.
+  sink = { id, description, nodes, target ? null, prioritySession ? 1200, extraPlaybackProps ? { } }: let
     names = map (n: n.name) nodes;
+    basePlaybackProps = {
+      "node.name" = "effect_output.${id}";
+      "node.passive" = true;
+      # Stay alive across USB disconnects / boot races instead of letting
+      # WirePlumber destroy the stream and unload the filter-chain module.
+      "node.linger" = true;
+      # With the target gone, stay silent rather than falling back to the
+      # default sink (the speakers).
+      "node.dont-fallback" = true;
+      "node.dont-reconnect" = false;
+      "stream.dont-remix" = true;
+    } // (if target != null then { "target.object" = target; } else { })
+      // extraPlaybackProps;
   in {
     name = "libpipewire-module-filter-chain";
     args = {
@@ -61,16 +85,9 @@
       "capture.props" = {
         "node.name" = "effect_input.${id}";
         "media.class" = "Audio/Sink";
+        "priority.session" = prioritySession;
       };
-      "playback.props" = {
-        "node.name" = "effect_output.${id}";
-        "node.passive" = true;
-        "target.object" = target;
-        # With the target gone, stay silent rather than falling back to the
-        # default sink (the speakers).
-        "node.dont-fallback" = true;
-        "stream.dont-remix" = true;
-      };
+      "playback.props" = basePlaybackProps;
     };
   };
 in {
@@ -79,7 +96,11 @@ in {
       (sink {
         id = "bathys_eq";
         description = "Headphones (Bathys EQ)";
-        target = dg60p;
+        target = null;
+        prioritySession = 1200;
+        extraPlaybackProps = {
+          "bathys.target" = "dg60p";
+        };
         nodes = [
           (preamp 0.631) # -4.0 dB
           (bq "c1" "bq_lowshelf" 105.0 0.70 (-0.3))
@@ -98,6 +119,9 @@ in {
         id = "bathys_music";
         description = "Bathys music tilt (limusic)";
         target = "effect_input.bathys_eq";
+        # Keep lower than real sinks so WirePlumber never auto-selects the
+        # limusic-only tilt sink as the system default output.
+        prioritySession = 50;
         nodes = [
           (preamp 0.944) # -0.5 dB
           (bq "bass" "bq_lowshelf" 150.0 0.70 4.5)
@@ -107,16 +131,133 @@ in {
     ];
   };
 
-  # Runs in WirePlumber's select-target chain after its own target choice
-  # (default, defined target, smart filters) and before the link is made. Also
-  # runs on rescans, e.g. when the default output changes.
+  # Tag the raw Avantree DG60P ALSA playback sink regardless of USB port, card
+  # index, or `.2`/`.3` PipeWire name suffix, and keep its session priority
+  # below `Headphones (Bathys EQ)` so reconnects do not bypass the EQ.
+  services.pipewire.wireplumber.extraConfig."55-bathys-dg60p" = {
+    "monitor.alsa.rules" = [
+      {
+        matches = [
+          {
+            "media.class" = "Audio/Sink";
+            "alsa.components" = "USB0a12:4007";
+          }
+          {
+            "media.class" = "Audio/Sink";
+            "alsa.id" = "~DG60P.*";
+          }
+          {
+            "media.class" = "Audio/Sink";
+            "node.name" = "~alsa_output\\..*Avantree_DG60P.*";
+          }
+        ];
+        actions = {
+          "update-props" = {
+            "bathys.hardware" = "dg60p";
+            "node.description" = "Avantree DG60P (raw, use Bathys EQ)";
+            "priority.session" = 100;
+          };
+        };
+      }
+    ];
+  };
+
+  # WirePlumber hooks:
+  #  1. `linking/bathys-target`: dynamically binds `effect_output.bathys_eq` to
+  #     whatever ALSA sink currently represents the Avantree DG60P (surviving
+  #     USB disconnect/reconnect, port moves, card renumbering, and `.2` node
+  #     suffixes). When the dongle is unplugged, stops linking cleanly without
+  #     falling back to speakers or destroying the filter-chain.
+  #  2. `linking/bathys-music`: routes Limusic through the V-shape tilt only
+  #     when Limusic is headed for `Headphones (Bathys EQ)`, so it still follows
+  #     the default sink to the speakers and elsewhere.
   services.pipewire.wireplumber.extraScripts."bathys-music.lua" = ''
     lutils = require ("linking-utils")
+    cutils = require ("common-utils")
     log = Log.open_topic ("s-linking")
 
     local APP = "Limusic"
     local HEADPHONES = "effect_input.bathys_eq"
+    local HEADPHONES_OUT = "effect_output.bathys_eq"
     local TILT = "effect_input.bathys_music"
+
+    local function is_dg60p_sink (lnkbl)
+      local props = lnkbl.properties
+      if props == nil or props ["item.node.direction"] ~= "input" then
+        return false
+      end
+      local node = lnkbl:get_associated_proxy ("node")
+      local nprops = node and node.properties or props
+      local media_class = nprops ["media.class"] or props ["media.class"]
+      if media_class ~= "Audio/Sink" then
+        return false
+      end
+      if nprops ["bathys.hardware"] == "dg60p" or props ["bathys.hardware"] == "dg60p" then
+        return true
+      end
+      if nprops ["alsa.components"] == "USB0a12:4007" then
+        return true
+      end
+      if nprops ["alsa.id"] == "DG60P" or nprops ["node.nick"] == "Avantree DG60P" then
+        return true
+      end
+      local card_name = nprops ["alsa.card_name"] or ""
+      if string.find (card_name, "Avantree DG60P", 1, true) ~= nil then
+        return true
+      end
+      local node_name = nprops ["node.name"] or props ["node.name"] or ""
+      if string.find (node_name, "^alsa_output%.") ~= nil
+          and string.find (node_name, "Avantree_DG60P", 1, true) ~= nil then
+        return true
+      end
+      return false
+    end
+
+    SimpleEventHook {
+      name = "linking/bathys-target",
+      before = "linking/find-defined-target",
+      interests = {
+        EventInterest {
+          Constraint { "event.type", "=", "select-target" },
+        },
+      },
+      execute = function (event)
+        local source, om, si, si_props, si_flags, target =
+            lutils:unwrap_select_target_event (event)
+        if si_props == nil then
+          return
+        end
+        local node = si:get_associated_proxy ("node")
+        local nprops = node and node.properties or si_props
+        local is_bathys_out = (si_props ["node.name"] == HEADPHONES_OUT)
+            or (nprops ["bathys.target"] == "dg60p")
+        if not is_bathys_out then
+          return
+        end
+
+        local dg60p = nil
+        for lnkbl in om:iterate { type = "SiLinkable" } do
+          if is_dg60p_sink (lnkbl) and lutils.canLink (si_props, lnkbl) then
+            dg60p = lnkbl
+            break
+          end
+        end
+
+        if dg60p ~= nil then
+          log:info (si, "... routing Bathys EQ to live DG60P sink: "
+              .. tostring (dg60p.properties ["node.name"]))
+          si_flags.has_defined_target = true
+          si_flags.has_node_defined_target = true
+          si_flags.can_passthrough = false
+          event:set_data ("target", dg60p)
+        else
+          -- Dongle is disconnected: stay unlinked and silent without
+          -- falling back to speakers or destroying the filter-chain.
+          log:info (si, "... DG60P not present; keeping Bathys EQ alive and waiting for reconnect")
+          event:stop_processing ()
+        end
+      end
+    }:register ()
 
     SimpleEventHook {
       name = "linking/bathys-music",
