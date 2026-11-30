@@ -63,6 +63,10 @@
   environment.sessionVariables = {
     __GLX_VENDOR_LIBRARY_NAME = "nvidia";
     LIBVA_DRIVER_NAME = "nvidia";
+    # wlroots otherwise lets i915 win device enumeration, leaving Wayfire itself
+    # on the UHD 770 even when clients render on the 4090. The first device is
+    # the compositor's primary; stable PCI paths avoid /dev/dri/cardN reordering.
+    WLR_DRM_DEVICES = "/dev/dri/by-path/pci-0000:01:00.0-card:/dev/dri/by-path/pci-0000:00:02.0-card";
   };
 
   home-manager.users.${config.desu.primaryUser}.imports = [ ../home/desktop.nix ];
