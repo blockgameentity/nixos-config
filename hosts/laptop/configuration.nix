@@ -54,7 +54,15 @@
     description = "Match power profile and scheduler mode to charger/battery";
     after = [ "power-profiles-daemon.service" "scx_loader.service" ];
     wants = [ "power-profiles-daemon.service" ];
-    wantedBy = [ "multi-user.target" ];
+    # graphical.target, not multi-user.target: targets order themselves after
+    # everything they want (systemd.target(5)), and power-profiles-daemon's own
+    # unit is ordered After=multi-user.target. Wanted by multi-user.target this
+    # unit closes the loop multi-user -> power-profiles-daemon ->
+    # power-source-sync -> multi-user, which systemd breaks by dropping this
+    # job (no profile sync at boot) and which aborts `nixos-rebuild switch`
+    # with "Transaction order is cyclic". graphical.target runs after
+    # multi-user.target, so the chain is a straight line here.
+    wantedBy = [ "graphical.target" ];
     path = [ pkgs.power-profiles-daemon pkgs.systemd pkgs.coreutils ];
     serviceConfig.Type = "oneshot";
     script = ''
