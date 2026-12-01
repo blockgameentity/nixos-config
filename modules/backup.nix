@@ -10,6 +10,7 @@ let
     "podman-ttml-fixer-api.service"
     "podman-ttml-fixer-worker.service"
     "podman-spar-bot.service"
+    "forgejo.service"
   ];
   systemctl = "${config.systemd.package}/bin/systemctl";
   stopUnits = lib.concatMapStringsSep "\n" (unit: "${systemctl} stop ${unit} || true") units;
@@ -50,6 +51,7 @@ in {
         "/srv/overleaf"
         "/srv/spar"
         "/var/lib/ttml-fixer"
+        "/var/lib/forgejo"
         # Fluxer's databases live in Docker volumes. The bundle in services/fluxer is
         # upstream's, so the project name `fluxer` still yields these prefixes; verify the
         # exact names with `docker volume ls` on the migrated host before trusting them.

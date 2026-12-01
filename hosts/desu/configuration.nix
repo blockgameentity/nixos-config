@@ -6,6 +6,7 @@
     ./local.nix
     ../../modules/edge.nix
     ../../modules/apps.nix
+    ../../modules/forgejo.nix
     ../../modules/backup.nix
     ../../modules/btrfs.nix
     ../../modules/storage.nix
