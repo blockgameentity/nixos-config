@@ -67,14 +67,26 @@ in {
     description = "Optional Netscape cookie export; mounted read-only into the worker only.";
   };
   config = {
-    systemd.tmpfiles.rules = [
+    # tmpfiles `d` lines also reset the owner/mode of an existing directory, on
+    # every boot AND every switch, so each must name the user that writes there.
+    systemd.tmpfiles.rules = lib.mkBefore [
       # The SPAR container runs as UID 10001, so root ownership here would
       # revoke access to its restored database and configuration on every boot.
+      # The spar flake module also declares `d /srv/spar 0700 root root`; for a
+      # duplicate path tmpfiles applies the FIRST line, so mkBefore makes this
+      # one win (the other is logged as a duplicate and ignored).
       "d /srv/spar 0700 10001 10001 -"
       "d /srv/overleaf 0750 root root -"
-      "d /srv/overleaf/data 0750 root root -"
-      "d /srv/overleaf/mongo 0750 root root -"
-      "d /srv/overleaf/redis 0750 root root -"
+      # Mounted as /var/lib/overleaf; the Overleaf services inside run as
+      # www-data (33) and must traverse it (root:root 0750 => EACCES on
+      # tmp/uploads and a permanent 502). The subdirectories are owned by 33.
+      "d /srv/overleaf/data 0750 root 33 -"
+      # mongo:7.0 runs mongod as mongodb (999:999) and redis:*-alpine as redis
+      # (999:1000). Their entrypoints chown the directory only at container
+      # start, so a root-owned rule made every switch pull /data/db away from a
+      # running mongod (fatal: "Permission denied" on its journal).
+      "d /srv/overleaf/mongo 0700 999 999 -"
+      "d /srv/overleaf/redis 0700 999 1000 -"
       "d /var/lib/secrets 0710 root caddy -"
     ];
     virtualisation.oci-containers = {

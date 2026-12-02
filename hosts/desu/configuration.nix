@@ -41,7 +41,10 @@
   # enrollment key and --ssh (that is the only SSH path - no OpenSSH daemon).
   services.tailscale = {
     authKeyFile = "/var/lib/secrets/tailscale-auth-key";
-    authKeyParameters = { ephemeral = false; preauthorized = true; };
+    # No authKeyParameters: tailscale only parses `?ephemeral=…&preauthorized=…`
+    # on OAuth client secrets (tskey-client-). On a plain tskey-auth- key the
+    # suffix is sent verbatim and the login is rejected. Ephemeral/pre-approved
+    # are properties of the auth key itself, chosen when it is generated.
     extraUpFlags = [ "--ssh" ];
   };
   services.openssh.enable = false;
