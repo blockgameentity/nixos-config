@@ -9,8 +9,14 @@
 }:
 let
   inherit (pkgs.stdenv.hostPlatform) system;
-  nextest = nixpkgs-nextest.legacyPackages.${system}.cargo-nextest;
+  pinned = nixpkgs-nextest.legacyPackages.${system};
+  nextest = pinned.cargo-nextest;
   minimumNextest = "0.9.150";
+  # nixos-26.05 ships cargo-release 1.1.7, which needs rustc 1.97, with rustc
+  # 1.95, so it fails to build on the stable server. Take the pinned (cached)
+  # build there until the stable channel's compiler catches up.
+  cargoRelease =
+    if lib.versionOlder pkgs.rustc.version "1.97" then pinned.cargo-release else pkgs.cargo-release;
 in
 {
   assertions = [
@@ -67,7 +73,7 @@ in
     cargo-semver-checks
     cargo-public-api
     cargo-msrv
-    cargo-release
+    cargoRelease
 
     # General development, network and cloud-storage clients.
     hyperfine

@@ -55,6 +55,10 @@
   # stays on loopback; reach it with `ssh -L 8080:127.0.0.1:8080` or Tailscale SSH.
   services.cheesetool-reseed = {
     enable = true;
+    # The module's default builds against the host's pkgs (stable), whose bun is
+    # too old for the UI's bun.lock (lockfileVersion 2). Use the flake's own
+    # package, built against unstable like the other application flakes.
+    package = cheesetool.packages.${pkgs.stdenv.hostPlatform.system}.cheesetool-reseed;
     http.address = "127.0.0.1:8080";
     # Operator API bearer token (openssl rand -hex 32), root-only; the unit fails
     # closed without it, like the other secrets in /var/lib/secrets.
