@@ -47,8 +47,12 @@ def api(token, target, method, suffix, data=None):
     path = api_path(target)
     if not re.fullmatch(r'/(generate-jitconfig|runner-groups|[0-9]+)', suffix):
         raise ValueError("Invalid GitHub API operation")
+    # Runner groups are a sibling of runners (/actions/runner-groups), not a
+    # sub-resource; /actions/runners/runner-groups is a 404.
+    endpoint = ("actions/runner-groups?per_page=100" if suffix == '/runner-groups'
+                else f"actions/runners{suffix}")
     request = urllib.request.Request(
-        f"https://api.github.com/{path}/actions/runners{suffix}",
+        f"https://api.github.com/{path}/{endpoint}",
         data=None if data is None else json.dumps(data).encode(), method=method,
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
                  "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"})

@@ -94,6 +94,26 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             controller.api('secret', ('repository', 'owner/repo'), 'GET', '/../../bad')
 
+    def test_api_urls_match_github_endpoints(self):
+        expected = {
+            (('organization', 'org'), '/runner-groups'):
+                'https://api.github.com/orgs/org/actions/runner-groups?per_page=100',
+            (('organization', 'org'), '/generate-jitconfig'):
+                'https://api.github.com/orgs/org/actions/runners/generate-jitconfig',
+            (('repository', 'owner/repo'), '/generate-jitconfig'):
+                'https://api.github.com/repos/owner/repo/actions/runners/generate-jitconfig',
+            (('repository', 'owner/repo'), '/42'):
+                'https://api.github.com/repos/owner/repo/actions/runners/42',
+        }
+        for (target, suffix), url in expected.items():
+            response = Mock()
+            response.__enter__ = Mock(return_value=response)
+            response.__exit__ = Mock(return_value=False)
+            response.read.return_value = b'{}'
+            with patch('controller.urllib.request.urlopen', return_value=response) as urlopen:
+                controller.api('secret', target, 'GET', suffix)
+            self.assertEqual(urlopen.call_args[0][0].full_url, url)
+
     def test_organization_uses_named_restricted_group(self):
         self.cfg['organization'] = 'private-org'
         self.cfg['runnerGroup'] = 'Self-hosted CI'

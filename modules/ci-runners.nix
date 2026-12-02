@@ -54,7 +54,7 @@ let
       repository = lib.mkOption { type = lib.types.nullOr (lib.types.strMatching "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"); default = null; };
       organization = lib.mkOption { type = lib.types.nullOr (lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9-]*"); default = null; };
       runnerGroup = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Required named organization runner group; its repository and workflow policies are authorization boundaries."; };
-      tokenFile = lib.mkOption { type = lib.types.str; description = "Host-only token scoped to this repository or organization with Administration:write."; };
+      tokenFile = lib.mkOption { type = lib.types.str; description = "Host-only token scoped to this repository (repository Administration: write) or organization (organization Self-hosted runners: write)."; };
       labels = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "self-hosted" "Linux" "X64" "ci-${name}-x64" ]; };
       cpus = lib.mkOption { type = lib.types.ints.between 1 8; default = 4; };
       memoryMiB = lib.mkOption { type = lib.types.ints.between 1024 16384; default = 12288; };

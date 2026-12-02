@@ -227,7 +227,8 @@ repositories must not be admitted to either organization runner group. A per-gue
 to guests. The origin address is **loaded at start from `/var/lib/secrets/ci-blocked-ipv4`** (one
 IPv4 CIDR per line) into an nft set, so it never reaches git or the Nix store. If the file is
 missing or empty, `ci-network.service` fails and no guest network comes up. Each pool uses a
-separate fine-grained Administration:write token, scoped to its organization or repository and
+separate fine-grained token (repository pools: repository Administration read/write; organization
+pools: organization Self-hosted runners read/write), scoped to its organization or repository and
 root-only. Read `ci/README.md` before enabling jobs. `hosts/mac/configuration.nix` is the
 nix-darwin trusted-runner service.
 
@@ -263,8 +264,8 @@ nothing in it. Storage, reuse and rotation policy: `docs/secrets.md`.
 | `youtube-cookies.txt` | TTML worker | Optional cookie export, mounted read-only into the worker only (`desu.ttmlCookies`) |
 | `ghcr-token` | Podman | Classic PAT with only `read:packages` (fine-grained tokens cannot read packages) |
 | `cheesetool-reseed-token` | reseed node | Operator API bearer token, `openssl rand -hex 32` |
-| `ci-desu-renai-token`, `ci-examwatcher-token` | CI organization pools | Fine-grained organization Administration:write; ExamWatcher uses `Self-hosted CI`, desu-renai uses `Default` |
-| `ci-cheesetool-token`, `ci-pawchive-downloader-token` | CI repository pools | Fine-grained, restricted to that repository, Administration:write |
+| `ci-desu-renai-token`, `ci-examwatcher-token` | CI organization pools | Fine-grained, resource owner = the organization, organization permission **Self-hosted runners: Read and write** (Administration alone gets HTTP 403); ExamWatcher uses `Self-hosted CI`, desu-renai uses `Default` |
+| `ci-cheesetool-token`, `ci-pawchive-downloader-token` | CI repository pools | Fine-grained, restricted to that repository, repository Administration: Read and write |
 | `ci-blocked-ipv4` | CI runners | The server's public origin IPv4 CIDR(s), one per line. **Secret; never commit.** |
 | `tailscale-auth-key` | Tailscale | One-off, preauthorized, non-ephemeral key for headless enrolment |
 
