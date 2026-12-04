@@ -65,9 +65,20 @@
     LIBVA_DRIVER_NAME = "nvidia";
     # wlroots otherwise lets i915 win device enumeration, leaving Wayfire itself
     # on the UHD 770 even when clients render on the 4090. The first device is
-    # the compositor's primary; stable PCI paths avoid /dev/dri/cardN reordering.
-    WLR_DRM_DEVICES = "/dev/dri/by-path/pci-0000:01:00.0-card:/dev/dri/by-path/pci-0000:00:02.0-card";
+    # the compositor's primary. WLR_DRM_DEVICES is ':'-separated, so the
+    # /dev/dri/by-path names (pci-0000:01:00.0-card) cannot be used: wlroots
+    # splits them into "pci-0000", "01", "00.0-card", finds 0 GPUs and Wayfire
+    # dies at login. The udev rule below gives the cards colon-free stable names.
+    WLR_DRM_DEVICES = "/dev/dri/gpu-nvidia:/dev/dri/gpu-intel";
   };
+
+  # Exact ID_PATH match (set by 60-drm.rules), so the simpledrm card that sits
+  # under the same PCI device (pci-0000:01:00.0-platform-simple-framebuffer.0)
+  # does not get the name.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ENV{ID_PATH}=="pci-0000:01:00.0", SYMLINK+="dri/gpu-nvidia"
+    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ENV{ID_PATH}=="pci-0000:00:02.0", SYMLINK+="dri/gpu-intel"
+  '';
 
   home-manager.users.${config.desu.primaryUser}.imports = [ ../home/desktop.nix ];
 }
