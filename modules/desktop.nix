@@ -63,14 +63,31 @@
   environment.sessionVariables = {
     __GLX_VENDOR_LIBRARY_NAME = "nvidia";
     LIBVA_DRIVER_NAME = "nvidia";
-    # wlroots otherwise lets i915 win device enumeration, leaving Wayfire itself
-    # on the UHD 770 even when clients render on the 4090. The first device is
-    # the compositor's primary. WLR_DRM_DEVICES is ':'-separated, so the
-    # /dev/dri/by-path names (pci-0000:01:00.0-card) cannot be used: wlroots
-    # splits them into "pci-0000", "01", "00.0-card", finds 0 GPUs and Wayfire
-    # dies at login. The udev rule below gives the cards colon-free stable names.
-    WLR_DRM_DEVICES = "/dev/dri/gpu-nvidia:/dev/dri/gpu-intel";
   };
+
+  # wlroots otherwise lets i915 win device enumeration, leaving Wayfire itself
+  # on the UHD 770 even when clients render on the 4090. The first device is
+  # the compositor's primary. WLR_DRM_DEVICES is ':'-separated, so the
+  # /dev/dri/by-path names (pci-0000:01:00.0-card) cannot be used: wlroots
+  # splits them into "pci-0000", "01", "00.0-card", finds 0 GPUs and Wayfire
+  # dies at login (generations 44-47). The udev rule below gives the cards
+  # colon-free stable names.
+  #
+  # Set in the session wrapper, not environment.sessionVariables: a fixed list
+  # naming a node that does not exist is the same "0 GPUs, logged out" failure,
+  # so only nodes present at login are listed, and with none of them wlroots
+  # falls back to its own enumeration and the session still starts.
+  services.xserver.displayManager.sessionCommands = ''
+    unset WLR_DRM_DEVICES
+    for dev in /dev/dri/gpu-nvidia /dev/dri/gpu-intel; do
+      if [ -e "$dev" ]; then
+        WLR_DRM_DEVICES="''${WLR_DRM_DEVICES:+$WLR_DRM_DEVICES:}$dev"
+      fi
+    done
+    if [ -n "''${WLR_DRM_DEVICES:-}" ]; then
+      export WLR_DRM_DEVICES
+    fi
+  '';
 
   # Exact ID_PATH match (set by 60-drm.rules), so the simpledrm card that sits
   # under the same PCI device (pci-0000:01:00.0-platform-simple-framebuffer.0)
