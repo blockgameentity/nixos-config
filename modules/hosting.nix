@@ -77,8 +77,8 @@ in
     };
     authentikImage = lib.mkOption {
       type = lib.types.str;
-      default = "ghcr.io/goauthentik/server@sha256:1675a017c46ba7f4f15333aeafeeb64538c581673bcbcd36af872cdf7de4e7f7";
-      description = "Authentik 2026.8.7 multi-architecture registry digest, verified with skopeo.";
+      default = "ghcr.io/goauthentik/server@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398";
+      description = "Authentik 2026.11.0 multi-architecture registry digest, verified with skopeo.";
     };
     defaultQuotaBytes = lib.mkOption {
       type = lib.types.ints.positive;
@@ -303,6 +303,8 @@ in
           environment = {
             AUTHENTIK_REDIS__HOST = "127.0.0.1";
             AUTHENTIK_POSTGRESQL__HOST = "127.0.0.1";
+            # Required from 2026.11; it will not start without it.
+            AUTHENTIK_WEB__BASE_URL = "https://auth.desu.re";
             AUTHENTIK_POSTGRESQL__NAME = "authentik";
             AUTHENTIK_POSTGRESQL__USER = "authentik";
             AUTHENTIK_POSTGRESQL__PORT = "5432";
@@ -333,6 +335,8 @@ in
           environment = {
             AUTHENTIK_REDIS__HOST = "127.0.0.1";
             AUTHENTIK_POSTGRESQL__HOST = "127.0.0.1";
+            # Required from 2026.11; it will not start without it.
+            AUTHENTIK_WEB__BASE_URL = "https://auth.desu.re";
             AUTHENTIK_POSTGRESQL__NAME = "authentik";
             AUTHENTIK_POSTGRESQL__USER = "authentik";
             AUTHENTIK_POSTGRESQL__PORT = "5432";
