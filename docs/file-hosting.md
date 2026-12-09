@@ -30,7 +30,7 @@ sudo python3 scripts/preflight.py --hosting all
 | --- | --- |
 | `zipline.env` | `CORE_SECRET=<random>`, `OAUTH_OIDC_CLIENT_ID=zipline`, `OAUTH_OIDC_CLIENT_SECRET=<random>` |
 | `oxicloud.env` | `OXICLOUD_JWT_SECRET=<random>`, `OXICLOUD_OIDC_CLIENT_SECRET=<random>` |
-| `authentik.env` | `AUTHENTIK_SECRET_KEY=<random>`, `AUTHENTIK_POSTGRESQL__PASSWORD=<random>`, `DISCORD_CLIENT_ID=<id>`, `DISCORD_CLIENT_SECRET=<random>` |
+| `authentik.env` | `AUTHENTIK_SECRET_KEY=<random>`, `AUTHENTIK_POSTGRESQL__PASSWORD=<random>`, `DISCORD_CLIENT_ID=<id>`, `DISCORD_CLIENT_SECRET=<random>`, `OXICLOUD_OIDC_CLIENT_SECRET=<same as oxicloud.env>`, `ZIPLINE_OIDC_CLIENT_SECRET=<same as zipline.env>` |
 | `discord-allowlist` | One approved immutable numeric Discord user ID per line; blank lines and `#` comments allowed, also after an ID (`123456789012345678 # alice`) |
 
 Also give the Authentik PostgreSQL role the matching password with an administrative `psql`
@@ -50,14 +50,15 @@ and binds a policy that reads the profile's `oauth_userinfo.id`, loads
 `/run/secrets/discord-allowlist`, and fails closed if either is unavailable.
 
 The blueprint binds the policy to the Discord source so source authentication and enrollment both
-use the same allowlist. Confirm on the selected release that the imported policy binding is active;
-no live OAuth flow has been tested here. Removing an ID blocks new Discord logins but does not
+use the same allowlist, which runs before an account is created or logged in;
+a live Discord login was tested on 2026-12-09. Removing an ID blocks new Discord logins but does not
 automatically erase existing application sessions or public links.
 
-Create confidential Authentik OIDC providers/applications for `zipline` and `oxicloud`, with
-redirects `https://i.desu.re/api/auth/oauth/oidc` and
-`https://files.desu.re/api/auth/oidc/callback`. Use their generated client secrets in the files
-above. Keep issuer/subject linking; OxiCloud email auto-linking is disabled. Do not enable another
+The `services/authentik/apps.yaml` blueprint (also mounted into the worker) creates the
+confidential OIDC providers/applications for `zipline` and `oxicloud`, with redirects
+`https://i.desu.re/api/auth/oauth/oidc` and `https://files.desu.re/api/auth/oidc/callback`, and
+the `oxicloud-admins` group whose members are OxiCloud admins. Their client secrets are read from
+`authentik.env` and must match the ones in the app files above. Keep issuer/subject linking; OxiCloud email auto-linking is disabled. Do not enable another
 source or local enrollment without equivalent approval policies.
 
 For revocation: remove the Discord ID, invalidate Authentik sessions and refresh tokens, deactivate
