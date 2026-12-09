@@ -59,6 +59,12 @@
   programs.lig = {
     enable = true;
     enableFishIntegration = true;
+    # lig 1.4.10's git_add_* tests run `git` in the build sandbox, but its flake
+    # gives the check phase no git, so they fail with ENOENT. Supply it; drop
+    # this once upstream adds git to nativeCheckInputs.
+    package = lig.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+      nativeCheckInputs = (old.nativeCheckInputs or [ ]) ++ [ pkgs.git ];
+    });
   };
 
   programs.git = {
