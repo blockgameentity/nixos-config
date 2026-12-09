@@ -49,6 +49,8 @@
       "nvidia-persistenced"
       # Anthropic's CLI (home/graphical.nix); unfree, native binary.
       "claude-code"
+      # Google Antigravity terminal agent, `agy` (home/graphical.nix).
+      "antigravity-cli"
     ];
 
   # No autologin, by decision. `services.getty.autologinUser` and
@@ -224,11 +226,13 @@
   };
 
   home-manager.users.${config.desu.primaryUser} = {
-    imports = [ ../home/graphical.nix ];
     # Yapfast (native Discord client) comes from its own flake input, which home
-    # modules cannot see (no extraSpecialArgs), so it is added here instead of in
-    # home/graphical.nix's package list. Link the account with the QR code on
-    # first start.
-    home.packages = [ yapfast.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+    # modules cannot see (no extraSpecialArgs), so its package is handed to
+    # home/yapfast-theme.nix, which installs it with the Renai theme chosen.
+    # Link the account with the QR code on first start.
+    imports = [
+      ../home/graphical.nix
+      (import ../home/yapfast-theme.nix yapfast.packages.${pkgs.stdenv.hostPlatform.system}.default)
+    ];
   };
 }

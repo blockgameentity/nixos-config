@@ -93,6 +93,7 @@ in {
   # NixOS service (programs.steam.enable in modules/graphical.nix), not a package.
   home.packages = with pkgs; [
     claude-code # `claude`; unfree, allowed by name in modules/graphical.nix
+    antigravity-cli # `agy`, Google Antigravity terminal agent; unfree, allowed by name in modules/graphical.nix
     libsecret # secret-tool: store/look up gnome-keyring entries from a shell
     seahorse # keyring frontend: create, unlock and inspect keyrings
     libreoffice # school

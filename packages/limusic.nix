@@ -14,10 +14,10 @@
   fetchurl,
 }: let
   pname = "limusic";
-  version = "1.4.1";
+  version = "1.5.0";
   src = fetchurl {
     url = "https://github.com/SimoHypers/limusic/releases/download/v${version}/limusic_${version}_amd64.AppImage";
-    sha256 = "b0df7a9129e648db041f7f79a2f28cc9b3914903f062a07053fcfcaf4152fc30";
+    sha256 = "46eb6f1d59f303a6f347d982b3ff291e572d1c5bdbc571185c68e9d2d2255ed4";
   };
   contents = appimageTools.extract { inherit pname version src; };
 in

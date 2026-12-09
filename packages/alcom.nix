@@ -23,12 +23,12 @@ let
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "alcom";
-  version = "1.2.0-beta.3";
+  version = "1.2.0-beta.6";
   src = fetchFromGitHub {
     owner = "vrc-get";
     repo = "vrc-get";
     tag = "gui-v${finalAttrs.version}";
-    hash = "sha256-QejbLPzPtbYZLgPZSDi+SiHGuGWFeTN9ONZWAIsTkY4=";
+    hash = "sha256-jM20AybgMKm77HwxTX+TSyy65gV7U0vd3CxBhJxMYBo=";
   };
 
   nativeBuildInputs = [
@@ -52,7 +52,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     webkitgtk_4_1
   ];
 
-  cargoHash = "sha256-jSkJdH5ihA0IaAMIN15S/QUBx7XCL5YOGthP9O/IBpw=";
+  cargoHash = "sha256-aSvnZWUuSQZVw+loJY3cCXtA/aLQcbkTOR9kFf5+5VA=";
   buildFeatures = [ "no-self-updater" ];
   buildAndTestSubdir = subdir;
 
@@ -67,7 +67,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     name = "${finalAttrs.pname}-${finalAttrs.version}-npm-deps";
     inherit (finalAttrs) src;
     sourceRoot = "${finalAttrs.src.name}/${subdir}";
-    hash = "sha256-HncJTtmEIYmlfL1MuIjDDaoRzT9t+F6Pk94NqBpqmKs=";
+    hash = "sha256-U60iBnOpDi+Il+G8dWQ1PyAwI4xu412J8PbJXyyam6g=";
   };
   npmRoot = subdir;
 
