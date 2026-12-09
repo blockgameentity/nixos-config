@@ -15,6 +15,7 @@
   rustPlatform,
   sqlite,
   stdenv,
+  tzdata,
   webkitgtk_4_1,
   wrapGAppsHook4,
 }:
@@ -54,7 +55,18 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   cargoHash = "sha256-aSvnZWUuSQZVw+loJY3cCXtA/aLQcbkTOR9kFf5+5VA=";
   buildFeatures = [ "no-self-updater" ];
+  # 1.2.0-beta.6 pairs the tauri crate 2.12.7 with @tauri-apps/api 2.13.0.
+  # Upstream's releases are built by `cargo xtask build-alcom`, which does not
+  # run tauri-cli's version check, so their published binaries carry the same
+  # pair; skip the check to build what upstream ships.
+  tauriBuildFlags = [ "--ignore-version-mismatches" ];
   buildAndTestSubdir = subdir;
+
+  # logging::tests::rfc3339_micros_format formats a time in Asia/Tokyo and needs
+  # a time-zone database, which the build sandbox does not have.
+  preCheck = ''
+    export TZDIR=${tzdata}/share/zoneinfo
+  '';
 
   postInstall = ''
     install -Dm644 ${subdir}/icons/icon.png $out/share/icons/hicolor/512x512/apps/ALCOM.png
