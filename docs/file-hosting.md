@@ -43,8 +43,8 @@ not used for allowlist matching.
 Create Discord OAuth redirect
 `https://auth.desu.re/source/oauth/callback/discord/`; the client ID and secret go in the
 Authentik environment file as `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET`. Everything else is the
-checked-in `services/authentik/discord-allowlist.yaml` blueprint, which activation copies into
-`/srv/storage/authentik/blueprints/` and the worker applies by itself. It creates the Discord
+checked-in `services/authentik/discord-allowlist.yaml` blueprint, which the worker container mounts
+from the Nix store (a change restarts it) and applies on start. It creates the Discord
 source with the default source authentication/enrollment flows, puts it on the default login page,
 and binds a policy that reads the profile's `oauth_userinfo.id`, loads
 `/run/secrets/discord-allowlist`, and fails closed if either is unavailable.

@@ -321,6 +321,9 @@ in
             "${cfg.storageRoot}/authentik/certs:/certs"
             "${cfg.storageRoot}/authentik/blueprints:/blueprints/custom"
             "${authentikSecrets}:/run/secrets:ro"
+            # Straight from the store: a change restarts the worker, which
+            # applies blueprints on start (no secrets in it; they come via !Env).
+            "${../services/authentik/discord-allowlist.yaml}:/blueprints/desu/discord-allowlist.yaml:ro"
           ];
           environmentFiles = [ cfg.authentikEnvironmentFile ];
           environment = {
@@ -366,12 +369,9 @@ in
         '';
       };
       systemd.tmpfiles.rules = [
-        # C+ replaces the blueprint on every activation; Authentik's worker
-        # notices the change and re-applies it. It holds no secrets (!Env).
-        "C+ ${cfg.storageRoot}/authentik/blueprints/discord-allowlist.yaml - - - - ${../services/authentik/discord-allowlist.yaml}"
-        "z ${cfg.storageRoot}/authentik/blueprints/discord-allowlist.yaml 0400 ${authentikId} ${authentikId} -"
-        # The old copy outside the blueprint directory, from when it was applied by hand.
+        # Old hand-applied copies; the worker now mounts the blueprint from the store.
         "r ${cfg.storageRoot}/authentik/discord-allowlist.yaml"
+        "r ${cfg.storageRoot}/authentik/blueprints/discord-allowlist.yaml"
         "d ${cfg.storageRoot}/authentik 0700 root root -"
         "d ${cfg.storageRoot}/authentik/media 0700 ${authentikId} ${authentikId} -"
         "d ${cfg.storageRoot}/authentik/custom-templates 0700 ${authentikId} ${authentikId} -"
