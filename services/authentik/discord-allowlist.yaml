@@ -37,8 +37,17 @@ entries:
       consumer_key: !Env DISCORD_CLIENT_ID
       consumer_secret: !Env DISCORD_CLIENT_SECRET
       policy_engine_mode: all
+      authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+      enrollment_flow: !Find [authentik_flows.flow, [slug, default-source-enrollment]]
   - model: authentik_policies.policybinding
     identifiers:
       target: !KeyOf discord
       policy: !KeyOf discord-id-allowlist
       order: 0
+  # Show "Log in with Discord" on the default login page.
+  - model: authentik_stages_identification.identificationstage
+    identifiers:
+      name: default-authentication-identification
+    attrs:
+      sources:
+        - !KeyOf discord

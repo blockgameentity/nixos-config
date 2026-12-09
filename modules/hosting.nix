@@ -366,9 +366,12 @@ in
         '';
       };
       systemd.tmpfiles.rules = [
-        # C+ replaces the copy on every activation so blueprint fixes land; it
-        # is still applied by hand (docs/file-hosting.md).
-        "C+ ${cfg.storageRoot}/authentik/discord-allowlist.yaml 0600 root root - ${../services/authentik/discord-allowlist.yaml}"
+        # C+ replaces the blueprint on every activation; Authentik's worker
+        # notices the change and re-applies it. It holds no secrets (!Env).
+        "C+ ${cfg.storageRoot}/authentik/blueprints/discord-allowlist.yaml - - - - ${../services/authentik/discord-allowlist.yaml}"
+        "z ${cfg.storageRoot}/authentik/blueprints/discord-allowlist.yaml 0400 ${authentikId} ${authentikId} -"
+        # The old copy outside the blueprint directory, from when it was applied by hand.
+        "r ${cfg.storageRoot}/authentik/discord-allowlist.yaml"
         "d ${cfg.storageRoot}/authentik 0700 root root -"
         "d ${cfg.storageRoot}/authentik/media 0700 ${authentikId} ${authentikId} -"
         "d ${cfg.storageRoot}/authentik/custom-templates 0700 ${authentikId} ${authentikId} -"

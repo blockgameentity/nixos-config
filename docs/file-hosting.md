@@ -41,17 +41,13 @@ not used for allowlist matching.
 ## Discord and Authentik
 
 Create Discord OAuth redirect
-`https://auth.desu.re/source/oauth/callback/discord/`. In Authentik create the Discord source
-with the runtime credentials, default source authentication/enrollment flows and no public local
-registration. The checked-in `services/authentik/discord-allowlist.yaml` blueprint reads the source
-profile's `oauth_userinfo.id`, loads `/run/secrets/discord-allowlist`, and fails closed if either is
-unavailable. It is deliberately copied outside the auto-apply blueprint directory. Apply it only
-after the environment file and Discord source are ready:
-
-```console
-sudo install -m 0400 -o 1000 -g 1000 /srv/storage/authentik/discord-allowlist.yaml /srv/storage/authentik/blueprints/discord-allowlist.yaml
-sudo systemctl restart podman-authentik-server.service podman-authentik-worker.service
-```
+`https://auth.desu.re/source/oauth/callback/discord/`; the client ID and secret go in the
+Authentik environment file as `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET`. Everything else is the
+checked-in `services/authentik/discord-allowlist.yaml` blueprint, which activation copies into
+`/srv/storage/authentik/blueprints/` and the worker applies by itself. It creates the Discord
+source with the default source authentication/enrollment flows, puts it on the default login page,
+and binds a policy that reads the profile's `oauth_userinfo.id`, loads
+`/run/secrets/discord-allowlist`, and fails closed if either is unavailable.
 
 The blueprint binds the policy to the Discord source so source authentication and enrollment both
 use the same allowlist. Confirm on the selected release that the imported policy binding is active;
