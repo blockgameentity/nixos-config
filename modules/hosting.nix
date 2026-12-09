@@ -233,6 +233,8 @@ in
           OXICLOUD_OIDC_PROVIDER_NAME = "Discord via Authentik";
           OXICLOUD_OIDC_AUTO_PROVISION = "true";
           OXICLOUD_OIDC_AUTO_LINK_EMAIL_MATCH = "false";
+          # Authentik group, created by services/authentik/apps.yaml.
+          OXICLOUD_OIDC_ADMIN_GROUPS = "oxicloud-admins";
           OXICLOUD_ALLOW_EXTERNAL_USERS = "false";
           OXICLOUD_TRUST_PROXY_CIDR = "127.0.0.1/32";
         };
@@ -324,6 +326,7 @@ in
             # Straight from the store: a change restarts the worker, which
             # applies blueprints on start (no secrets in it; they come via !Env).
             "${../services/authentik/discord-allowlist.yaml}:/blueprints/desu/discord-allowlist.yaml:ro"
+            "${../services/authentik/apps.yaml}:/blueprints/desu/apps.yaml:ro"
           ];
           environmentFiles = [ cfg.authentikEnvironmentFile ];
           environment = {

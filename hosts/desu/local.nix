@@ -42,6 +42,8 @@
   desu.hosting = {
     requireStoragePool = false;
     authentik = true;
+    oxicloud = true;
+    zipline = true;
   };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).

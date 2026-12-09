@@ -1,0 +1,64 @@
+version: 1
+metadata:
+  name: OIDC logins for OxiCloud and Zipline
+# Client secrets come from the Authentik environment file
+# (OXICLOUD_OIDC_CLIENT_SECRET, ZIPLINE_OIDC_CLIENT_SECRET); the same values are
+# in oxicloud.env and zipline.env on the server.
+entries:
+  # Members get the admin role in OxiCloud (OXICLOUD_OIDC_ADMIN_GROUPS); the
+  # profile scope sends group names as the `groups` claim.
+  - model: authentik_core.group
+    identifiers:
+      name: oxicloud-admins
+  - model: authentik_providers_oauth2.oauth2provider
+    id: oxicloud
+    identifiers:
+      name: oxicloud
+    attrs:
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      client_type: confidential
+      client_id: oxicloud
+      client_secret: !Env OXICLOUD_OIDC_CLIENT_SECRET
+      redirect_uris:
+        - matching_mode: strict
+          url: https://files.desu.re/api/auth/oidc/callback
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+  - model: authentik_core.application
+    identifiers:
+      slug: oxicloud
+    attrs:
+      name: OxiCloud
+      provider: !KeyOf oxicloud
+      meta_launch_url: https://files.desu.re
+  - model: authentik_providers_oauth2.oauth2provider
+    id: zipline
+    identifiers:
+      name: zipline
+    attrs:
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      client_type: confidential
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+      client_id: zipline
+      client_secret: !Env ZIPLINE_OIDC_CLIENT_SECRET
+      redirect_uris:
+        - matching_mode: strict
+          url: https://i.desu.re/api/auth/oauth/oidc
+  - model: authentik_core.application
+    identifiers:
+      slug: zipline
+    attrs:
+      name: Zipline
+      provider: !KeyOf zipline
+      meta_launch_url: https://i.desu.re
