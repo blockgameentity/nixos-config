@@ -665,17 +665,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1795541479,
-        "narHash": "sha256-V5FcVvY099hyylEcTWkPckslHhXsYIJLfgh3zlO+dGY=",
+        "lastModified": 1796754947,
+        "narHash": "sha256-l4idNVWaRMA5Fc1Dmr1PEO2kPm+stDkeDUfMsV6TS3s=",
         "owner": "lgse",
         "repo": "strata",
-        "rev": "ed544cf3bbb3968299ed8223148a65823739d48f",
+        "rev": "2d2a14610c5d68eb9f77384e4f1414c0489cd232",
         "type": "github"
       },
       "original": {
         "owner": "lgse",
         "repo": "strata",
-        "rev": "ed544cf3bbb3968299ed8223148a65823739d48f",
+        "rev": "2d2a14610c5d68eb9f77384e4f1414c0489cd232",
         "type": "github"
       }
     },
