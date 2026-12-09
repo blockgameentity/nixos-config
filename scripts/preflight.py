@@ -70,8 +70,9 @@ def main():
             checks.secret(relative)
     allowlist = args.secrets / 'discord-allowlist'
     if 'authentik' in selected and allowlist.is_file():
-        ids = [line.strip() for line in allowlist.read_text().splitlines()
-               if line.strip() and not line.lstrip().startswith('#')]
+        # '#' starts a comment, on its own line or after an ID.
+        ids = [value for value in (line.split('#', 1)[0].strip()
+                                   for line in allowlist.read_text().splitlines()) if value]
         checks.require(bool(ids), 'discord-allowlist must contain at least one immutable Discord user ID')
         checks.require(all(re.fullmatch(r'[0-9]{17,20}', value) for value in ids),
                        'discord-allowlist entries must be numeric Discord user IDs, one per line')

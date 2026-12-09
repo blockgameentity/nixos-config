@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ config, lib, ... }:
 # Cloudflare ranges are shared with opt-in hosting sites.
 # desu.edge.cloudflareRanges includes both IPv4 and IPv6 networks.
 let
@@ -29,22 +29,35 @@ let
     "2a06:98c0::/29"
     "2c0f:f248::/32"
   ];
-  site = port: {
-    extraConfig = ''
-      @notCloudflare not remote_ip ${lib.concatStringsSep " " (v4 ++ v6)}
-      respond @notCloudflare 403
-      reverse_proxy 127.0.0.1:${toString port} {
-        header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-        header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-      }
-    '';
+  proxyType = lib.types.submodule {
+    options = {
+      port = lib.mkOption {
+        type = lib.types.port;
+        description = "Loopback port the site's service listens on.";
+      };
+      extraConfig = lib.mkOption {
+        type = lib.types.lines;
+        default = "";
+        description = "Extra Caddy directives for this site, e.g. `header Cache-Control \"no-store\"`.";
+      };
+    };
   };
 in
 {
-  options.desu.edge.cloudflareRanges = lib.mkOption {
-    type = lib.types.listOf lib.types.str;
-    default = v4 ++ v6;
-    readOnly = true;
+  options.desu.edge = {
+    cloudflareRanges = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = v4 ++ v6;
+      readOnly = true;
+    };
+    # The one definition of a public site: Cloudflare-only, real client address
+    # from CF-Connecting-IP, proxied to a loopback port. Modules add entries here
+    # instead of writing their own Caddy block.
+    proxies = lib.mkOption {
+      type = lib.types.attrsOf proxyType;
+      default = { };
+      example = lib.literalExpression ''{ "git.desu.re" = { port = 3030; }; }'';
+    };
   };
   config = {
     networking.firewall = {
@@ -71,11 +84,22 @@ in
           protocols h1 h2
         }
       '';
-      virtualHosts = {
-        "chat.desu.re" = site 42295;
-        "overleaf.desu.re" = site 1337;
-        "ttml.desu.re" = site 8000;
-      };
+      virtualHosts = lib.mapAttrs (_: site: {
+        extraConfig = ''
+          @notCloudflare not remote_ip ${lib.concatStringsSep " " (v4 ++ v6)}
+          respond @notCloudflare 403
+          ${site.extraConfig}
+          reverse_proxy 127.0.0.1:${toString site.port} {
+            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+          }
+        '';
+      }) config.desu.edge.proxies;
+    };
+    desu.edge.proxies = {
+      "chat.desu.re".port = 42295;
+      "overleaf.desu.re".port = 1337;
+      "ttml.desu.re".port = 8000;
     };
   };
 }

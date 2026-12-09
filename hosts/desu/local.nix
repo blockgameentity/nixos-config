@@ -34,11 +34,22 @@
   };
   # Deliberate operating policy: no automatic backup service. The optional module
   # is retained for compatibility and must not be enabled by deployment checks.
-  # RAID1 and encrypted cloud overflow are primary storage, not independent copies.
+  # Only the planned Vault gets a second copy (docs/storage-plan.md).
   desu.backup.enable = false;
+  # Identity first (Discord -> Authentik -> OIDC for OxiCloud/Zipline). Until the
+  # data disks are migrated, /srv/storage is a plain directory on the root NVMe;
+  # move it to the pool and drop requireStoragePool = false once that exists.
+  desu.hosting = {
+    requireStoragePool = false;
+    authentik = true;
+  };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).
   desu.images.overleaf = "rigon/sharelatex-full@sha256:7fadaaf023399671b0393db00753f4f0747c8da7c612c1c63dee423de0487fa9"; # tag latest-shell-escape
+  # Overleaf's database and cache, pinned to the images running on desu
+  # (`podman inspect`, 2026-12-09) so a pull can never move them under the data.
+  desu.images.mongo = "docker.io/library/mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1"; # tag 7.0
+  desu.images.redis = "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"; # tag 7.4-alpine
   desu.ttmlCookies = "/var/lib/secrets/youtube-cookies.txt";
   desu.images.ttml = "ghcr.io/blockgameentity/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
   desu.images.spar = "ghcr.io/blockgameentity/spar-bot@sha256:112572aae8761b908626decf0632611c8b875b33e7eb6c49edf364af25d4567a";

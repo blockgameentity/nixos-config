@@ -18,10 +18,10 @@ entries:
             return False
         try:
             with open("/run/secrets/discord-allowlist", encoding="utf-8") as stream:
+                # One ID per line; "#" starts a comment, also after an ID.
                 approved = {
-                    line.strip() for line in stream
-                    if line.strip() and not line.lstrip().startswith("#")
-                }
+                    line.split("#", 1)[0].strip() for line in stream
+                } - {""}
         except (OSError, UnicodeError):
             ak_message("Account allowlist unavailable; access denied.")
             return False

@@ -31,7 +31,7 @@ sudo python3 scripts/preflight.py --hosting all
 | `zipline.env` | `CORE_SECRET=<random>`, `OAUTH_OIDC_CLIENT_ID=zipline`, `OAUTH_OIDC_CLIENT_SECRET=<random>` |
 | `oxicloud.env` | `OXICLOUD_JWT_SECRET=<random>`, `OXICLOUD_OIDC_CLIENT_SECRET=<random>` |
 | `authentik.env` | `AUTHENTIK_SECRET_KEY=<random>`, `AUTHENTIK_POSTGRESQL__PASSWORD=<random>`, `DISCORD_CLIENT_ID=<id>`, `DISCORD_CLIENT_SECRET=<random>` |
-| `discord-allowlist` | One approved immutable numeric Discord user ID per line; comments/blank lines allowed |
+| `discord-allowlist` | One approved immutable numeric Discord user ID per line; blank lines and `#` comments allowed, also after an ID (`123456789012345678 # alice`) |
 
 Also give the Authentik PostgreSQL role the matching password with an administrative `psql`
 session, and use the same password only in its runtime environment file. Do not echo files into
@@ -49,7 +49,7 @@ unavailable. It is deliberately copied outside the auto-apply blueprint director
 after the environment file and Discord source are ready:
 
 ```console
-sudo podman cp /srv/storage/authentik/discord-allowlist.yaml authentik-server:/blueprints/custom/discord-allowlist.yaml
+sudo install -m 0400 -o 1000 -g 1000 /srv/storage/authentik/discord-allowlist.yaml /srv/storage/authentik/blueprints/discord-allowlist.yaml
 sudo systemctl restart podman-authentik-server.service podman-authentik-worker.service
 ```
 

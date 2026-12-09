@@ -26,12 +26,29 @@ let
     ]
     ++ lib.optional cfg.webdavTailscale "oxicloud-tailscale"
     ++ lib.optional cfg.nfs "nfs-server";
+  # The Authentik image runs as UID/GID 1000 (its OCI config `User`), which
+  # rootful Podman does not remap. Its bind mounts must be usable by that ID.
+  authentikId = "1000";
+  # Runtime copy of the root-only allowlist that the container user can read.
+  # The directory, not the file, is mounted so a refreshed copy (new inode) is
+  # seen without restarting the containers.
+  authentikSecrets = "/run/authentik-secrets";
 in
 {
   options.desu.hosting = {
     storageRoot = lib.mkOption {
       type = lib.types.path;
       default = "/srv/storage";
+    };
+    requireStoragePool = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Refuse to run hosting services unless the encrypted data pool
+        (desu.storage) is enabled. Set false only while storageRoot
+        deliberately lives on the root filesystem, before the pool exists;
+        the data is then as safe as the root disk.
+      '';
     };
     # Mixed SSD/HDD RAID1 has no SSD-only placement guarantee. Keep the default
     # database on the root pool; an explicitly allocated SSD pool can override it.
@@ -83,8 +100,10 @@ in
     {
       assertions = [
         {
-          assertion = (cfg.zipline || cfg.oxicloud || cfg.authentik || cfg.nfs) -> config.desu.storage.enable;
-          message = "Hosting and NFS require the encrypted storage pool to be explicitly enabled.";
+          assertion =
+            (cfg.zipline || cfg.oxicloud || cfg.authentik || cfg.nfs)
+            -> (config.desu.storage.enable || !cfg.requireStoragePool);
+          message = "Hosting and NFS require the encrypted storage pool to be explicitly enabled (or desu.hosting.requireStoragePool = false while storageRoot is on the root disk).";
         }
         {
           assertion = cfg.webdavTailscale -> cfg.oxicloud;
@@ -96,43 +115,18 @@ in
         }
       ];
       desu.storage.serviceUnits = storageUnits;
-      services.caddy.virtualHosts = lib.mkMerge [
-        (lib.mkIf cfg.zipline {
-          "i.desu.re" = {
-            extraConfig = ''
-              @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
-              respond @notCloudflare 403
-              reverse_proxy 127.0.0.1:3000 {
-                header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-                header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-              }
-            '';
-          };
-        })
+      desu.edge.proxies = lib.mkMerge [
+        (lib.mkIf cfg.zipline { "i.desu.re".port = 3000; })
         (lib.mkIf cfg.oxicloud {
           "files.desu.re" = {
-            extraConfig = ''
-              @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
-              respond @notCloudflare 403
-              header Cache-Control "no-store"
-              reverse_proxy 127.0.0.1:8086 {
-                header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-                header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-              }
-            '';
+            port = 8086;
+            extraConfig = ''header Cache-Control "no-store"'';
           };
         })
         (lib.mkIf cfg.authentik {
           "auth.desu.re" = {
-            extraConfig = ''
-              @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
-              respond @notCloudflare 403
-              header Cache-Control "no-store"
-              reverse_proxy 127.0.0.1:9000 {
-                header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-                header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-              }
-            '';
+            port = 9000;
+            extraConfig = ''header Cache-Control "no-store"'';
           };
         })
       ];
@@ -298,7 +292,7 @@ in
             "${cfg.storageRoot}/authentik/media:/media"
             "${cfg.storageRoot}/authentik/custom-templates:/templates"
             "${cfg.storageRoot}/authentik/blueprints:/blueprints/custom"
-            "${cfg.discordAllowlistFile}:/run/secrets/discord-allowlist:ro"
+            "${authentikSecrets}:/run/secrets:ro"
           ];
           environmentFiles = [ cfg.authentikEnvironmentFile ];
           environment = {
@@ -323,7 +317,7 @@ in
             "${cfg.storageRoot}/authentik/custom-templates:/templates"
             "${cfg.storageRoot}/authentik/certs:/certs"
             "${cfg.storageRoot}/authentik/blueprints:/blueprints/custom"
-            "${cfg.discordAllowlistFile}:/run/secrets/discord-allowlist:ro"
+            "${authentikSecrets}:/run/secrets:ro"
           ];
           environmentFiles = [ cfg.authentikEnvironmentFile ];
           environment = {
@@ -339,13 +333,38 @@ in
           ];
         };
       };
+      # Refresh after editing the allowlist: sudo systemctl restart authentik-allowlist
+      systemd.services.authentik-allowlist = {
+        description = "Copy the Discord allowlist where Authentik's container user can read it";
+        before = [
+          "podman-authentik-server.service"
+          "podman-authentik-worker.service"
+        ];
+        requiredBy = [
+          "podman-authentik-server.service"
+          "podman-authentik-worker.service"
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          UMask = "0077";
+        };
+        script = ''
+          install -d -m 0500 -o ${authentikId} -g ${authentikId} ${authentikSecrets}
+          install -m 0400 -o ${authentikId} -g ${authentikId} \
+            ${cfg.discordAllowlistFile} ${authentikSecrets}/.discord-allowlist.new
+          mv -f ${authentikSecrets}/.discord-allowlist.new ${authentikSecrets}/discord-allowlist
+        '';
+      };
       systemd.tmpfiles.rules = [
-        "C ${cfg.storageRoot}/authentik/discord-allowlist.yaml 0600 root root - ${../services/authentik/discord-allowlist.yaml}"
+        # C+ replaces the copy on every activation so blueprint fixes land; it
+        # is still applied by hand (docs/file-hosting.md).
+        "C+ ${cfg.storageRoot}/authentik/discord-allowlist.yaml 0600 root root - ${../services/authentik/discord-allowlist.yaml}"
         "d ${cfg.storageRoot}/authentik 0700 root root -"
-        "d ${cfg.storageRoot}/authentik/media 0700 root root -"
-        "d ${cfg.storageRoot}/authentik/custom-templates 0700 root root -"
-        "d ${cfg.storageRoot}/authentik/certs 0700 root root -"
-        "d ${cfg.storageRoot}/authentik/blueprints 0700 root root -"
+        "d ${cfg.storageRoot}/authentik/media 0700 ${authentikId} ${authentikId} -"
+        "d ${cfg.storageRoot}/authentik/custom-templates 0700 ${authentikId} ${authentikId} -"
+        "d ${cfg.storageRoot}/authentik/certs 0700 ${authentikId} ${authentikId} -"
+        "d ${cfg.storageRoot}/authentik/blueprints 0700 ${authentikId} ${authentikId} -"
       ];
     })
     (lib.mkIf cfg.webdavTailscale {

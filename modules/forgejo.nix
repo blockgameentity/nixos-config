@@ -58,12 +58,5 @@ in
   # The module does not put the CLI on PATH; the bootstrap command above needs it.
   environment.systemPackages = [ config.services.forgejo.package ];
 
-  services.caddy.virtualHosts.${domain}.extraConfig = ''
-    @notCloudflare not remote_ip ${lib.concatStringsSep " " config.desu.edge.cloudflareRanges}
-    respond @notCloudflare 403
-    reverse_proxy 127.0.0.1:${toString port} {
-      header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-      header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-    }
-  '';
+  desu.edge.proxies.${domain}.port = port;
 }
