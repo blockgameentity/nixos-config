@@ -3,7 +3,12 @@ name: update
 # Weekly update PRs, built on GitHub's runners (not on any of our machines):
 #   - flake.lock: every flake input (nixpkgs, home-manager, yapfast, lig, ...)
 #   - packages this repo maintains outside nixpkgs, via nix-update, which also
-#     recomputes their dependency hashes (cargoHash, npmDeps).
+#     recomputes their dependency hashes (cargoHash, npmDeps)
+#   - inputs flake.nix pins to a commit (strata, crane, fenix, nixpkgs-apps)
+#   - packages/invokeai's own flake.lock
+#   - container images pinned by digest (mongo, redis, overleaf, authentik)
+# Not tracked on purpose: Unity (VRChat pins it), Wayfire (patched locally),
+# nixpkgs-nextest (security pin), the self-built ttml/spar images.
 # One PR per item on a fixed branch, so a broken update never blocks the
 # others; a later run force-updates its branch/PR instead of opening a new one.
 #
@@ -159,4 +164,153 @@ jobs:
             Automated by `nix-update`. The package was **built** on the runner,
             including its tests. Desktop/laptop evaluation with it:
             **${{ steps.eval.outcome }}**.
+          labels: dependencies
+
+  # Inputs flake.nix pins to an exact commit; `nix flake update` never moves
+  # them. Tags follow the newest stable release, branches their head.
+  pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: strata
+            build: strata.packages.x86_64-linux.default
+          - name: crane
+          - name: fenix
+          # Zipline and OxiCloud come from this nixpkgs; build both.
+          - name: nixpkgs-apps
+            build: nixpkgs-apps.legacyPackages.x86_64-linux.oxicloud nixpkgs-apps.legacyPackages.x86_64-linux.zipline
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: >-
+          cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+      - name: Bump ${{ matrix.name }}
+        id: pin
+        run: scripts/update-pin.sh "${{ matrix.name }}"
+      - name: Build what it provides
+        id: build
+        if: steps.pin.outputs.changed == 'true' && matrix.build != ''
+        continue-on-error: true
+        env:
+          ATTRS: ${{ matrix.build }}
+        run: |
+          for attr in $ATTRS; do
+            nix build --no-link --impure --expr \
+              "(builtins.getFlake \"git+file://$PWD\").inputs.$attr"
+          done
+      - name: Evaluate every host and the dev shells
+        id: eval
+        if: steps.pin.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          for host in desu desktop laptop; do
+            nix eval --raw ".#nixosConfigurations.$host.config.system.build.toplevel.drvPath" > /dev/null
+          done
+          nix eval --raw .#devShells.x86_64-linux.stable.drvPath > /dev/null
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
+        if: steps.pin.outputs.changed == 'true'
+        with:
+          token: ${{ secrets.UPDATE_PR_TOKEN || github.token }}
+          branch: update/pin-${{ matrix.name }}
+          delete-branch: true
+          commit-message: "${{ matrix.name }}: ${{ steps.pin.outputs.old }} -> ${{ steps.pin.outputs.new }}"
+          title: "${{ matrix.name }}: ${{ steps.pin.outputs.old }} -> ${{ steps.pin.outputs.new }}"
+          body: |
+            Automated by `scripts/update-pin.sh`: the pinned commit in
+            `flake.nix` moved to the newest ${{ (matrix.name == 'strata' || matrix.name == 'crane') && 'release tag' || 'branch head' }}.
+
+            Build: **${{ steps.build.outcome || 'not applicable' }}**.
+            Evaluation (desu, desktop, laptop, dev shell): **${{ steps.eval.outcome }}**.
+          labels: dependencies
+
+  # packages/invokeai is its own flake with its own lock (its nixpkgs is the one
+  # its CUDA/pnpm hashes were produced against). The InvokeAI source stays at
+  # the tag pinned in packages/invokeai/flake.nix.
+  invokeai-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: >-
+          cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+      - name: Update packages/invokeai's inputs and the root lock's copy of it
+        run: |
+          nix flake update --flake ./packages/invokeai
+          nix flake update invokeai
+      - name: Evaluate the desktop
+        id: eval
+        continue-on-error: true
+        run: nix eval --raw .#nixosConfigurations.desktop.config.system.build.toplevel.drvPath > /dev/null
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
+        with:
+          token: ${{ secrets.UPDATE_PR_TOKEN || github.token }}
+          branch: update/invokeai-lock
+          delete-branch: true
+          commit-message: "packages/invokeai: update flake.lock"
+          title: "packages/invokeai: update flake.lock"
+          body: |
+            Automated `nix flake update` of packages/invokeai (nixpkgs, uv2nix,
+            pyproject-nix); the InvokeAI source itself is unchanged.
+
+            Desktop evaluation: **${{ steps.eval.outcome }}**. InvokeAI is not
+            built here (CUDA is too large for a runner): build it on the
+            desktop before relying on it.
+          labels: dependencies
+
+  # Container images pinned by digest. Mongo, Redis and Overleaf follow a fixed
+  # tag (its patch releases); Authentik follows its newest stable release.
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [mongo, redis, overleaf, authentik]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: >-
+          cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+      - name: Re-pin ${{ matrix.name }}
+        id: image
+        run: nix shell nixpkgs#skopeo nixpkgs#jq --command scripts/update-image.sh "${{ matrix.name }}"
+      - name: Evaluate the server
+        id: eval
+        if: steps.image.outputs.changed == 'true'
+        continue-on-error: true
+        run: nix eval --raw .#nixosConfigurations.desu.config.system.build.toplevel.drvPath > /dev/null
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
+        if: steps.image.outputs.changed == 'true'
+        with:
+          token: ${{ secrets.UPDATE_PR_TOKEN || github.token }}
+          branch: update/image-${{ matrix.name }}
+          delete-branch: true
+          commit-message: "${{ matrix.name }} image: ${{ steps.image.outputs.old }} -> ${{ steps.image.outputs.new }}"
+          title: "${{ matrix.name }} image: ${{ steps.image.outputs.old }} -> ${{ steps.image.outputs.new }}"
+          body: |
+            Automated by `scripts/update-image.sh`: the pinned digest now matches
+            what the tracked tag points at. The server pulls the image and
+            restarts the container on the next deploy.
+            ${{ steps.image.outputs.notes }}
+
+            Server evaluation: **${{ steps.eval.outcome }}**.
           labels: dependencies
