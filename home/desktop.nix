@@ -25,7 +25,7 @@ let
     ];
   };
 
-  alcom = pkgs.callPackage ../packages/alcom.nix { }; # gui-v1.2.0-beta.6
+  alcom = pkgs.callPackage ../packages/alcom.nix { }; # also packages.x86_64-linux.alcom (update bot)
 
   # The Unity Editor is a prebuilt binary that expects an ordinary Linux
   # filesystem. Unity Hub runs it inside its FHS environment, but ALCOM starts

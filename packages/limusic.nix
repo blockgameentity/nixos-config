@@ -2,10 +2,9 @@
 #
 # Not in nixpkgs, and the upstream flake only has a dev shell, so this wraps the
 # official release AppImage. Building from source would mean a Tauri + pnpm
-# build with vendored node modules on every bump. The hash is the SHA-256 that
-# GitHub publishes for the release asset. To bump: change `version` and copy
-# the new AppImage's digest from
-#   gh api repos/SimoHypers/limusic/releases/tags/v<version> --jq '.assets[]|.name+" "+.digest'
+# build with vendored node modules on every bump.
+# Updated by .github/workflows/update.yml (nix-update), which opens a PR per
+# release; by hand: `nix run nixpkgs#nix-update -- --flake limusic`.
 # The in-app updater cannot replace a file in the Nix store, so updates go
 # through this file.
 {
@@ -17,7 +16,7 @@
   version = "1.5.0";
   src = fetchurl {
     url = "https://github.com/SimoHypers/limusic/releases/download/v${version}/limusic_${version}_amd64.AppImage";
-    sha256 = "46eb6f1d59f303a6f347d982b3ff291e572d1c5bdbc571185c68e9d2d2255ed4";
+    hash = "sha256-RutvHVnzA6bzR9mCs/8pHlctHFvbxXEYXGjp0tIlXtQ=";
   };
   contents = appimageTools.extract { inherit pname version src; };
 in

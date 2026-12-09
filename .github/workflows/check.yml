@@ -39,7 +39,7 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            access-tokens = github.com=${{ secrets.NIX_ACCESS_TOKEN }}
+            access-tokens = github.com=${{ secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
       - name: Flake check (evaluation only)
         run: nix flake check --no-build
       - name: Cheap gates (preflight tests, runner tests, config evaluation)

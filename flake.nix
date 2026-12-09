@@ -177,9 +177,19 @@
         system = "x86_64-linux";
         modules = [ ./ci/guest.nix ];
       };
-      packages.x86_64-linux = {
-        ci-guest = self.nixosConfigurations.ci-guest.config.system.build.image;
-      };
+      packages.x86_64-linux =
+        let
+          # The workstations' channel; home/*.nix callPackage the same files.
+          callPackage = nixpkgs.legacyPackages.x86_64-linux.callPackage;
+        in
+        {
+          ci-guest = self.nixosConfigurations.ci-guest.config.system.build.image;
+          # Packaged here, outside nixpkgs. Exposed so .github/workflows/update.yml
+          # can run `nix-update --flake <name>` on them.
+          alcom = callPackage ./packages/alcom.nix { };
+          limusic = callPackage ./packages/limusic.nix { };
+          vrcx-0 = callPackage ./packages/vrcx-0.nix { };
+        };
 
       devShells.x86_64-linux =
         let

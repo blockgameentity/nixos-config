@@ -3,9 +3,8 @@
 #
 # Not in nixpkgs (nixpkgs' `vrcx` is the original), so this wraps the official
 # release AppImage, like packages/limusic.nix. Tracks stable releases, not the
-# betas. The hash is the SHA-256 GitHub publishes for the asset. To bump:
-#   gh api repos/Map1en/VRCX-0/releases/latest \
-#     --jq '.tag_name, (.assets[]|select(.name|test("linux_x86_64.AppImage$"))|.digest)'
+# betas. Updated by .github/workflows/update.yml (nix-update); by hand:
+#   nix run nixpkgs#nix-update -- --flake vrcx-0
 # Its in-app updater cannot replace a file in the Nix store; update here.
 {
   lib,
@@ -16,7 +15,7 @@
   version = "2.36.0";
   src = fetchurl {
     url = "https://github.com/Map1en/VRCX-0/releases/download/v${version}/VRCX-0_${version}_linux_x86_64.AppImage";
-    sha256 = "8b905e38e2799dd9cdfe459ceaaa8d9782df10c8f4df2bb2c0864aa2a5a080d5";
+    hash = "sha256-i5BeOOJ5ndnN/kWc6qqNl4LfEMj03yuywIZKoqWggNU=";
   };
   contents = appimageTools.extract { inherit pname version src; };
 in
