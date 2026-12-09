@@ -14,9 +14,11 @@ name: update
 # and Pull requests write access as the UPDATE_PR_TOKEN secret.
 #
 # Private flake inputs need read-only tokens, as on the workstations:
-#   NIX_ACCESS_TOKEN                  github.com (desu-renai/renai)
+#   NIX_ACCESS_TOKEN_DESU_RENAI       github.com/desu-renai     (renai)
 #   NIX_ACCESS_TOKEN_BLOCKGAMEENTITY  github.com/blockgameentity (cheesetool)
-# Without them public inputs still resolve (the workflow token), private ones fail.
+# Each is used only for its owner; everything else (public inputs such as spar)
+# uses the workflow token, because a fine-grained token is refused even for
+# public repositories of other owners. NIX_ACCESS_TOKEN is a fallback for both.
 
 on:
   schedule:
@@ -44,7 +46,7 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            access-tokens = github.com=${{ secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
       - name: Update every input (one at a time, so one failure skips only itself)
         id: inputs
         run: |
@@ -120,7 +122,7 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            access-tokens = github.com=${{ secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
       - name: Update and build ${{ matrix.attr }}
         id: update
         env:
