@@ -305,6 +305,7 @@ in
             AUTHENTIK_POSTGRESQL__PORT = "5432";
             AUTHENTIK_LISTEN__HTTP = "127.0.0.1:9000";
             AUTHENTIK_LISTEN__HTTPS = "127.0.0.1:9443";
+            AUTHENTIK_LISTEN__METRICS = "127.0.0.1:9300"; # default is *:9300
           };
           extraOptions = [
             "--network=host"
@@ -328,6 +329,12 @@ in
             AUTHENTIK_POSTGRESQL__NAME = "authentik";
             AUTHENTIK_POSTGRESQL__USER = "authentik";
             AUTHENTIK_POSTGRESQL__PORT = "5432";
+            # Host networking: the worker also runs a web listener (health) and
+            # metrics, by default on *:9000 and *:9300, which took the server's
+            # ports. Keep it on its own loopback ports.
+            AUTHENTIK_LISTEN__HTTP = "127.0.0.1:9001";
+            AUTHENTIK_LISTEN__HTTPS = "127.0.0.1:9444";
+            AUTHENTIK_LISTEN__METRICS = "127.0.0.1:9301";
           };
           extraOptions = [
             "--network=host"
