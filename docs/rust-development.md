@@ -60,5 +60,5 @@ profiling configuration.
 
 Both locked Nixpkgs channels contain `cryptomator-cli` 0.6.2 with a named maintainer. It is useful
 for interoperability with existing Cryptomator vaults, but it adds a Java runtime and does not
-replace rclone crypt for the planned server-side object tier. It is therefore not installed
+replace rclone crypt on the server (`docs/storage-plan.md`). It is therefore not installed
 universally; add it to a user/project profile only when vault compatibility is needed.

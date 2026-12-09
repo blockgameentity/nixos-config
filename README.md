@@ -52,7 +52,8 @@ docs/                      see the table below
 
 | Document | What it covers |
 | --- | --- |
-| `docs/storage-layout.md`, `docs/storage-migration.md`, `docs/sata-expansion.md`, `docs/storage-recovery.md` | Disabled encrypted Btrfs RAID1 foundation, inventory, controller and recovery procedures |
+| `docs/storage-plan.md` | **Current** server storage plan: NVMe, Vault (2 copies), Bulk pool (1 copy) |
+| `docs/storage-layout.md`, `docs/storage-migration.md`, `docs/sata-expansion.md`, `docs/storage-recovery.md` | Earlier all-RAID1 design, inventory, controller and recovery procedures (superseded where `storage-plan.md` differs) |
 | `docs/file-hosting.md` | Disabled Zipline/OxiCloud/Authentik/WebDAV/NFS services and external setup |
 | `docs/secrets.md` | Storage, reuse and rotation policy for every secret; the one-passphrase decision |
 | `docs/fluxer.md` | Vendored Fluxer bundle: provenance, digests, env keys, upgrade and restore order |
@@ -62,7 +63,7 @@ docs/                      see the table below
 | `docs/runner-plan.md`, `ci/README.md` | CI threat model, authorization, enabling the runners |
 | `docs/wayfire.md` | The Wayfire session for both workstations |
 | `docs/remaining-work.md` | What is done and what still blocks each machine |
-| `docs/validation.md`, `docs/api-runner-inventory.md` | Recorded validation runs and runner inventory |
+| `docs/api-runner-inventory.md` | Runner inventory |
 
 ## Design choices
 
@@ -236,7 +237,7 @@ nix-darwin trusted-runner service.
 
 - `modules/backup.nix`: optional, disabled restic integration retained for compatibility. This
   deployment deliberately does not install restic, schedule backups or require restic credentials.
-  Btrfs RAID1 and encrypted cloud overflow are primary storage, not independent backups; NixOS
+  Only the planned Vault gets a second copy (`docs/storage-plan.md`); NixOS
   rollback does **not** roll back databases or container images.
 - `modules/maintenance.nix`: weekly store GC (30 days) and an opt-in flake auto-upgrade
   (`desu.maintenance.autoUpgrade.enable`, off, no automatic reboot).

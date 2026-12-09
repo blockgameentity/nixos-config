@@ -182,7 +182,7 @@ docker compose --project-name fluxer --env-file /tmp/fluxer-test.env \
 ```
 
 With any synthetic values for the secrets, this proves the file, the overlay and every
-interpolation resolve. It is what `docs/validation.md` records. The overlay's `!override` tag
+interpolation resolve. The overlay's `!override` tag
 is valid Compose but unknown to yaml-language-server, which reports it as an unresolved tag;
 that is a tool limitation, and the reason `services/fluxer/` is exempted in `.yamllint.yml`
 rather than reformatted.

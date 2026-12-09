@@ -12,9 +12,10 @@
     # Server-only application packages. Stable Zipline is marked insecure and
     # stable OxiCloud predates required auth/storage fixes; the OS stays stable.
     nixpkgs-apps.url = "github:NixOS/nixpkgs/78cc855faf4382e44b781c23bf9f456b924ef0e2";
+    # Crane is only here so ironbar builds against one pinned copy (follows).
+    crane.url = "github:ipetkov/crane/32daa78aa882b7a43c508d1d5a5ad18a7968d731"; # v0.24.0
     # Project dev shells use complete, matching stable/nightly toolchains. The
     # global profile deliberately remains on Nixpkgs' stable Rust packages.
-    crane.url = "github:ipetkov/crane/32daa78aa882b7a43c508d1d5a5ad18a7968d731"; # v0.24.0
     fenix = {
       url = "github:nix-community/fenix/609e13405ef28bce28bde1715bed15f6585e8ef5";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -95,7 +96,6 @@
       nixpkgs-nextest,
       nixpkgs-apps,
       fenix,
-      crane,
       ironbar,
       nix-darwin,
       home-manager,
@@ -161,6 +161,9 @@
             ch.hm.nixosModules.home-manager
             ./hosts/${hostName}/hardware-configuration.nix
             ./hosts/${hostName}/configuration.nix
+            # Record which commit is deployed (`nixos-version --configuration-revision`).
+            # "-dirty" means it was built from uncommitted changes: commit first.
+            { system.configurationRevision = self.rev or self.dirtyRev or "unknown"; }
           ]
           ++ modules;
         };
@@ -176,7 +179,6 @@
       };
       packages.x86_64-linux = {
         ci-guest = self.nixosConfigurations.ci-guest.config.system.build.image;
-        tiered-storage = nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/tiered-storage { inherit crane; pkgs = nixpkgs.legacyPackages.x86_64-linux; };
       };
 
       devShells.x86_64-linux =
@@ -274,21 +276,6 @@
           }) hosts;
         in
         {
-          tiered-storage-tests =
-            pkgs.runCommand "tiered-storage-tests"
-              { nativeBuildInputs = [ pkgs.rustc pkgs.cargo pkgs.gcc pkgs.rustfmt pkgs.clippy pkgs.cargo-deny ]; }
-              ''
-                cp -r ${./services/tiered-storage} crate
-                chmod -R u+w crate
-                cd crate
-                export CARGO_HOME=$TMPDIR/cargo-home
-                mkdir -p $CARGO_HOME
-                cp ${self.packages.x86_64-linux.tiered-storage.cargoArtifacts.cargoVendorDir}/config.toml $CARGO_HOME/config.toml
-                cargo fmt --check
-                cargo clippy --all-targets --all-features --offline -- -D warnings
-                cargo test --offline
-                touch $out
-              '';
           nextest-security =
             let
               nextest = nixpkgs-nextest.legacyPackages.x86_64-linux.cargo-nextest;
