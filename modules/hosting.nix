@@ -288,6 +288,8 @@ in
       virtualisation.oci-containers.containers = {
         authentik-server = {
           image = cfg.authentikImage;
+          # The image entrypoint is `ak`; without a subcommand it prints help and exits.
+          cmd = [ "server" ];
           volumes = [
             "${cfg.storageRoot}/authentik/media:/media"
             "${cfg.storageRoot}/authentik/custom-templates:/templates"
