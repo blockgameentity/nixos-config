@@ -303,6 +303,8 @@ in
           environment = {
             AUTHENTIK_REDIS__HOST = "127.0.0.1";
             AUTHENTIK_POSTGRESQL__HOST = "127.0.0.1";
+            # Required from 2026.11; it will not start without it.
+            AUTHENTIK_WEB__BASE_URL = "https://auth.desu.re";
             AUTHENTIK_POSTGRESQL__NAME = "authentik";
             AUTHENTIK_POSTGRESQL__USER = "authentik";
             AUTHENTIK_POSTGRESQL__PORT = "5432";
@@ -333,6 +335,8 @@ in
           environment = {
             AUTHENTIK_REDIS__HOST = "127.0.0.1";
             AUTHENTIK_POSTGRESQL__HOST = "127.0.0.1";
+            # Required from 2026.11; it will not start without it.
+            AUTHENTIK_WEB__BASE_URL = "https://auth.desu.re";
             AUTHENTIK_POSTGRESQL__NAME = "authentik";
             AUTHENTIK_POSTGRESQL__USER = "authentik";
             AUTHENTIK_POSTGRESQL__PORT = "5432";
