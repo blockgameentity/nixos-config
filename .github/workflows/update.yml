@@ -234,7 +234,7 @@ jobs:
   # packages/invokeai is its own flake with its own lock (its nixpkgs is the one
   # its CUDA/pnpm hashes were produced against). The InvokeAI source stays at
   # the tag pinned in packages/invokeai/flake.nix.
-  invokeai-lock:
+  invokeai:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -247,8 +247,24 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
             access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
-      - name: Update packages/invokeai's inputs and the root lock's copy of it
+      - name: Move to InvokeAI's newest release, if there is one
+        id: bump
         run: |
+          # Only a new InvokeAI release is worth a PR: a nixpkgs-only bump
+          # rebuilds every Python package and re-downloads the CUDA wheels
+          # (several GB) for the same InvokeAI.
+          f=packages/invokeai/flake.nix
+          cur=$(grep -oE 'invoke-ai/InvokeAI/v[^"]+' "$f" | cut -d/ -f3)
+          # `~` sorts before everything in sort -V, so v7.0.0-beta.2 < v7.0.0.
+          new=$(git ls-remote --tags --refs https://github.com/invoke-ai/InvokeAI.git \
+            | awk '{ sub("refs/tags/", "", $2); print $2 }' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.?[0-9]*)?$' \
+            | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')
+          echo "current $cur, newest $new"
+          echo "old=$cur" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          if [ -z "$new" ] || [ "$new" = "$cur" ]; then exit 0; fi
+          sed -i "s|invoke-ai/InvokeAI/$cur|invoke-ai/InvokeAI/$new|" "$f"
           nix flake update --flake ./packages/invokeai
           nix flake update invokeai
       - name: Evaluate the desktop
@@ -258,13 +274,14 @@ jobs:
       - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
         with:
           token: ${{ secrets.UPDATE_PR_TOKEN || github.token }}
-          branch: update/invokeai-lock
+          branch: update/invokeai
           delete-branch: true
-          commit-message: "packages/invokeai: update flake.lock"
-          title: "packages/invokeai: update flake.lock"
+          commit-message: "invokeai: ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }}"
+          title: "invokeai: ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }}"
           body: |
-            Automated `nix flake update` of packages/invokeai (nixpkgs, uv2nix,
-            pyproject-nix); the InvokeAI source itself is unchanged.
+            New InvokeAI release; packages/invokeai's nixpkgs, uv2nix and
+            pyproject-nix move with it. Release notes:
+            https://github.com/invoke-ai/InvokeAI/releases/tag/${{ steps.bump.outputs.new }}
 
             Desktop evaluation: **${{ steps.eval.outcome }}**. InvokeAI is not
             built here (CUDA is too large for a runner): build it on the
