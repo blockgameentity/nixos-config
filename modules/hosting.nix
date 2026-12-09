@@ -156,9 +156,10 @@ in
           FEATURES_METRICS_ADMIN_ONLY = "true";
           INVITES_ENABLED = "false";
           OAUTH_BYPASS_LOCAL_LOGIN = "true";
-          OAUTH_OIDC_AUTHORIZE_URL = "${oidc "zipline"}/authorize/";
-          OAUTH_OIDC_USERINFO_URL = "${oidc "zipline"}/userinfo/";
-          OAUTH_OIDC_TOKEN_URL = "${oidc "zipline"}/token/";
+          # Authentik serves these three for all providers, without the slug.
+          OAUTH_OIDC_AUTHORIZE_URL = "https://auth.desu.re/application/o/authorize/";
+          OAUTH_OIDC_USERINFO_URL = "https://auth.desu.re/application/o/userinfo/";
+          OAUTH_OIDC_TOKEN_URL = "https://auth.desu.re/application/o/token/";
           OAUTH_OIDC_END_SESSION_URL = "${oidc "zipline"}/end-session/";
           OAUTH_OIDC_REDIRECT_URI = "https://i.desu.re/api/auth/oauth/oidc";
         };
