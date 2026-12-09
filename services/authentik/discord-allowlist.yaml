@@ -44,6 +44,13 @@ entries:
       target: !KeyOf discord
       policy: !KeyOf discord-id-allowlist
       order: 0
+  # Discord sign-ups become internal users: external ones are refused the
+  # user dashboard (auth.desu.re/if/user/), which lists their apps.
+  - model: authentik_stages_user_write.userwritestage
+    identifiers:
+      name: default-source-enrollment-write
+    attrs:
+      user_type: internal
   # Show "Log in with Discord" on the default login page.
   - model: authentik_stages_identification.identificationstage
     identifiers:
