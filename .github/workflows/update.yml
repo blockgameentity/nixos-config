@@ -45,8 +45,16 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
             access-tokens = github.com=${{ secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
-      - name: Update every input
-        run: nix flake update
+      - name: Update every input (one at a time, so one failure skips only itself)
+        id: inputs
+        run: |
+          skipped=""
+          for input in $(jq -r '.nodes.root.inputs | keys[]' flake.lock); do
+            if ! nix flake update "$input"; then
+              skipped="$skipped $input"
+            fi
+          done
+          echo "skipped=${skipped# }" >> "$GITHUB_OUTPUT"
       - name: Evaluate every host and the checks (no build)
         id: eval
         continue-on-error: true
@@ -57,10 +65,16 @@ jobs:
           done
       - name: Summarise changed inputs
         id: summary
+        env:
+          SKIPPED: ${{ steps.inputs.outputs.skipped }}
         run: |
           {
             echo 'body<<EOF'
             echo 'Automated `nix flake update`.'
+            if [ -n "$SKIPPED" ]; then
+              echo
+              echo "Not updated (fetch failed; private inputs need NIX_ACCESS_TOKEN*): $SKIPPED"
+            fi
             echo
             if [ "${{ steps.eval.outcome }}" = success ]; then
               echo 'Evaluation: **passed** (flake check --no-build; desu, desktop, laptop).'
