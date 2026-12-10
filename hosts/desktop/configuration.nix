@@ -1,7 +1,7 @@
 # Desktop host. Imported by mkHost in flake.nix once the flake output for
 # `desktop` is uncommented. Keep machine-specific policy here; shared defaults
 # come from ../../modules/base.nix.
-{ ... }: {
+{ pkgs, ... }: {
   # hardware-configuration.nix and modules/base.nix are added by mkHost, not here.
 
   # Display, terminal emulator and font baseline shared with the laptop, the
@@ -21,8 +21,13 @@
   networking.hostName = "desktop";
 
   # Rootless podman, for scripts/publish-image.sh (builds the TTML and SPAR images and
-  # pushes them to the private GHCR). Not used to run any service on this machine.
+  # pushes them to the private GHCR) and for the ExamWatcher `ew dev` stack. Not used
+  # to run any system service on this machine.
   virtualisation.podman.enable = true;
+  # `podman compose` is only a front end: it execs an external provider found on
+  # $PATH (docker-compose, then podman-compose) and talks to it over the rootless
+  # podman.socket. Without one, `ew dev` / `ew doctor` fail at the compose step.
+  environment.systemPackages = [ pkgs.docker-compose ];
 
   # Grayscale antialiasing only. The main display (AW3425DW) is QD-OLED with a
   # triangular subpixel layout, so RGB subpixel rendering would add colour
