@@ -67,6 +67,12 @@ in {
   # systemd user services, so D-Bus-activated apps see the same colors.
   qt.enable = true;
 
+  # gnome-keyring 50 does not recreate ~/.local/share/keyrings: with the
+  # directory gone, every new keyring fails ("couldn't write to file ...
+  # Default.keyring: No such file or directory") and apps cannot save secrets.
+  # Recreate it at every login so pam_gnome_keyring can rebuild "login".
+  systemd.user.tmpfiles.rules = [ "d %h/.local/share/keyrings 0700 - - -" ];
+
   # Applications used on both machines. Steam is absent on purpose: it is a
   # NixOS service (programs.steam.enable in modules/graphical.nix), not a package.
   home.packages = with pkgs; [
