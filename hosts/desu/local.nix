@@ -52,7 +52,7 @@
   };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).
-  desu.images.overleaf = "rigon/sharelatex-full@sha256:7fadaaf023399671b0393db00753f4f0747c8da7c612c1c63dee423de0487fa9"; # tag latest-shell-escape
+  desu.images.overleaf = "rigon/sharelatex-full@sha256:4d318d7e1a00da2f32554be8d92c94a1519e23808356ec5a985f48a8a2b5e4d5"; # tag latest-shell-escape
   # Overleaf's database and cache, pinned to the images running on desu
   # (`podman inspect`, 2026-12-09) so a pull can never move them under the data.
   desu.images.mongo = "docker.io/library/mongo@sha256:9cd8fe3671ece58fce719a18daf16aab516a971f5f5ba59bed330ae10778c20f"; # tag 7.0
