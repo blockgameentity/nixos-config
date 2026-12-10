@@ -45,6 +45,11 @@
     oxicloud = true;
     zipline = true;
   };
+  # The 1 TB HDD, encrypted, at /srv/bulk (modules/bulk.nix, scripts/bulk-setup.sh).
+  desu.bulk = {
+    enable = true;
+    hddDevice = "/dev/disk/by-id/ata-WDC_WD10EZEX-21WN4A0_WCC6Y6SZJYLR-part1";
+  };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).
   desu.images.overleaf = "rigon/sharelatex-full@sha256:7fadaaf023399671b0393db00753f4f0747c8da7c612c1c63dee423de0487fa9"; # tag latest-shell-escape
