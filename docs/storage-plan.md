@@ -15,7 +15,7 @@ tokens expire after 7 days). This supersedes `docs/storage-layout.md` where they
 | Area | Where | Holds | Copies |
 | --- | --- | --- | --- |
 | System | NVMe | OS, containers, CI, PostgreSQL | 1 (database dumps go to the Vault) |
-| **Vault** | NVMe, `/srv/storage` | Everything that can't be recreated: Authentik, OxiCloud's store (every account and share), Zipline, Forgejo, Overleaf's MongoDB, the cheesetool reseed key, database dumps, `/srv/storage/archive` | **2**: encrypted restic copy to Google AI Pro every night (planned) |
+| **Vault** | NVMe, `/srv/storage` | Everything that can't be recreated: Authentik, OxiCloud's store (every account and share), Zipline, Forgejo, Overleaf's MongoDB, the cheesetool reseed key, database dumps | **2**: encrypted restic copy to Google AI Pro every night (planned) |
 | **Bulk** | `/srv/bulk`: mergerfs over the HDD (LUKS2 + Btrfs, `/mnt/bulk/hdd`), later Google AI Ultra (rclone crypt) as a second branch | Media, archives, anything replaceable | 1 |
 
 - Only the Vault has a second copy. A failed HDD loses only what was on the HDD.
@@ -32,9 +32,8 @@ tokens expire after 7 days). This supersedes `docs/storage-layout.md` where they
 
 ## Setting up the HDD
 
-`scripts/bulk-setup.sh` (run once as root, with `bulk-hdd.key` beside it) archives the old
-Ubuntu install that was on the HDD to `/srv/storage/archive/old-ubuntu-root.tar.zst`, checks
-the archive, then wipes the HDD and creates LUKS2 + Btrfs with subvolume `@bulk`. It only wipes
+`scripts/bulk-setup.sh` (run once as root, with `bulk-hdd.key` beside it) wipes the HDD (an
+old Ubuntu install the operator did not need kept) and creates LUKS2 + Btrfs with subvolume `@bulk`. It only wipes
 while the old `ubuntu-vg` is present. The module unlocks it after boot with `nofail`, so a dead
 HDD never blocks booting.
 
