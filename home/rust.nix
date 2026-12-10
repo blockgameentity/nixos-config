@@ -41,12 +41,12 @@ in
     clippy
     rust-analyzer
 
-    # Native build essentials and the existing build-performance tools.
-    gcc
+    # Native build essentials and the existing build-performance tools. The
+    # GNU compiler, binutils and mold are Linux-only (below): on macOS the
+    # Xcode Command Line Tools' clang and ld are the native linker, and gcc
+    # would shadow `cc`.
     pkg-config
-    binutils
     sccache
-    mold
 
     # Development, dependency review and correctness.
     bacon
@@ -81,6 +81,11 @@ in
     watchexec
     tokei
     rclone
-    nfs-utils
+  ]
+  ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+    gcc
+    binutils
+    mold
+    nfs-utils # macOS ships its own mount_nfs
   ];
 }

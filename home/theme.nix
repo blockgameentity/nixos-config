@@ -119,7 +119,8 @@ let
   '';
 in
 {
-  programs.ghostty = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux) {
+  # Applies wherever home/ghostty.nix enables Ghostty, the Mac included.
+  programs.ghostty = {
     settings = {
       background = p.bg;
       foreground = p.fg;

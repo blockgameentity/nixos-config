@@ -8,36 +8,14 @@
   # Title-bar buttons for client-side decorations; see gtk below.
   buttonLayout = "appmenu:minimize,maximize,close";
 in {
-  imports = [ ./gui-theme.nix ];
-  # Keep Claude Code out of git history: no "Co-Authored-By: Claude" trailer on
-  # commits and no "Generated with Claude Code" footer on PRs. `attribution` is
-  # the current key (empty string = omit); `includeCoAuthoredBy` is its
-  # deprecated predecessor, set too for older builds. Merged into the existing
-  # file rather than linked from the store, because Claude Code writes its own
-  # state there (theme, /config) and a read-only symlink would break that.
-  home.activation.claudeCodeSettings = lib.hm.dag.entryAfter ["writeBoundary"] ''
-    f="$HOME/.claude/settings.json"
-    run mkdir -p "$HOME/.claude"
-    [ -s "$f" ] || echo '{}' > "$f"
-    tmp=$(mktemp)
-    ${pkgs.jq}/bin/jq '. + {attribution: {commit: "", pr: ""}, includeCoAuthoredBy: false}' "$f" > "$tmp" \
-      && run mv "$tmp" "$f" || rm -f "$tmp"
-  '';
-
-  # Renai palette lives in home/theme.nix; the bar cursor and cursor_warp
-  # shader stay here. Font size and keybinds stay on defaults.
-  programs.ghostty = {
-    enable = true;
-    settings = {
-      cursor-style = "bar";
-      custom-shader = [ "shaders/cursor_warp.glsl" ];
-    };
-    enableFishIntegration = true;
-  };
-
-  # Ghostty resolves `custom-shader` relative to its config directory, so the
-  # shader has to live at ~/.config/ghostty/shaders/ rather than in the store.
-  xdg.configFile."ghostty/shaders/cursor_warp.glsl".source = ./files/ghostty/shaders/cursor_warp.glsl;
+  # Ghostty, Zed and the Claude Code settings are shared with the Mac
+  # (home/darwin.nix).
+  imports = [
+    ./gui-theme.nix
+    ./ghostty.nix
+    ./zed.nix
+    ./claude-code.nix
+  ];
 
   # GTK and Qt are dark on both workstations, regardless of what the session
   # reports. GTK 3 apps get adw-gtk3 (https://github.com/lassekongo83/adw-gtk3),

@@ -142,6 +142,13 @@ jobs:
           if [ -n "$REGEX" ]; then args+=(--version-regex "$REGEX" --use-github-releases); fi
           nix run nixpkgs#nix-update -- "${args[@]}"
           new=$(nix eval --raw ".#packages.x86_64-linux.$ATTR.version")
+          # limusic also has a macOS bundle (packages/limusic.nix), whose hash
+          # nix-update cannot see from this Linux runner.
+          if [ "$ATTR" = limusic ] && [ "$new" != "$old" ]; then
+            url="https://github.com/SimoHypers/limusic/releases/download/v$new/limusic_${new}_aarch64.app.tar.gz"
+            hash=$(nix store prefetch-file --json "$url" | jq -r .hash)
+            sed -i "s|darwinHash = \".*\";|darwinHash = \"$hash\";|" packages/limusic.nix
+          fi
           echo "old=$old" >> "$GITHUB_OUTPUT"
           echo "new=$new" >> "$GITHUB_OUTPUT"
       - name: Evaluate the workstations with it
@@ -232,7 +239,8 @@ jobs:
           labels: dependencies
 
   # packages/invokeai is its own flake with its own lock (its nixpkgs is the one
-  # its CUDA/pnpm hashes were produced against). The InvokeAI source stays at
+  # its CUDA/pnpm hashes were produced against), which flake.nix loads directly
+  # rather than as a flake input. The InvokeAI source stays at
   # the tag pinned in packages/invokeai/flake.nix.
   invokeai:
     runs-on: ubuntu-latest
@@ -265,8 +273,9 @@ jobs:
           echo "new=$new" >> "$GITHUB_OUTPUT"
           if [ -z "$new" ] || [ "$new" = "$cur" ]; then exit 0; fi
           sed -i "s|invoke-ai/InvokeAI/$cur|invoke-ai/InvokeAI/$new|" "$f"
+          # The root flake reads this lock directly (flake-compat), so there is
+          # no root input to update.
           nix flake update --flake ./packages/invokeai
-          nix flake update invokeai
       - name: Evaluate the desktop
         id: eval
         continue-on-error: true

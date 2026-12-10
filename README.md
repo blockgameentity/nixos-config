@@ -1,12 +1,13 @@
 # desu.re NixOS configuration
 
-One flake, three machines:
+One flake, three NixOS machines and a Mac:
 
 | Host | Channel | Role | Status |
 | --- | --- | --- | --- |
 | `desu` | `nixos-26.05` (stable) | Always-on server: `chat.desu.re` (Fluxer), `overleaf.desu.re`, `ttml.desu.re`, the cheesetool reseed node, SPAR bot, disposable CI runners | Being migrated from an Arch + Docker Compose box (see [Migrating the old server](#migrating-the-old-server)). Not yet a tested production deployment. |
 | `desktop` | `nixos-unstable` | Workstation, dual boot with Windows, RTX 4090, Wayfire | Installed; this repository is its `/etc/nixos`. |
 | `laptop` | `nixos-unstable` | Workstation, LUKS + LVM, hibernation, PRIME offload | See `docs/remaining-work.md`. |
+| `macbook` | nix-darwin, `nixos-unstable` | Corp-mandated MacBook Air (Apple Silicon): same shell/CLI profile, GUI apps as Homebrew casks | See [`docs/macos.md`](docs/macos.md). |
 
 Rules for this repository, because it is **public**:
 
@@ -35,12 +36,12 @@ Rules for this repository, because it is **public**:
 ## Repository layout
 
 ```
-flake.nix                  inputs, mkHost, hosts, CI checks
+flake.nix                  inputs, mkHost/mkDarwin, hosts, CI checks
 hosts/<name>/              one machine per directory (hosts/README.md: adding a host)
   desu/local.nix           deployment values for the server (digests, secret paths; no secrets)
 modules/                   base, btrfs, memory (every host); graphical, desktop, wayfire, cachyos (workstations)
-                           edge, apps, backup, ci-runners, maintenance (server)
-home/                      Home Manager profiles: shared, graphical, desktop, wayfire (+ files/ dotfiles)
+                           edge, apps, backup, ci-runners, maintenance (server); darwin (the Mac's baseline)
+home/                      Home Manager profiles: shared, graphical, desktop, wayfire, darwin (+ files/ dotfiles)
 services/fluxer/           upstream Fluxer compose bundle, vendored verbatim
 packages/                  local packages: limusic, wayfire 0.11, invokeai (own flake)
 patches/                   ironbar and wayfire patches
@@ -63,6 +64,7 @@ docs/                      see the table below
 | `docs/runner-plan.md`, `ci/README.md` | CI threat model, authorization, enabling the runners |
 | `docs/wayfire.md` | The Wayfire session for both workstations |
 | `docs/remaining-work.md` | What is done and what still blocks each machine |
+| `docs/macos.md` | The nix-darwin MacBook: Lix, bootstrap, Homebrew, what differs from NixOS |
 | `docs/api-runner-inventory.md` | Runner inventory |
 
 ## Design choices
@@ -81,8 +83,9 @@ docs/                      see the table below
   (`github:O-Blocken/tilbuds-bot`) export `nixosModules.default`; the server sets only image,
   cookie and a few tuning options, so container/env/volume definitions live in the applications,
   not here. The cheesetool reseed node (`github:blockgameentity/cheesetool`,
-  `nixosModules.reseed`) is a native systemd service. InvokeAI is a path flake in
-  `packages/invokeai` imported by `modules/desktop.nix` only.
+  `nixosModules.reseed`) is a native systemd service. InvokeAI is its own flake in
+  `packages/invokeai`, used by `modules/desktop.nix` only. It is loaded through its own
+  `flake.lock` with flake-compat rather than as a `path:` input, which Lix (the Mac) rejects.
 - **Private flake inputs.** `cheesetool` (`github:blockgameentity/cheesetool`) and `renai`
   (`github:desu-renai/renai`) are private repositories, and cheesetool's `flake.nix` currently
   exists only on the branch `plan/vapor-forge-windows-host` (the input uses `?ref=` for that

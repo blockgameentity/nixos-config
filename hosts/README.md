@@ -63,3 +63,11 @@ Graphical machines additionally import `modules/graphical.nix` in their
 `configuration.nix`; it pulls in ghostty, the Nerd Font default and the
 `home/graphical.nix` profile. Servers skip it and keep only `home/shared.nix`
 (shell, prompt, git).
+
+## macOS hosts (nix-darwin)
+
+`hosts/macbook` is a nix-darwin machine, built by `mkDarwin` in `flake.nix` instead
+of `mkHost`: `modules/darwin.nix` replaces `modules/base.nix`, there is no
+`hardware-configuration.nix`, and the Home Manager profile is `home/shared.nix` plus
+`home/darwin.nix`. `hosts/mac` is unrelated: the CI runner, evaluated as
+`darwinConfigurations.ci-mac`. Bootstrap and daily use: `docs/macos.md`.

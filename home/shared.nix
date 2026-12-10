@@ -4,6 +4,7 @@
 # Graphical-only pieces (ghostty, fonts) live in home/graphical.nix, which only
 # machines that import modules/graphical.nix pull in.
 {
+  lib,
   pkgs,
   lig,
   ...
@@ -93,8 +94,9 @@
       # the token. xdg-open runs Firefox in the foreground when no Firefox is
       # open yet, so `gh auth login` hung until the whole browser was closed
       # (and Firefox's stderr, e.g. "[GFX1-]: Decoder missing TFI", landed in
-      # the terminal). Detach it so gh returns immediately.
-      browser = "${pkgs.writeShellScript "gh-browser" ''
+      # the terminal). Detach it so gh returns immediately. macOS keeps gh's
+      # default, `open`, which already returns at once.
+      browser = lib.mkIf pkgs.stdenv.hostPlatform.isLinux "${pkgs.writeShellScript "gh-browser" ''
         ${pkgs.util-linux}/bin/setsid -f ${pkgs.xdg-utils}/bin/xdg-open "$@" >/dev/null 2>&1
       ''}";
     };

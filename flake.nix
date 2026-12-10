@@ -76,12 +76,12 @@
     tsgo.url = "github:Effect-TS/tsgo";
     # Private, and in its own org: needs a second `access-tokens` entry (see above).
     renai.url = "github:desu-renai/renai";
-    # InvokeAI (image generation), built from upstream's uv.lock: see
-    # packages/invokeai/. A path input so it versions with this repo; the flake is
-    # self-contained and can move to its own repo unchanged. No `follows`: it pins
-    # the nixpkgs its CUDA/pnpm hashes were produced against, and its closure is
-    # independent of the system's.
-    invokeai.url = "path:./packages/invokeai";
+    # Loads packages/invokeai (see `invokeai` in outputs) through that flake's
+    # own lock. Not a flake: it is only Nix code.
+    flake-compat = {
+      url = "github:NixOS/flake-compat/ff81ac966bb2cae68946d5ed5fc4994f96d0ffec"; # v1.1.0
+      flake = false;
+    };
     # Lig: IDE-style terminal autocomplete (fish/zsh/bash/nu popup).
     lig = {
       url = "github:KevenGoncalves/lig";
@@ -108,11 +108,20 @@
       tsgo,
       renai,
       strata,
-      invokeai,
+      flake-compat,
       lig,
       ...
     }:
     let
+      # InvokeAI (image generation), built from upstream's uv.lock: see
+      # packages/invokeai/. It versions with this repo but is deliberately not a
+      # flake input: Lix (the Mac's Nix) rejects relative `path:` inputs in
+      # flake.lock, and it locks every input before evaluating any output, so a
+      # desktop-only input broke the Mac too. flake-compat evaluates the flake
+      # from its own packages/invokeai/flake.lock, and only when the desktop
+      # forces it. Its nixpkgs is the one its CUDA/pnpm hashes were produced
+      # against, so its closure stays independent of the system's.
+      invokeai = (import flake-compat { src = ./packages/invokeai; }).defaultNix;
       # A channel pairs a nixpkgs with the Home Manager that supports it.
       channels = {
         unstable = {
@@ -167,6 +176,29 @@
           ]
           ++ modules;
         };
+      # The macOS counterpart of mkHost: nix-darwin with modules/darwin.nix as
+      # the baseline and the same universal Home Manager profile. Unstable
+      # channel only (no stable nix-darwin pin).
+      mkDarwin =
+        {
+          hostName,
+          system ? "aarch64-darwin",
+          modules ? [ ],
+        }:
+        nix-darwin.lib.darwinSystem {
+          specialArgs = { inherit lig nixpkgs-nextest; };
+          modules = [
+            ./modules/darwin.nix
+            home-manager.darwinModules.home-manager
+            ./hosts/${hostName}/configuration.nix
+            {
+              nixpkgs.hostPlatform = system;
+              # `darwin-version --configuration-revision`; "-dirty" as on NixOS.
+              system.configurationRevision = self.rev or self.dirtyRev or null;
+            }
+          ]
+          ++ modules;
+        };
     in
     {
       # mkHost is exposed so a host can be evaluated ad hoc, e.g.
@@ -191,10 +223,18 @@
           vrcx-0 = callPackage ./packages/vrcx-0.nix { };
         };
 
-      devShells.x86_64-linux =
+      # The workstations and the Mac (`nix develop .#stable` there too).
+      devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-darwin" ] (
+        system:
         let
-          pkgs = nixpkgs.legacyPackages.x86_64-linux;
-          rust = fenix.packages.x86_64-linux;
+          pkgs = nixpkgs.legacyPackages.${system};
+          inherit (pkgs) lib;
+          rust = fenix.packages.${system};
+          # The toolchain's own target directory, e.g. x86_64-unknown-linux-gnu.
+          triple = pkgs.stdenv.hostPlatform.rust.rustcTarget;
+          # GNU compiler and mold are Linux-only, as in home/rust.nix; macOS links
+          # with the Xcode Command Line Tools.
+          linuxOnly = lib.optional pkgs.stdenv.hostPlatform.isLinux;
           mkToolchain =
             channel:
             rust.combine (
@@ -210,26 +250,28 @@
             );
           stable = mkToolchain rust.stable;
           nightly = mkToolchain rust.latest;
-          common = with pkgs; [
-            gcc
-            pkg-config
-            mold
-            sccache
-            cargo-deny
-            cargo-about
-            cargo-hack
-          ];
+          common =
+            with pkgs;
+            linuxOnly gcc
+            ++ [ pkg-config ]
+            ++ linuxOnly mold
+            ++ [
+              sccache
+              cargo-deny
+              cargo-about
+              cargo-hack
+            ];
           mkRustShell =
             toolchain: extra:
             pkgs.mkShell {
               packages = common ++ [ toolchain ] ++ extra;
               RUST_SRC_PATH = "${toolchain}/lib/rustlib/src/rust/library";
-              LLVM_COV = "${toolchain}/lib/rustlib/x86_64-unknown-linux-gnu/bin/llvm-cov";
-              LLVM_PROFDATA = "${toolchain}/lib/rustlib/x86_64-unknown-linux-gnu/bin/llvm-profdata";
+              LLVM_COV = "${toolchain}/lib/rustlib/${triple}/bin/llvm-cov";
+              LLVM_PROFDATA = "${toolchain}/lib/rustlib/${triple}/bin/llvm-profdata";
             };
         in
         let
-          stableShell = mkRustShell stable [ nixpkgs-nextest.legacyPackages.x86_64-linux.cargo-nextest ];
+          stableShell = mkRustShell stable [ nixpkgs-nextest.legacyPackages.${system}.cargo-nextest ];
           nightlyShell = mkRustShell nightly (with pkgs; [ cargo-udeps cargo-expand cargo-public-api ]);
           coverageShell = mkRustShell stable [ pkgs.cargo-llvm-cov ];
         in
@@ -238,10 +280,13 @@
           nightly = nightlyShell;
           coverage = coverageShell;
           default = stable;
-        };
+        }
+      );
       darwinConfigurations.ci-mac = nix-darwin.lib.darwinSystem {
         modules = [ ./hosts/mac/configuration.nix ];
       };
+      # The corp MacBook Air: a workstation, not the CI runner above (docs/macos.md).
+      darwinConfigurations.macbook = mkDarwin { hostName = "macbook"; };
       nixosModules.disposable-runners = import ./modules/ci-runners.nix;
       nixosConfigurations.desu = mkHost {
         hostName = "desu";
