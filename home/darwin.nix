@@ -48,10 +48,20 @@ in
   # programs.firefox would replace profiles.ini and start an empty profile, so
   # the same preferences and CSS are written into every existing profile
   # instead; history, logins and extensions stay where they are.
+  #
+  # macOS's app-data protection blocks reading Firefox's folder unless the
+  # terminal running the switch has Full Disk Access (System Settings > Privacy
+  # & Security). Without it the theme is skipped with a warning, not fatal.
   home.activation.firefoxRenai = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     ff="${home}/Library/Application Support/Firefox"
-    if [ -f "$ff/profiles.ini" ]; then
-      grep '^Path=' "$ff/profiles.ini" | cut -d= -f2- | while IFS= read -r path; do
+    profiles="" rc=0
+    if [ -e "$ff/profiles.ini" ]; then
+      profiles="$(grep '^Path=' "$ff/profiles.ini" 2>/dev/null)" || rc=$?
+    fi
+    if [ "$rc" -ge 2 ]; then
+      warnEcho "Cannot read $ff (macOS privacy protection); skipping the Firefox theme. Give your terminal Full Disk Access to apply it."
+    elif [ -n "$profiles" ]; then
+      printf '%s\n' "$profiles" | cut -d= -f2- | while IFS= read -r path; do
         case "$path" in /*) dir="$path" ;; *) dir="$ff/$path" ;; esac
         [ -d "$dir" ] || continue
         run mkdir -p "$dir/chrome"
