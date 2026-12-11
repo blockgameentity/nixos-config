@@ -71,3 +71,69 @@ of `mkHost`: `modules/darwin.nix` replaces `modules/base.nix`, there is no
 `hardware-configuration.nix`, and the Home Manager profile is `home/shared.nix` plus
 `home/darwin.nix`. `hosts/mac` is unrelated: the CI runner, evaluated as
 `darwinConfigurations.ci-mac`. Bootstrap and daily use: `docs/macos.md`.
+
+## WSL host
+
+`hosts/wsl` is NixOS as a WSL2 distribution on the desktop's Windows install: a
+terminal-only dev box with `home/shared.nix` (fish, git, Rust) plus Claude Code.
+It is an ordinary `mkHost` host on the unstable channel, with three differences:
+
+- `nixos-wsl.nixosModules.default` (flake input `nixos-wsl`) replaces the
+  bootloader, initrd and kernel with WSL's, so `hardware-configuration.nix` is
+  deliberately empty. Do not run `nixos-generate-config` there.
+- Tailscale is off (`lib.mkForce false` over `modules/base.nix`): the Windows
+  client already puts the tailnet in reach of WSL2, and a second `tailscaled`
+  would register a duplicate node and fight it over routes and DNS.
+- The Windows PATH is kept out of `$PATH` (it is in `$WSLPATH`) so fish
+  completion does not scan `/mnt/c`. Windows programs still run by full path.
+
+### Bootstrap
+
+Needs WSL 2.4.4 or later for `--install --from-file`. In PowerShell:
+
+```powershell
+wsl --update
+Invoke-WebRequest https://github.com/nix-community/NixOS-WSL/releases/latest/download/nixos.wsl -OutFile $env:TEMP\nixos.wsl
+wsl --install --from-file $env:TEMP\nixos.wsl --name NixOS
+wsl --set-default NixOS
+wsl -d NixOS
+```
+
+The image logs in as `nixos` and has flakes off. Inside it, clone the repo and
+build this host. The token for the private inputs (`cheesetool`, `renai`; see
+`docs/cheesetool-reseed.md`) is passed through the environment only, because the
+`nixos` home directory is left behind by the rename below:
+
+```sh
+export NIX_CONFIG='experimental-features = nix-command flakes'
+nix shell nixpkgs#git nixpkgs#gh --command gh auth login
+export NIX_CONFIG="$NIX_CONFIG
+access-tokens = github.com=$(nix shell nixpkgs#gh --command gh auth token)"
+sudo mv /etc/nixos /etc/nixos.wsl-default
+sudo install -d -o nixos -g users /etc/nixos
+nix shell nixpkgs#git nixpkgs#gh --command gh repo clone blockgameentity/nixos-config /etc/nixos
+# `boot`, not `switch`: this generation renames nixos -> desu (wsl.defaultUser),
+# and NixOS-WSL documents that switching live can leave the new account misconfigured.
+sudo env NIX_CONFIG="$NIX_CONFIG" nixos-rebuild boot --flake /etc/nixos#wsl
+exit
+```
+
+Back in PowerShell, apply the new generation the way NixOS-WSL documents for a
+user rename (start once as root, then restart):
+
+```powershell
+wsl -t NixOS
+wsl -d NixOS --user root exit
+wsl -t NixOS
+wsl -d NixOS        # now logs in as desu, in fish
+```
+
+As `desu`, store the token for later rebuilds (mode 0600, never in this repo).
+`/etc/nixos` keeps its owner, since both accounts are uid 1000:
+
+```sh
+gh auth login
+mkdir -p ~/.config/nix && umask 077
+echo "access-tokens = github.com=$(gh auth token)" >> ~/.config/nix/nix.conf
+nh os switch        # from now on, as on every other host
+```

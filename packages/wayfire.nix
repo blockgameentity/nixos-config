@@ -40,6 +40,12 @@ in
       # briefly stalled client is not disconnected (it closed every Ghostty
       # window seven times between 24 and 28 Nov).
       ../patches/wayfire-client-buffer-size.patch
+      # Adds the `toplevel-capture` plugin: per-window capture through
+      # ext-image-copy-capture-v1 (ironbar's launcher hover previews, per-window
+      # screencasts). Also stops ext-toplevel leaking a strdup'd title/app_id on
+      # every title change. Upstream has no equivalent yet (WayfireWM/wayfire
+      # #3044 was closed in favour of the out-of-tree soreau/wf-copy-capture).
+      ../patches/wayfire-toplevel-capture.patch
     ];
 
     # The wf-config subproject needs GLM's headers; nixpkgs' 0.10 derivation did

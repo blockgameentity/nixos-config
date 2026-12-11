@@ -1,0 +1,576 @@
+diff --git a/metadata/meson.build b/metadata/meson.build
+index e822960..7692214 100644
+--- a/metadata/meson.build
++++ b/metadata/meson.build
+@@ -8,6 +8,7 @@ install_data('cube.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
+ install_data('decoration.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
+ install_data('expo.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
+ install_data('ext-toplevel.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
++install_data('toplevel-capture.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
+ install_data('extra-gestures.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
+ install_data('fast-switcher.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
+ install_data('foreign-toplevel.xml', install_dir: conf_data.get('PLUGIN_XML_DIR'))
+diff --git a/metadata/toplevel-capture.xml b/metadata/toplevel-capture.xml
+new file mode 100644
+index 0000000..dc4b44e
+--- /dev/null
++++ b/metadata/toplevel-capture.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" ?>
++<wayfire>
++	<plugin name="toplevel-capture">
++		<_short>Toplevel Capture</_short>
++		<_long>Lets clients capture a single window with ext-image-copy-capture-v1 (window previews, per-window screencasts). Requires the ext-toplevel plugin.</_long>
++		<category>Utility</category>
++		<option name="max_fps" type="int">
++			<_short>Maximum capture rate</_short>
++			<_long>Upper bound on how often a captured window is re-rendered, in frames per second. A window is only re-rendered when its contents changed.</_long>
++			<default>30</default>
++			<min>1</min>
++			<max>240</max>
++		</option>
++	</plugin>
++</wayfire>
+diff --git a/plugins/protocols/ext-toplevel.cpp b/plugins/protocols/ext-toplevel.cpp
+index 1861846..9f61882 100644
+--- a/plugins/protocols/ext-toplevel.cpp
++++ b/plugins/protocols/ext-toplevel.cpp
+@@ -22,14 +22,22 @@ extern "C"
+ class wayfire_foreign_toplevel;
+ using foreign_toplevel_map_type = std::map<wayfire_toplevel_view, std::unique_ptr<wayfire_foreign_toplevel>>;
+ 
+-void get_state(wayfire_view view, struct wlr_ext_foreign_toplevel_handle_v1_state *state)
++// wlroots copies both strings, so the state only borrows them: the caller keeps
++// the buffers alive for the duration of the create/update call.
++struct toplevel_state_strings
+ {
+-    std::string title_buffer = view->get_title();
+-    std::string appid_buffer = get_app_id(view);
++    std::string title;
++    std::string app_id;
++};
++
++void get_state(wayfire_view view, toplevel_state_strings& strings,
++    struct wlr_ext_foreign_toplevel_handle_v1_state *state)
++{
++    strings.title  = view->get_title();
++    strings.app_id = get_app_id(view);
+ 
+-    // Update the state
+-    state->title  = strdup(title_buffer.c_str());
+-    state->app_id = strdup(appid_buffer.c_str());
++    state->title  = strings.title.c_str();
++    state->app_id = strings.app_id.c_str();
+ }
+ 
+ class wayfire_ext_foreign_toplevel
+@@ -101,8 +109,9 @@ class wayfire_ext_foreign_toplevel
+     virtual void toplevel_send_state()
+     {
+         // Prepare the state
++        toplevel_state_strings strings;
+         struct wlr_ext_foreign_toplevel_handle_v1_state new_state;
+-        get_state(view, &new_state);
++        get_state(view, strings, &new_state);
+ 
+         /** Send the state; done() is sent by wlroots */
+         wlr_ext_foreign_toplevel_handle_v1_update_state(handle,
+@@ -161,8 +170,9 @@ class wayfire_ext_foreign_toplevel_protocol_impl : public wf::plugin_interface_t
+     {
+         if (auto toplevel = wf::toplevel_cast(ev->view))
+         {
++            toplevel_state_strings strings;
+             struct wlr_ext_foreign_toplevel_handle_v1_state new_state;
+-            get_state(toplevel, &new_state);
++            get_state(toplevel, strings, &new_state);
+ 
+             auto handle = wlr_ext_foreign_toplevel_handle_v1_create(toplevel_manager, &new_state);
+             if (!handle)
+diff --git a/plugins/protocols/meson.build b/plugins/protocols/meson.build
+index c2c4299..c0fca98 100644
+--- a/plugins/protocols/meson.build
++++ b/plugins/protocols/meson.build
+@@ -1,6 +1,6 @@
+ protocol_plugins = [
+   'ext-toplevel', 'foreign-toplevel', 'gtk-shell', 'wayfire-shell', 'xdg-activation', 'shortcuts-inhibit',
+-  'input-method-v1', 'session-lock', 'security-context-v1', 'kde-appmenu',
++  'input-method-v1', 'session-lock', 'security-context-v1', 'kde-appmenu', 'toplevel-capture',
+ ]
+ 
+ all_include_dirs = [wayfire_api_inc, wayfire_conf_inc, plugins_common_inc, ipc_include_dirs]
+diff --git a/plugins/protocols/toplevel-capture.cpp b/plugins/protocols/toplevel-capture.cpp
+new file mode 100644
+index 0000000..69c22e3
+--- /dev/null
++++ b/plugins/protocols/toplevel-capture.cpp
+@@ -0,0 +1,470 @@
++/*
++ * toplevel-capture: per-window image capture for Wayfire.
++ *
++ * Exposes ext_foreign_toplevel_image_capture_source_manager_v1 so that clients
++ * (screencast portals, panels showing window previews, wf-recorder, ...) can
++ * capture a single window through ext-image-copy-capture-v1, whether or not the
++ * window is currently visible on screen.
++ *
++ * The toplevel handles come from the ext-toplevel plugin, which stores the
++ * view in wlr_ext_foreign_toplevel_handle_v1::data; enable both plugins.
++ *
++ * Design:
++ *  - One capture source per view, created on the first request and shared by
++ *    every client and session. It is destroyed when the view unmaps, which ends
++ *    all sessions on it with `stopped`.
++ *  - The view is rendered through Wayfire's own scenegraph (the surface root
++ *    node), so decorations and subsurfaces are included and transformers such
++ *    as animations and wobbly are not.
++ *  - Rendering happens from a timer, never from inside a client request, and is
++ *    throttled to max_fps. A frame is only rendered again when the view was
++ *    damaged since the previous one; otherwise the cached image is offered,
++ *    which serves any session that has not seen it yet.
++ */
++
++#include <algorithm>
++#include <map>
++#include <memory>
++#include <vector>
++#include <time.h>
++
++#include <wayfire/core.hpp>
++#include <wayfire/debug.hpp>
++#include <wayfire/output.hpp>
++#include <wayfire/plugin.hpp>
++#include <wayfire/render.hpp>
++#include <wayfire/scene-operations.hpp>
++#include <wayfire/scene-render.hpp>
++#include <wayfire/signal-definitions.hpp>
++#include <wayfire/util.hpp>
++#include <wayfire/view.hpp>
++#include <wayfire/option-wrapper.hpp>
++#include <wayfire/nonstd/wlroots-full.hpp>
++
++extern "C"
++{
++#include <drm_fourcc.h>
++#include <wlr/interfaces/wlr_ext_image_capture_source_v1.h>
++#include <wlr/render/drm_format_set.h>
++#include <wlr/render/swapchain.h>
++#include <wlr/render/wlr_renderer.h>
++#include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
++#include <wlr/types/wlr_ext_image_capture_source_v1.h>
++#include <wlr/types/wlr_ext_image_copy_capture_v1.h>
++}
++
++namespace
++{
++/* Largest edge of a captured frame, in buffer pixels. Larger views are rendered
++ * at a reduced scale instead of allocating an arbitrarily large buffer. */
++constexpr int MAX_CAPTURE_EDGE = 8192;
++
++class view_capture_source;
++
++/* A standard-layout wrapper, so the owning C++ object can be recovered from the
++ * wlroots base pointer that every interface callback receives. */
++struct source_wrapper_t
++{
++    wlr_ext_image_capture_source_v1 base;
++    view_capture_source *owner;
++};
++
++view_capture_source *owner_of(wlr_ext_image_capture_source_v1 *base)
++{
++    return reinterpret_cast<source_wrapper_t*>(base)->owner;
++}
++
++extern const wlr_ext_image_capture_source_v1_interface source_impl;
++
++class view_capture_source
++{
++  public:
++    explicit view_capture_source(wayfire_view view) : view(view)
++    {
++        wrapper.owner = this;
++        wlr_ext_image_capture_source_v1_init(&wrapper.base, &source_impl);
++        view->connect(&on_set_output);
++
++        /* Constraints must be known before the first session is created, so
++         * the first frame is rendered right away. */
++        if (render())
++        {
++            dirty = false;
++        }
++    }
++
++    ~view_capture_source()
++    {
++        frame_timer.disconnect();
++        damage_tracker.reset();
++        on_set_output.disconnect();
++
++        /* Ends every session on this source; they call stop() on the way. */
++        destroying = true;
++        wlr_ext_image_capture_source_v1_finish(&wrapper.base);
++        buffer.free();
++    }
++
++    view_capture_source(const view_capture_source&) = delete;
++    view_capture_source& operator =(const view_capture_source&) = delete;
++
++    wlr_ext_image_capture_source_v1 *base()
++    {
++        return &wrapper.base;
++    }
++
++    void start()
++    {
++        if (started++ == 0)
++        {
++            /* Whatever happened while nobody watched is unknown. */
++            dirty = true;
++            create_damage_tracker();
++        }
++    }
++
++    void stop()
++    {
++        if ((started > 0) && (--started == 0) && !destroying)
++        {
++            damage_tracker.reset();
++            frame_timer.disconnect();
++            frame_requested = false;
++        }
++    }
++
++    void request_frame()
++    {
++        frame_requested = true;
++        schedule();
++    }
++
++    void copy_frame(wlr_ext_image_copy_capture_frame_v1 *frame)
++    {
++        wlr_buffer *src = buffer.get_buffer();
++        if (!src)
++        {
++            wlr_ext_image_copy_capture_frame_v1_fail(frame,
++                EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_UNKNOWN);
++            return;
++        }
++
++        /* copy_buffer fails the frame itself when it returns false. */
++        if (wlr_ext_image_copy_capture_frame_v1_copy_buffer(frame, src, wf::get_core().renderer))
++        {
++            timespec now;
++            clock_gettime(CLOCK_MONOTONIC, &now);
++            wlr_ext_image_copy_capture_frame_v1_ready(frame, WL_OUTPUT_TRANSFORM_NORMAL, &now);
++        }
++    }
++
++  private:
++    source_wrapper_t wrapper{};
++    wayfire_view view;
++    wf::auxilliary_buffer_t buffer;
++    wf::dimensions_t constraint_size = {0, 0};
++
++    int started = 0;
++    bool destroying = false;
++    bool dirty = true;
++    bool frame_requested = false;
++    bool have_frame = false;
++    int64_t last_render_ms = 0;
++
++    wf::wl_timer<false> frame_timer;
++    std::unique_ptr<wf::scene::render_instance_manager_t> damage_tracker;
++    wf::option_wrapper_t<int> max_fps{"toplevel-capture/max_fps"};
++
++    wf::signal::connection_t<wf::view_set_output_signal> on_set_output = [=] (auto)
++    {
++        dirty = true;
++        if (damage_tracker)
++        {
++            create_damage_tracker();
++        }
++    };
++
++    void create_damage_tracker()
++    {
++        damage_tracker.reset();
++        auto output = view->get_output();
++        if (!output)
++        {
++            return;
++        }
++
++        std::vector<wf::scene::node_ptr> nodes{view->get_surface_root_node()};
++        damage_tracker = std::make_unique<wf::scene::render_instance_manager_t>(nodes,
++            [=] (const wf::regionf_t&)
++        {
++            dirty = true;
++            if (frame_requested)
++            {
++                schedule();
++            }
++        }, output);
++    }
++
++    void schedule()
++    {
++        if (frame_timer.is_connected())
++        {
++            return;
++        }
++
++        const int fps = std::clamp(int(max_fps), 1, 240);
++        const int64_t interval = 1000 / fps;
++        const int64_t elapsed  = wf::get_current_time() - last_render_ms;
++        /* A zero timeout disarms a wl_event_loop timer, so the minimum is 1. */
++        const uint32_t delay = std::max<int64_t>(1, interval - elapsed);
++        frame_timer.set_timeout(delay, [=] { produce_frame(); });
++    }
++
++    void produce_frame()
++    {
++        if (!frame_requested)
++        {
++            return;
++        }
++
++        if (dirty || !have_frame)
++        {
++            last_render_ms = wf::get_current_time();
++            if (!render())
++            {
++                /* Nothing renderable right now (no output, empty view). Wait for
++                 * the next damage instead of spinning. */
++                return;
++            }
++
++            dirty = false;
++            frame_requested = false;
++            emit_frame(true);
++        } else
++        {
++            /* Nothing changed: offer the cached image. Sessions that already
++             * have it ignore an empty-damage frame and keep waiting, so the
++             * request stays pending until real damage arrives. */
++            emit_frame(false);
++        }
++    }
++
++    void emit_frame(bool full_damage)
++    {
++        wf::region_t damage;
++        if (full_damage)
++        {
++            auto size = buffer.get_size();
++            wf::geometry_t full;
++            full.x      = 0;
++            full.y      = 0;
++            full.width  = size.width;
++            full.height = size.height;
++            damage |= full;
++        }
++
++        wlr_ext_image_capture_source_v1_frame_event event{};
++        event.damage = damage.to_pixman();
++        wl_signal_emit_mutable(&wrapper.base.events.frame, &event);
++    }
++
++    bool render()
++    {
++        auto output = view->get_output();
++        if (!output || !view->is_mapped())
++        {
++            return false;
++        }
++
++        auto root = view->get_surface_root_node();
++        const wf::geometry_t bbox = root->get_bounding_box();
++        if ((bbox.width <= 0) || (bbox.height <= 0))
++        {
++            return false;
++        }
++
++        float scale = output->handle->scale;
++        const double longest = std::max(bbox.width, bbox.height);
++        if (longest * scale > MAX_CAPTURE_EDGE)
++        {
++            scale = float(MAX_CAPTURE_EDGE) / longest;
++        }
++
++        if (buffer.allocate(wf::dimensions(bbox), scale) ==
++            wf::buffer_reallocation_result_t::FAILED)
++        {
++            LOGE("toplevel-capture: failed to allocate a ", bbox.width, "x", bbox.height,
++                " capture buffer");
++            return false;
++        }
++
++        wf::render_target_t target{buffer};
++        target.geometry = bbox;
++        target.scale    = scale;
++
++        std::vector<wf::scene::render_instance_uptr> instances;
++        root->gen_render_instances(instances, [] (auto) {}, output);
++
++        wf::render_pass_params_t params;
++        params.background_color = {0, 0, 0, 0};
++        params.damage    = bbox;
++        params.target    = target;
++        params.instances = &instances;
++        params.flags     = wf::RPASS_CLEAR_BACKGROUND;
++        wf::render_pass_t::run(params);
++
++        have_frame = true;
++        update_constraints();
++        return true;
++    }
++
++    /* Advertises the current buffer size and formats. Called after every
++     * render; only a size change produces a constraints update, which makes
++     * wlroots fail in-flight frames with buffer_constraints so clients retry. */
++    void update_constraints()
++    {
++        const auto size = buffer.get_size();
++        if ((size.width == constraint_size.width) && (size.height == constraint_size.height))
++        {
++            return;
++        }
++
++        auto renderer = wf::get_core().renderer;
++
++        /* Describe the buffer that was actually rendered: its format and
++         * modifier are known to be allocatable and renderable here. A shm
++         * (pixman) buffer has no dmabuf attributes; ARGB8888 with an implicit
++         * modifier is then the honest description. wlroots adds ARGB8888 and
++         * XRGB8888 to the dmabuf list either way. */
++        wlr_drm_format format{};
++        format.format = DRM_FORMAT_ARGB8888;
++        uint64_t modifier = 0;
++        wlr_dmabuf_attributes attribs{};
++        if (buffer.get_buffer() && wlr_buffer_get_dmabuf(buffer.get_buffer(), &attribs))
++        {
++            format.format    = attribs.format;
++            modifier         = attribs.modifier;
++            format.len       = 1;
++            format.capacity  = 1;
++            format.modifiers = &modifier;
++        }
++
++        /* The swapchain only describes the constraints: wlroots copies the
++         * formats out of it, so it is dropped right away. */
++        wlr_swapchain *swapchain = wlr_swapchain_create(wf::get_core().allocator,
++            size.width, size.height, &format);
++        if (!swapchain)
++        {
++            LOGE("toplevel-capture: could not describe buffer constraints");
++            return;
++        }
++
++        if (wlr_ext_image_capture_source_v1_set_constraints_from_swapchain(&wrapper.base, swapchain,
++            renderer))
++        {
++            constraint_size = size;
++        }
++
++        wlr_swapchain_destroy(swapchain);
++    }
++};
++
++void source_start(wlr_ext_image_capture_source_v1 *base, bool)
++{
++    owner_of(base)->start();
++}
++
++void source_stop(wlr_ext_image_capture_source_v1 *base)
++{
++    owner_of(base)->stop();
++}
++
++void source_request_frame(wlr_ext_image_capture_source_v1 *base, bool)
++{
++    owner_of(base)->request_frame();
++}
++
++void source_copy_frame(wlr_ext_image_capture_source_v1 *base,
++    wlr_ext_image_copy_capture_frame_v1 *frame,
++    wlr_ext_image_capture_source_v1_frame_event*)
++{
++    owner_of(base)->copy_frame(frame);
++}
++
++const wlr_ext_image_capture_source_v1_interface source_impl = {
++    .start = source_start,
++    .stop  = source_stop,
++    .request_frame = source_request_frame,
++    .copy_frame    = source_copy_frame,
++    .get_pointer_cursor = nullptr,
++};
++}
++
++class wayfire_toplevel_capture : public wf::plugin_interface_t
++{
++  public:
++    void init() override
++    {
++        manager = wlr_ext_foreign_toplevel_image_capture_source_manager_v1_create(
++            wf::get_core().display, 1);
++        if (!manager)
++        {
++            LOGE("toplevel-capture: failed to create the capture source manager");
++            return;
++        }
++
++        on_new_request.set_callback([=] (void *data)
++        {
++            handle_request(
++                static_cast<wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request*>(data));
++        });
++        on_new_request.connect(&manager->events.new_request);
++        wf::get_core().connect(&on_view_unmapped);
++    }
++
++    void fini() override
++    {
++        on_new_request.disconnect();
++        on_view_unmapped.disconnect();
++        sources.clear();
++    }
++
++    bool is_unloadable() override
++    {
++        /* wlroots offers no way to remove the manager global again. */
++        return false;
++    }
++
++  private:
++    wlr_ext_foreign_toplevel_image_capture_source_manager_v1 *manager = nullptr;
++    wf::wl_listener_wrapper on_new_request;
++    std::map<wf::view_interface_t*, std::unique_ptr<view_capture_source>> sources;
++
++    void handle_request(wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request *request)
++    {
++        auto view = static_cast<wf::view_interface_t*>(request->toplevel_handle->data);
++        if (!view || !view->is_mapped() || !view->get_output())
++        {
++            /* The client's new_id must still become an object: an inert source
++             * makes every session on it report `stopped`. */
++            wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request_accept(request, nullptr);
++            return;
++        }
++
++        auto& source = sources[view];
++        if (!source)
++        {
++            source = std::make_unique<view_capture_source>(view->self());
++        }
++
++        wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request_accept(request, source->base());
++    }
++
++    wf::signal::connection_t<wf::view_unmapped_signal> on_view_unmapped =
++        [=] (wf::view_unmapped_signal *ev)
++    {
++        sources.erase(ev->view.get());
++    };
++};
++
++DECLARE_WAYFIRE_PLUGIN(wayfire_toplevel_capture);

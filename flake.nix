@@ -29,6 +29,12 @@
       url = "github:nix-darwin/nix-darwin/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # NixOS-WSL: the WSL2 boot/init integration for the `wsl` host (Windows side
+    # of the desktop's dual boot). Follows unstable, the workstation channel.
+    nixos-wsl = {
+      url = "github:nix-community/NixOS-WSL";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Home Manager supplies the universal user profile (shell, prompt, git) for
     # every NixOS host; see modules/base.nix. It is pinned per channel because a
     # Home Manager release only supports its matching nixpkgs release.
@@ -98,6 +104,7 @@
       fenix,
       ironbar,
       nix-darwin,
+      nixos-wsl,
       home-manager,
       home-manager-stable,
       chaotic,
@@ -161,6 +168,7 @@
               strata
               invokeai
               lig
+              nixos-wsl
               nixpkgs-nextest
               nixpkgs-apps
               ;
@@ -221,6 +229,10 @@
           alcom = callPackage ./packages/alcom.nix { };
           limusic = callPackage ./packages/limusic.nix { };
           vrcx-0 = callPackage ./packages/vrcx-0.nix { };
+          # The Windows app list and its apply/drift scripts (docs/windows.md).
+          # The WSL host copies them to Windows; on a fresh Windows install,
+          # where WSL itself is still missing, `nix build .#windows-apps` here.
+          windows-apps = callPackage ./packages/windows-apps { };
         };
 
       # The workstations and the Mac (`nix develop .#stable` there too).
@@ -304,6 +316,10 @@
       # partitioning run (see README "Partitioning with btrfs subvolumes").
       nixosConfigurations.laptop = mkHost { hostName = "laptop"; };
       nixosConfigurations.desktop = mkHost { hostName = "desktop"; };
+      # NixOS under WSL2 on the desktop's Windows install: a terminal-only dev box
+      # on the workstation channel. NixOS-WSL is imported by the host itself, and
+      # its hardware file is empty (hosts/README.md, "WSL host").
+      nixosConfigurations.wsl = mkHost { hostName = "wsl"; };
 
       # Cheap CI gates. Assertions stay ON, deliberately: they are the cheapest
       # thing that can catch a configuration that would refuse to install, and they
@@ -322,6 +338,7 @@
             "desu"
             "desktop"
             "laptop"
+            "wsl"
           ];
           # Evaluate every host, not just the server: a laptop-only change used to
           # be caught by nothing but the slower `nix flake check` path.

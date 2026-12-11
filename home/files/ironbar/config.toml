@@ -24,17 +24,20 @@ label = ""
 app_icon_size = 20
 
 [[start]]
+type = "workspaces"
+sort = "index"
+
+[[start]]
 type = "launcher"
 favorites = ["firefox"]
 icon_size = 20
+# Live window thumbnails in the hover popup (needs Wayfire's ext-toplevel and
+# toplevel-capture plugins, see wayfire.ini).
+previews = true
 
 [start.truncate_popup]
 mode = "middle"
 max_length = 40
-
-[[start]]
-type = "workspaces"
-sort = "index"
 
 [[start]]
 type = "music"
@@ -169,17 +172,18 @@ label = ""
 app_icon_size = 20
 
 [[monitors.DP-2.start]]
+type = "workspaces"
+sort = "index"
+
+[[monitors.DP-2.start]]
 type = "launcher"
 favorites = ["firefox"]
 icon_size = 20
+previews = true
 
 [monitors.DP-2.start.truncate_popup]
 mode = "middle"
 max_length = 40
-
-[[monitors.DP-2.start]]
-type = "workspaces"
-sort = "index"
 
 [[monitors.DP-2.start]]
 type = "music"
