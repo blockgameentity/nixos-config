@@ -99,6 +99,8 @@ impl Job {
         let mut ex = fs::read_to_string(&exclude).unwrap_or_default();
         ex.push_str("\n/.mutq/\n");
         fs::write(&exclude, ex)?;
+        // cargo mutants creates its --output directory but not the parent.
+        fs::create_dir_all(self.work.join(".mutq"))?;
         let branch = format!("mutq/{stamp}");
         check(&mut self.git(&["switch", "--quiet", "-c", &branch]))?;
 

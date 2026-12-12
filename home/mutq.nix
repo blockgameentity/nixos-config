@@ -84,8 +84,13 @@ in
     { home.packages = [ wrapped ]; }
     (lib.mkIf cfg.server {
       # One job at a time is enforced by the `mutq` group, which `mutq add`
-      # creates; the daemon itself needs no settings.
+      # creates.
       services.pueue.enable = true;
+      # A fixed socket path. pueue puts it in $XDG_RUNTIME_DIR when that is
+      # set (the daemon, under systemd) and in its data directory when not
+      # (Tailscale SSH sessions do not set it), so client and daemon missed
+      # each other.
+      services.pueue.settings.shared.unix_socket_path = "${config.xdg.dataHome}/pueue/pueue.socket";
     })
   ];
 }
