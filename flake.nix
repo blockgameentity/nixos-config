@@ -180,6 +180,9 @@
               nixpkgs-nextest
               nixpkgs-apps
               ;
+            # Unstable nixpkgs, for the odd package a stable host wants newer
+            # (Claude Code on the server, hosts/desu/configuration.nix).
+            nixpkgs-unstable = nixpkgs;
           };
           modules = [
             ./modules/base.nix

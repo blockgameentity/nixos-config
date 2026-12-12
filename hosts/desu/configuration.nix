@@ -1,4 +1,4 @@
-{ pkgs, lib, ttml, spar, cheesetool, ... }: {
+{ config, pkgs, lib, ttml, spar, cheesetool, nixpkgs-unstable, ... }: {
   imports = [
     # ./hardware-configuration.nix is imported by mkHost in flake.nix, together
     # with ../../modules/base.nix (flakes + nh). Keep this file to what is true
@@ -52,6 +52,43 @@
   users.users.desu = { isNormalUser = true; extraGroups = [ "wheel" ]; };
   # local.nix supplies a local console/sudo password hash, not an SSH password.
   environment.systemPackages = with pkgs; [ git curl jq ];
+  # Claude Code, used as a remote worker (long mutation-testing runs, among
+  # others). It is reached the only way this host is reached: Tailscale SSH,
+  # then tmux so a session outlives the connection (`tmux new -As claude`).
+  # Nothing listens on a port for it. cargo-mutants and nextest come with
+  # home/rust.nix like on every host.
+  #
+  # The package comes from unstable: the stable channel's build trails far
+  # behind, and Claude Code cannot update itself from the read-only store.
+  # Log in once with `claude` (it prints a URL; paste the code back).
+  home-manager.users.${config.desu.primaryUser} = {
+    imports = [ ../../home/claude-code.nix ];
+    home.packages = [
+      (import nixpkgs-unstable {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
+      }).claude-code
+    ];
+    programs.tmux = {
+      enable = true;
+      mouse = true;
+      historyLimit = 100000;
+      escapeTime = 10;
+      terminal = "tmux-256color";
+    };
+  };
+  # Interactive logins (which is where Claude Code and its test runs live) get
+  # a fifth of the default CPU and IO weight. This only matters under
+  # contention: an idle box still gives a mutation run every core, but the
+  # services and CI runners win when both want them. No hard memory cap: the
+  # swap file (desu.memory) absorbs spikes.
+  systemd.slices."user-" = {
+    overrideStrategy = "asDropin";
+    sliceConfig = {
+      CPUWeight = 20;
+      IOWeight = 20;
+    };
+  };
   # cheesetool reseed node (relay-only Iroh endpoint; outbound connections only, so
   # no inbound port). State, including the identity key iroh-endpoint.key, is
   # /var/lib/cheesetool-reseed: restore the OLD key there before the first start or
