@@ -66,6 +66,9 @@ in
           "-q"
           "ping"
         ];
+        # As root the probe would write the Erlang cookie before the server
+        # does, owned by root, and the server would then crash on it.
+        ready_user = "rabbitmq";
       };
     };
   }

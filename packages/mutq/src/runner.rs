@@ -64,15 +64,8 @@ impl Runner {
             let port = free_port()?;
             println!("starting service {svc} ({}) on 127.0.0.1:{port}", s.image);
             let mut c = podman();
-            c.args([
-                "run",
-                "-d",
-                "--name",
-                &name,
-                "--label",
-                &pid_label(),
-            ])
-            .args(["-p", &format!("127.0.0.1:{port}:{}", s.port)]);
+            c.args(["run", "-d", "--name", &name, "--label", &pid_label()])
+                .args(["-p", &format!("127.0.0.1:{port}:{}", s.port)]);
             for (k, v) in &s.env {
                 c.args(["-e", &format!("{k}={v}")]);
             }
@@ -80,7 +73,7 @@ impl Runner {
             check(&mut c)?;
             r.started.push(name.clone());
             ports.insert(svc.clone(), port);
-            if let Err(e) = wait_ready(&name, port, &s.ready) {
+            if let Err(e) = wait_ready(&name, port, &s.ready, s.ready_user.as_deref()) {
                 bail!("service {svc}: {e}\n{}", diagnose(&name));
             }
         }
@@ -100,27 +93,20 @@ impl Runner {
             fs::create_dir_all(cache.join("git"))?;
             let w = path_str(work)?;
             let mut run = podman();
-            run.args([
-                "run",
-                "-d",
-                "--name",
-                &name,
-                "--label",
-                &pid_label(),
-            ])
-            .args(["--network", "host", "-v", &format!("{w}:{w}")])
-            .args([
-                "-v",
-                &format!(
-                    "{}:{}/registry",
-                    path_str(&cache.join("registry"))?,
-                    c.cargo_home
-                ),
-            ])
-            .args([
-                "-v",
-                &format!("{}:{}/git", path_str(&cache.join("git"))?, c.cargo_home),
-            ]);
+            run.args(["run", "-d", "--name", &name, "--label", &pid_label()])
+                .args(["--network", "host", "-v", &format!("{w}:{w}")])
+                .args([
+                    "-v",
+                    &format!(
+                        "{}:{}/registry",
+                        path_str(&cache.join("registry"))?,
+                        c.cargo_home
+                    ),
+                ])
+                .args([
+                    "-v",
+                    &format!("{}:{}/git", path_str(&cache.join("git"))?, c.cargo_home),
+                ]);
             for (k, v) in &env {
                 run.args(["-e", &format!("{k}={v}")]);
             }
@@ -272,15 +258,19 @@ fn image(c: &Container, root: &Path) -> Result<String> {
     Ok(image)
 }
 
-fn wait_ready(name: &str, port: u16, ready: &[String]) -> Result<()> {
+fn wait_ready(name: &str, port: u16, ready: &[String], user: Option<&str>) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(120);
     let addr = ([127, 0, 0, 1], port).into();
     loop {
         let ok = if ready.is_empty() {
             TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_ok()
         } else {
-            podman()
-                .args(["exec", name])
+            let mut c = podman();
+            c.arg("exec");
+            if let Some(u) = user {
+                c.args(["--user", u]);
+            }
+            c.arg(name)
                 .args(ready)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())

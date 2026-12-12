@@ -51,6 +51,10 @@ pub struct Service {
     /// without one, mutq waits for the port to accept connections.
     #[serde(default)]
     pub ready: Vec<String>,
+    /// User to run `ready` as. RabbitMQ needs its own: run as root, the probe
+    /// writes the Erlang cookie first and the server can then not read it.
+    #[serde(default)]
+    pub ready_user: Option<String>,
 }
 
 fn default_cargo_home() -> String {
