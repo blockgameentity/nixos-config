@@ -31,6 +31,9 @@ let
               "--set-default"
               "MUTQ_JOBS"
               (toString cfg.jobs)
+              "--set"
+              "MUTQ_PROFILES"
+              (pkgs.writeText "mutq-profiles.json" (builtins.toJSON cfg.profiles))
               # Jobs run from pueue, whose environment is whatever `mutq add`
               # was called with; name the tools the job itself drives. cargo,
               # cargo-mutants and nextest come from the profile (home/rust.nix)
@@ -69,6 +72,17 @@ in
     claudePackage = lib.mkOption {
       type = lib.types.package;
       description = "Claude Code, on the server.";
+    };
+    profiles = lib.mkOption {
+      type = lib.types.listOf (lib.types.attrsOf lib.types.anything);
+      default = [ ];
+      description = ''
+        Per-repository settings, first match wins (packages/mutq/src/profile.rs,
+        docs/mutq.md): `repos` (`Owner/repo` or `Owner/*`), `dir`, extra
+        cargo-mutants `args`, cargo `env`, a `container` to build and test in,
+        and `services` (throwaway containers whose ports `env` can use as
+        `{name}`).
+      '';
     };
     jobs = lib.mkOption {
       type = lib.types.ints.positive;

@@ -72,6 +72,8 @@
     imports = [ ../../home/claude-code.nix ];
     desu.mutq = {
       server = true;
+      # Repos that need a container toolchain or services (docs/mutq.md).
+      profiles = import ./mutq/examwatcher.nix;
       claudePackage =
         (import nixpkgs-unstable {
           inherit (pkgs.stdenv.hostPlatform) system;

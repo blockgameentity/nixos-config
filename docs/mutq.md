@@ -19,6 +19,9 @@ inspection; a finished one deletes it. The text reports of every job stay in
 
 ```
 mutq add owner/repo              # or a github.com URL; --base dev for another branch
+mutq add owner/repo -p crate     # only some packages (repeat -p)
+mutq add owner/repo --shards 6   # six jobs, a PR each: for big workspaces
+mutq add owner/repo --no-pr      # stop before the commit; the work tree is kept
 mutq status                      # the queue (pueue group "mutq", one job at a time)
 mutq log 3 / mutq follow 3       # a job's output
 mutq cancel 3                    # stop it, or drop it from the queue
@@ -27,6 +30,32 @@ mutq cancel 3                    # stop it, or drop it from the queue
 Elsewhere than `desu` each command is forwarded over Tailscale SSH
 (`MUTQ_HOST`, default `desu@desu`). On the server, `MUTQ_JOBS` (default 4,
 `desu.mutq.jobs`) is passed to `cargo mutants --jobs`.
+
+## Repos that need more than the host: profiles
+
+Some repos need another toolchain or running services for their tests.
+`desu.mutq.profiles` (`home/mutq.nix`) lists per-repo settings, first match
+wins: `repos` (`Owner/repo` or `Owner/*`), `dir` (a workspace in a
+subdirectory), extra cargo-mutants `args`, cargo `env`, a `container`, and
+`services`.
+
+- **container**: cargo and cargo-mutants run in that image (`podman exec`
+  into one container per job, the work tree mounted at the same path).
+  With a `containerfile` mutq builds the image when it is missing, tagged with
+  the file's store hash. Dependencies are fetched once with the server's
+  GitHub token (private git crates); after that cargo runs offline, so the
+  token is never in the container's environment. Claude itself runs on the
+  host and gets a `cargo` shim into the container, kept outside the work tree.
+  The registry and git caches persist in `~/mutq/cargo`.
+- **services**: throwaway containers (Postgres, Redis, ...) on free
+  127.0.0.1 ports, removed with the job; `env` refers to a service's port as
+  `{name}`. Containers left by a killed job are removed by the next one.
+
+The ExamWatcher repos are set up in `hosts/desu/mutq/examwatcher.nix`, from
+what `~/ewmut` needed: Rust 1.100.1 with the desktop app's native libraries,
+the api's three services, `desktop`'s workspace in `src-tauri`, and a build
+timeout against cargo 1.100.1's occasional hang. A big package is best
+queued in shards, e.g. `mutq add ExamWatcher/api -p ew-api --shards 6`.
 
 ## What Claude may do
 
