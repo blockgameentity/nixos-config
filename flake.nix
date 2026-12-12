@@ -244,6 +244,8 @@
           # The WSL host copies them to Windows; on a fresh Windows install,
           # where WSL itself is still missing, `nix build .#windows-apps` here.
           windows-apps = callPackage ./packages/windows-apps { };
+          # `mutq`, the cargo-mutants queue (docs/mutq.md); home/mutq.nix wraps it.
+          mutq = callPackage ./packages/mutq { };
         };
 
       # The workstations and the Mac (`nix develop .#stable` there too).

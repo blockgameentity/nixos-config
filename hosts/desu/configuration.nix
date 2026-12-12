@@ -49,7 +49,9 @@
     extraUpFlags = [ "--ssh" ];
   };
   services.openssh.enable = false;
-  users.users.desu = { isNormalUser = true; extraGroups = [ "wheel" ]; };
+  # linger: the user manager (and the mutq queue in it) runs from boot, not
+  # only while somebody is logged in.
+  users.users.desu = { isNormalUser = true; extraGroups = [ "wheel" ]; linger = true; };
   # local.nix supplies a local console/sudo password hash, not an SSH password.
   # ghostty.terminfo: the workstations run Ghostty (TERM=xterm-ghostty), which
   # tmux and other curses programs refuse to start under without its terminfo.
@@ -63,14 +65,20 @@
   # The package comes from unstable: the stable channel's build trails far
   # behind, and Claude Code cannot update itself from the read-only store.
   # Log in once with `claude` (it prints a URL; paste the code back).
-  home-manager.users.${config.desu.primaryUser} = {
+  #
+  # This host also runs the mutq queue (home/mutq.nix, docs/mutq.md): pueue as
+  # a user service, kept running without a login by linger below.
+  home-manager.users.${config.desu.primaryUser} = hm: {
     imports = [ ../../home/claude-code.nix ];
-    home.packages = [
-      (import nixpkgs-unstable {
-        inherit (pkgs.stdenv.hostPlatform) system;
-        config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
-      }).claude-code
-    ];
+    desu.mutq = {
+      server = true;
+      claudePackage =
+        (import nixpkgs-unstable {
+          inherit (pkgs.stdenv.hostPlatform) system;
+          config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
+        }).claude-code;
+    };
+    home.packages = [ hm.config.desu.mutq.claudePackage ];
     programs.tmux = {
       enable = true;
       mouse = true;
@@ -79,11 +87,11 @@
       terminal = "tmux-256color";
     };
   };
-  # Interactive logins (which is where Claude Code and its test runs live) get
-  # a fifth of the default CPU and IO weight. This only matters under
-  # contention: an idle box still gives a mutation run every core, but the
-  # services and CI runners win when both want them. No hard memory cap: the
-  # swap file (desu.memory) absorbs spikes.
+  # Everything under user-<uid>.slice (interactive logins, and the user manager
+  # that runs the mutq queue) gets a fifth of the default CPU and IO weight.
+  # This only matters under contention: an idle box still gives a mutation run
+  # every core, but the services and CI runners win when both want them. No
+  # hard memory cap: the swap file (desu.memory) absorbs spikes.
   systemd.slices."user-" = {
     overrideStrategy = "asDropin";
     sliceConfig = {

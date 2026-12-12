@@ -1,0 +1,16 @@
+[package]
+description = "Queue cargo-mutants passes on the server and open a PR with the test fixes"
+publish = false
+name = "mutq"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+
+[profile.release]
+debug = false
+strip = true
+lto = true
+codegen-units = 1

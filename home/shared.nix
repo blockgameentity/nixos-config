@@ -13,6 +13,8 @@
   imports = [
     ./rust.nix
     ./theme.nix
+    # `mutq add OWNER/REPO`: queue a cargo-mutants pass on the server.
+    ./mutq.nix
     lig.homeModules.default
   ];
 
