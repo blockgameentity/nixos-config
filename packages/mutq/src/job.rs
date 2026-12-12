@@ -90,6 +90,8 @@ impl Job {
         if let Some(b) = base {
             check(&mut self.git(&["checkout", "--quiet", b]))?;
         }
+        // Vendored C/C++ sources are often submodules (gh does not clone them).
+        check(&mut self.git(&["submodule", "update", "--init", "--recursive", "--quiet"]))?;
         let base = capture(&mut self.git(&["rev-parse", "--abbrev-ref", "HEAD"]))?;
         if !self.work.join("Cargo.toml").exists() {
             bail!("{} has no Cargo.toml at its root", self.repo);
