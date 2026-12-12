@@ -60,6 +60,28 @@ in {
         - Nix builds are throttled at `MemoryHigh` rather than allowed to push
           the session out, and are the kernel OOM killer's first choice if
           RAM and swap are both exhausted: a failed build can be rerun.
+        - Apps the user manager starts (its `app.slice`) are throttled at
+          `appsMemoryHigh`. `memory.low` above only shields the session from
+          reclaim; it cannot help when free pages run out, and the compositor's
+          GPU buffer allocations then fail and it dies.
+      '';
+    };
+
+    appsMemoryHigh = lib.mkOption {
+      type = lib.types.str;
+      default = "80%";
+      description = ''
+        cgroup memory.high on the user manager's `app.slice`, where everything
+        launched from the launcher or a terminal runs (the compositor runs in
+        the login session scope, outside it). Above this the apps are made to
+        reclaim and swap their own memory, and allocating tasks are slowed to
+        the rate reclaim keeps up with, so free memory for the session never
+        runs dry. A percentage is of physical RAM.
+
+        Why: a Unity asset import grew to 27 GiB resident plus 20 GiB swap
+        faster than global reclaim could swap it out. Free memory hit zero,
+        the NVIDIA driver could not allocate Wayfire's buffers, and Wayfire
+        crashed (twice on 2026-12-11).
       '';
     };
 
@@ -93,6 +115,16 @@ in {
           MemoryLow=${cfg.sessionMemoryLow}
         '';
       });
+
+      # The user manager's app.slice (user@UID.service/app.slice), not the
+      # system one: a drop-in in /etc/systemd/user applies to every user.
+      systemd.user.units."app.slice" = {
+        overrideStrategy = "asDropin";
+        text = ''
+          [Slice]
+          MemoryHigh=${cfg.appsMemoryHigh}
+        '';
+      };
 
       systemd.services.nix-daemon.serviceConfig = {
         MemoryHigh = "75%";

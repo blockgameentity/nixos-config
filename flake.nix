@@ -93,6 +93,12 @@
       url = "github:KevenGoncalves/lig";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Proton RTSP + GE native-Wayland patches, as a Steam compatibility tool
+    # (modules/graphical.nix). Prebuilt release tarball; nothing is compiled.
+    proton-rtsp-wayland-ge = {
+      url = "github:Go08er/Proton-RTSP-Wayland-GE/v11.1.0-beta.4";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
   outputs =
     {
@@ -117,6 +123,7 @@
       strata,
       flake-compat,
       lig,
+      proton-rtsp-wayland-ge,
       ...
     }:
     let
@@ -168,6 +175,7 @@
               strata
               invokeai
               lig
+              proton-rtsp-wayland-ge
               nixos-wsl
               nixpkgs-nextest
               nixpkgs-apps

@@ -27,6 +27,10 @@ let
   # filesystem. Unity Hub runs it inside its FHS environment, but ALCOM starts
   # the editor itself, so outside that environment "Open Unity" fails. Run
   # ALCOM inside the same environment: everything it launches inherits it.
+  #
+  # It also runs in its own scope in app-unity.slice (below), so the editor it
+  # starts inherits Unity's memory limit. Without a user manager (no session
+  # bus) it starts directly instead of failing.
   alcomInUnityEnv = pkgs.symlinkJoin {
     name = "alcom-unity-env-${alcom.version}";
     paths = [ alcom ];
@@ -34,7 +38,15 @@ let
       rm $out/bin/ALCOM
       cat > $out/bin/ALCOM <<EOF
       #!${pkgs.runtimeShell}
-      exec ${unityhub.fhsEnv}/bin/unityhub-fhs-env ${alcom}/bin/ALCOM "\$@"
+      run=(${unityhub.fhsEnv}/bin/unityhub-fhs-env ${alcom}/bin/ALCOM "\$@")
+      if ${pkgs.systemd}/bin/systemctl --user show-environment >/dev/null 2>&1; then
+        # An explicit name: launchers such as walker start this script with
+        # systemd-run --scope too, and the default name (run-p<PID>-i<pidfd>)
+        # would be the launcher's scope, as exec keeps the PID.
+        exec ${pkgs.systemd}/bin/systemd-run --user --scope --quiet --collect \
+          --unit=app-alcom-\$\$ --slice=app-unity.slice -- "\''${run[@]}"
+      fi
+      exec "\''${run[@]}"
       EOF
       chmod +x $out/bin/ALCOM
       # Point the menu entry at this wrapper, not the unwrapped binary.
@@ -85,6 +97,18 @@ in
       fi
     done
   '';
+
+  # Unity's memory limit. Asset imports can leak memory far beyond the
+  # assets' size (an 880 MB import grew to 27 GiB resident + 20 GiB swap).
+  # Above MemoryHigh, Unity alone reclaims and swaps its own memory and is
+  # slowed down, instead of draining free memory until Wayfire dies. It is
+  # a child of app.slice, so the app.slice limit (modules/memory.nix) still
+  # covers it. No MemoryMax: per the session policy, work is slowed, not
+  # killed.
+  systemd.user.slices.app-unity = {
+    Unit.Description = "Unity Editor and ALCOM";
+    Slice.MemoryHigh = "18G";
+  };
 
   home.packages = with pkgs; [
     alcomInUnityEnv

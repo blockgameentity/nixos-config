@@ -6,6 +6,7 @@
   lib,
   pkgs,
   yapfast,
+  proton-rtsp-wayland-ge,
   ...
 }: {
   # mkHost in flake.nix already imports modules/base.nix; do not import it again
@@ -148,7 +149,13 @@
 
   # Steam is a system service (32-bit libs, its own firewall/udev setup), not a
   # package to drop into home.packages.
-  programs.steam.enable = true;
+  programs.steam = {
+    enable = true;
+    # Listed in Steam under a game's Properties > Compatibility.
+    extraCompatPackages = [
+      proton-rtsp-wayland-ge.packages.${pkgs.stdenv.hostPlatform.system}.default
+    ];
+  };
 
   # Backing store for gsettings/dconf. home/graphical.nix sets
   # org.gnome.desktop.interface color-scheme = prefer-dark, which GTK 4 and

@@ -32,8 +32,10 @@ type = "launcher"
 favorites = ["firefox"]
 icon_size = 20
 # Live window thumbnails in the hover popup (needs Wayfire's ext-toplevel and
-# toplevel-capture plugins, see wayfire.ini).
+# toplevel-capture plugins, see wayfire.ini). Largest thumbnail size in logical
+# pixels; aspect ratio is kept (default 256x144 was too big).
 previews = true
+preview_size = [160, 90]
 
 [start.truncate_popup]
 mode = "middle"
@@ -180,6 +182,7 @@ type = "launcher"
 favorites = ["firefox"]
 icon_size = 20
 previews = true
+preview_size = [160, 90]
 
 [monitors.DP-2.start.truncate_popup]
 mode = "middle"
