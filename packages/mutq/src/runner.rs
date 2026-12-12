@@ -67,7 +67,6 @@ impl Runner {
             c.args([
                 "run",
                 "-d",
-                "--rm",
                 "--name",
                 &name,
                 "--label",
@@ -81,7 +80,9 @@ impl Runner {
             check(&mut c)?;
             r.started.push(name.clone());
             ports.insert(svc.clone(), port);
-            wait_ready(&name, port, &s.ready).with_context(|| format!("service {svc}"))?;
+            if let Err(e) = wait_ready(&name, port, &s.ready) {
+                bail!("service {svc}: {e}\n{}", diagnose(&name));
+            }
         }
         for (k, v) in &profile.env {
             let mut v = v.clone();
@@ -102,7 +103,6 @@ impl Runner {
             run.args([
                 "run",
                 "-d",
-                "--rm",
                 "--name",
                 &name,
                 "--label",
@@ -290,11 +290,44 @@ fn wait_ready(name: &str, port: u16, ready: &[String]) -> Result<()> {
         if ok {
             return Ok(());
         }
+        if !running(name) {
+            bail!("the container stopped");
+        }
         if Instant::now() > deadline {
             bail!("not ready after 2 minutes");
         }
         std::thread::sleep(Duration::from_secs(1));
     }
+}
+
+fn running(name: &str) -> bool {
+    podman()
+        .args(["inspect", "-f", "{{.State.Running}}", name])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
+}
+
+/// A failed service's state and last log lines, for the job log.
+fn diagnose(name: &str) -> String {
+    let out = |args: &[&str]| {
+        podman()
+            .args(args)
+            .output()
+            .map(|o| {
+                let mut s = String::from_utf8_lossy(&o.stdout).into_owned();
+                s.push_str(&String::from_utf8_lossy(&o.stderr));
+                s
+            })
+            .unwrap_or_default()
+    };
+    let state = out(&[
+        "inspect",
+        "-f",
+        "status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}",
+        name,
+    ]);
+    let logs = out(&["logs", "--tail", "20", name]);
+    format!("{}\n{}", state.trim(), logs.trim_end())
 }
 
 /// Remove containers of mutq jobs whose process is gone (killed jobs).
