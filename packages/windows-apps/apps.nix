@@ -1,7 +1,7 @@
 # Every application on the Windows install of the desktop (dual boot), declared
 # once, with the best source that can install it unattended. default.nix turns
-# this into the WinGet configuration, apply-windows.ps1 and windows-drift.ps1;
-# docs/windows.md explains the tiers and how to run them.
+# this into the WinGet configuration and the app list that windows-apps.exe
+# embeds; docs/windows.md explains the tiers and how to run them.
 #
 # Taken from the installed system on 2026-12-11 (registry Uninstall keys, Scoop,
 # AppX state); winget IDs checked against microsoft/winget-pkgs and Store IDs
@@ -14,8 +14,8 @@
 #            DisplayName and the AppX package Name; default ^<name>
 #   paths    files/dirs whose existence also counts as installed (env vars ok),
 #            for tools without an Uninstall entry
-#   user     winget only: run without elevation (per-user installers; Spotify
-#            refuses to install elevated). Everything else gets one UAC prompt.
+#   user     winget only: run without elevation (per-user installers, some of
+#            which refuse to install elevated). Everything else gets one UAC prompt.
 #   version  winget only: pin instead of latest
 #   url, sha256, args, elevated   direct only; the hash is the release asset's
 #            SHA-256 as GitHub publishes it
@@ -109,18 +109,6 @@ in
     };
     qbittorrent = winget "qBittorrent.qBittorrent" { name = "qBittorrent"; };
     signal = winget "OpenWhisperSystems.Signal" { name = "Signal"; user = true; };
-    spicetify = winget "Spicetify.Spicetify" {
-      name = "Spicetify";
-      detect = [ ];
-      paths = [ "%LOCALAPPDATA%\\spicetify" ];
-      user = true;
-      note = "no Uninstall entry; found by its directory";
-    };
-    spotify = winget "Spotify.Spotify" {
-      name = "Spotify";
-      user = true;
-      note = "the installer exits when elevated";
-    };
     steam = winget "Valve.Steam" {
       name = "Steam";
       detect = [ "^Steam$" ];
@@ -301,7 +289,7 @@ in
     };
 
     # --- Tier 6: manual ------------------------------------------------------
-    # Declared so the drift check expects them; apply-windows.ps1 only lists them.
+    # Declared so the drift check expects them; `windows-apps apply` only lists them.
     ableton-usb-driver = manual "vendor driver for Ableton hardware, from ableton.com" {
       name = "Ableton USB Audio Driver";
     };
@@ -332,8 +320,8 @@ in
     };
   };
 
-  # Uninstalled by apply-windows.ps1 while still present, and reported by
-  # windows-drift.ps1 until they are gone. `detect` as for apps; registry
+  # Uninstalled by `windows-apps apply` while still present, and reported by
+  # `windows-apps drift` until they are gone. `detect` as for apps; registry
   # entries must be MSI products (msiexec /x, all under one UAC prompt).
   remove = {
     scoop-git = {

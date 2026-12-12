@@ -7,6 +7,7 @@
   lib,
   pkgs,
   nixos-wsl,
+  windowsApps,
   ...
 }:
 let
@@ -86,6 +87,7 @@ in
     # Must match the distro name used at install (`--name NixOS` in the
     # bootstrap); noctty's default profile launches it by that name.
     desu.windows.enable = true;
+    desu.windows.appsPackage = windowsApps;
   };
 
   # Every host in this repo keeps the same stateVersion; change it only for a

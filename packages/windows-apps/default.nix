@@ -1,15 +1,18 @@
 # The Windows side of the desktop's dual boot, generated from apps.nix: a WinGet
-# configuration for the winget/msstore tiers, apply-windows.ps1 (winget
-# configure, Scoop, pinned installers, the manual list) and windows-drift.ps1
-# (installed vs declared). See docs/windows.md.
+# configuration for the winget/msstore tiers and the app list, both embedded in
+# windows-apps.exe (`apply`, `drift`, `list`, `dsc`; the Rust crate in this
+# directory). See docs/windows.md.
 #
-# Plain text files only, so `nix eval --raw` on `.text.*` checks them without a
-# build. The scripts carry the data and the configuration inline: each one runs
-# on its own from wherever it is copied, a \\wsl.localhost share included.
+# The exe is cross-compiled for x86_64-pc-windows-gnu (fenix rust-std plus the
+# mingw-w64 linker). The generated text stays in `passthru.text`, so
+# `nix eval --raw /etc/nixos#windows-apps.text.dsc` checks it without a build.
 {
   lib,
+  pkgs,
   writeText,
-  linkFarm,
+  runCommand,
+  crane,
+  fenix,
 }:
 let
   inherit (import ./apps.nix)
@@ -172,46 +175,112 @@ let
     inherit ignore ignoreKeys scoopBuckets;
   };
 
-  # Single-quoted here-strings take everything verbatim up to a line starting
-  # with '@; neither the JSON (one line) nor the YAML can produce one.
-  script =
-    name: body:
-    assert !(lib.hasInfix "\n'@" dsc);
-    ''
-      # ${name}: generated from packages/windows-apps (apps.nix + ${body}).
-      # Edit those and rebuild; this file is overwritten.
-      $Manifest = @'
-      ${manifest}
-      '@ | ConvertFrom-Json
-      $DscText = @'
-      ${dsc}'@
-
-    ''
-    + builtins.readFile ./common.ps1
-    + "\n"
-    + builtins.readFile (./. + "/${body}");
+  # What build.rs embeds (WINDOWS_APPS_DATA).
+  data = runCommand "windows-apps-data" { } ''
+    mkdir -p $out
+    cp ${writeText "manifest.json" manifest} $out/manifest.json
+    cp ${writeText "configuration.winget" dsc} $out/configuration.winget
+  '';
 
   text = {
-    dsc = dsc;
-    apply = script "apply-windows.ps1" "apply.ps1";
-    drift = script "windows-drift.ps1" "drift.ps1";
+    inherit dsc manifest;
+  };
+
+  target = "x86_64-pc-windows-gnu";
+  mingw = pkgs.pkgsCross.mingw-msvcrt-x86_64;
+  linker = "${mingw.stdenv.cc}/bin/${mingw.stdenv.cc.targetPrefix}cc";
+  rust = fenix.packages.${pkgs.stdenv.buildPlatform.system};
+  # Host cargo/rustc/clippy plus the Windows standard library.
+  toolchain = rust.combine [
+    rust.stable.cargo
+    rust.stable.rustc
+    rust.stable.clippy
+    rust.targets.${target}.stable.rust-std
+  ];
+  craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
+
+  # Only Cargo.toml, Cargo.lock, build.rs and src/: editing apps.nix rebuilds
+  # the crate (new data), never its dependencies.
+  src = craneLib.cleanCargoSource ./.;
+  cargoVendorDir = craneLib.vendorCargoDeps { inherit src; };
+
+  # Rust std for windows-gnu links libpthread.a statically (-L below).
+  # Panic locations carry source paths. Map the sandbox and the vendored crates
+  # to neutral relative names, so the exe holds no build or store path (and
+  # nothing of whoever built it); leakCheck below enforces that.
+  remap = ''
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="--remap-path-prefix=$NIX_BUILD_TOP=windows-apps --remap-path-prefix=${cargoVendorDir}=crates -L native=${mingw.windows.pthreads}/lib"
+  '';
+
+  crossArgs = {
+    inherit src cargoVendorDir;
+    pname = "windows-apps";
+    strictDeps = true;
+    doCheck = false;
+    CARGO_BUILD_TARGET = target;
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = linker;
+    TARGET_CC = linker;
+    depsBuildBuild = [ mingw.stdenv.cc ];
+    preConfigure = remap;
+  };
+  crossDeps = craneLib.buildDepsOnly crossArgs;
+
+  # Fails the build if an absolute Unix path survived: the sandbox, the store,
+  # a home directory. allowedReferences = [ ] separately makes Nix refuse any
+  # store path in the output.
+  leakCheck = ''
+    exe=$out/bin/windows-apps.exe
+    test -f "$exe"
+    grep -a -o -E '(/nix/store|/build/|/home/|/Users/|/tmp/|/root/|/var/)[[:alnum:]_./+-]*' "$exe" | sort -u > leaks || true
+    if [ -s leaks ]; then
+      echo "windows-apps.exe embeds build paths:" >&2
+      cat leaks >&2
+      exit 1
+    fi
+  '';
+
+  tests = {
+    # Unit tests on Linux, with the real list embedded (every pattern compiles,
+    # every app has what its tier needs).
+    unit = craneLib.cargoTest {
+      inherit src cargoVendorDir;
+      pname = "windows-apps";
+      strictDeps = true;
+      cargoArtifacts = craneLib.buildDepsOnly {
+        inherit src cargoVendorDir;
+        pname = "windows-apps";
+        strictDeps = true;
+      };
+      WINDOWS_APPS_DATA = data;
+    };
+    # Clippy against the Windows target, where sys.rs is actually compiled.
+    clippy = craneLib.cargoClippy (
+      crossArgs
+      // {
+        cargoArtifacts = crossDeps;
+        cargoClippyExtraArgs = "--all-targets -- --deny warnings";
+        WINDOWS_APPS_DATA = data;
+      }
+    );
   };
 in
-linkFarm "windows-apps" [
-  {
-    name = "configuration.winget";
-    path = writeText "configuration.winget" text.dsc;
+craneLib.buildPackage (
+  crossArgs
+  // {
+    cargoArtifacts = crossDeps;
+    WINDOWS_APPS_DATA = data;
+    # Stripped at link time (Cargo.toml); the native strip does not know PE.
+    dontStrip = true;
+    allowedReferences = [ ];
+    postInstall = leakCheck;
+    passthru = {
+      inherit text data tests;
+      apps = normalized;
+    };
+    meta = {
+      description = "Install and drift-check the Windows apps declared in apps.nix";
+      platforms = [ "x86_64-linux" ];
+      mainProgram = "windows-apps";
+    };
   }
-  {
-    name = "apply-windows.ps1";
-    path = writeText "apply-windows.ps1" text.apply;
-  }
-  {
-    name = "windows-drift.ps1";
-    path = writeText "windows-drift.ps1" text.drift;
-  }
-]
-// {
-  inherit text;
-  apps = normalized;
-}
+)

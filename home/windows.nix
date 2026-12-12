@@ -448,15 +448,15 @@ let
         dst = "${home}/.wslconfig";
       }
     ]
-    # The declared Windows app list (packages/windows-apps): kept current next
-    # to the profile, run from Windows with
-    # `powershell -ExecutionPolicy Bypass -File ~\.config\windows-apps\apply-windows.ps1`.
-    # The linkFarm entries are store symlinks; `install` copies their content.
-    ++ map (n: {
-      src = "${windowsApps}/${n}";
-      dst = "${home}/.config/windows-apps/${n}";
-    }) [ "configuration.winget" "apply-windows.ps1" "windows-drift.ps1" ];
-  windowsApps = pkgs.callPackage ../packages/windows-apps { };
+    # windows-apps.exe (packages/windows-apps): the declared Windows app list
+    # and its CLI, kept current next to the profile. Run from Windows:
+    # `~\.config\windows-apps\windows-apps.exe apply` (or `drift`).
+    ++ lib.optionals (cfg.appsPackage != null) [
+      {
+        src = "${cfg.appsPackage}/bin/windows-apps.exe";
+        dst = "${home}/.config/windows-apps/windows-apps.exe";
+      }
+    ];
 in
 {
   # This module is only imported by the WSL host, where Ghostty (as noctty) and
@@ -468,6 +468,12 @@ in
 
   options.desu.windows = {
     enable = lib.mkEnableOption "copying Windows-native config onto the Windows side of WSL";
+
+    appsPackage = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = null;
+      description = "windows-apps (packages/windows-apps) to copy to Windows; the flake's `packages.x86_64-linux.windows-apps`.";
+    };
 
     user = lib.mkOption {
       type = lib.types.str;
@@ -660,6 +666,22 @@ in
           }
 
           ${lib.concatMapStrings (f: "winDeploy ${q f.src} ${q f.dst}\n") managed}
+
+          # Files this module used to write and no longer does: deleted only
+          # while they still hold what was last written (no Windows-side edits).
+          winRetire() {
+            local dst="$1" rec
+            rec="$winState/$(winKey "$dst")"
+            [[ -f "$dst" && -f "$rec" ]] || return 0
+            if [[ "$(< "$rec")" == "$(sha256sum < "$dst" | cut -d' ' -f1)" ]]; then
+              run rm -f -- "$dst"
+              [[ -v DRY_RUN ]] || rm -f -- "$rec"
+            fi
+          }
+          # The PowerShell versions of windows-apps.exe (until 2026-12-12).
+          for f in configuration.winget apply-windows.ps1 windows-drift.ps1; do
+            winRetire "$winHome/.config/windows-apps/$f"
+          done
 
           ${lib.optionalString (has "git") ''
             winInclude "$winHome/.gitconfig" home-manager.gitconfig prepend ${gitInclude}

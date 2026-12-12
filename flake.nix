@@ -107,6 +107,7 @@
       nixpkgs-stable,
       nixpkgs-nextest,
       nixpkgs-apps,
+      crane,
       fenix,
       ironbar,
       nix-darwin,
@@ -180,6 +181,8 @@
               nixpkgs-nextest
               nixpkgs-apps
               ;
+            # windows-apps.exe for the WSL host (hosts/wsl, home/windows.nix).
+            windowsApps = self.packages.x86_64-linux.windows-apps;
             # Unstable nixpkgs, for the odd package a stable host wants newer
             # (Claude Code on the server, hosts/desu/configuration.nix).
             nixpkgs-unstable = nixpkgs;
@@ -240,10 +243,11 @@
           alcom = callPackage ./packages/alcom.nix { };
           limusic = callPackage ./packages/limusic.nix { };
           vrcx-0 = callPackage ./packages/vrcx-0.nix { };
-          # The Windows app list and its apply/drift scripts (docs/windows.md).
-          # The WSL host copies them to Windows; on a fresh Windows install,
-          # where WSL itself is still missing, `nix build .#windows-apps` here.
-          windows-apps = callPackage ./packages/windows-apps { };
+          # windows-apps.exe: the Windows app list with its apply/drift CLI
+          # (docs/windows.md). The WSL host copies it to Windows; on a fresh
+          # Windows install, where WSL itself is still missing,
+          # `nix build .#windows-apps` here and copy result/bin/windows-apps.exe.
+          windows-apps = callPackage ./packages/windows-apps { inherit crane fenix; };
           # `mutq`, the cargo-mutants queue (docs/mutq.md); home/mutq.nix wraps it.
           mutq = callPackage ./packages/mutq { };
         };
@@ -361,6 +365,10 @@
           }) hosts;
         in
         {
+          # packages/windows-apps: unit tests with the real list, Clippy on the
+          # Windows target. The exe itself builds as packages.windows-apps.
+          windows-apps-unit = self.packages.x86_64-linux.windows-apps.tests.unit;
+          windows-apps-clippy = self.packages.x86_64-linux.windows-apps.tests.clippy;
           nextest-security =
             let
               nextest = nixpkgs-nextest.legacyPackages.x86_64-linux.cargo-nextest;

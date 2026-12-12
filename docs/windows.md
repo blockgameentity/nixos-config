@@ -103,17 +103,50 @@ files without a BOM as ANSI.
 winget cannot install everything on the Windows side, and it does not notice
 what it did not install itself. So the list of apps lives in Nix instead:
 `packages/windows-apps/apps.nix` declares every app once, together with the best
-source that can install it unattended. Three files are generated from that list
-(`packages/windows-apps/default.nix`):
+source that can install it unattended. `packages/windows-apps/default.nix`
+turns that list into a WinGet configuration (DSC schema 0.2: one
+`Microsoft.WinGet.DSC/WinGetPackage` unit per winget/msstore app, plus a
+`Microsoft.VisualStudio.DSC/VSComponents` unit that adds the Build Tools
+workload) and a JSON manifest, and embeds both in one program,
+`windows-apps.exe` (the Rust crate in the same directory):
 
-| File | What it does |
+| Command | What it does |
 | --- | --- |
-| `configuration.winget` | WinGet configuration (DSC schema 0.2): one `Microsoft.WinGet.DSC/WinGetPackage` unit per winget/msstore app, plus a `Microsoft.VisualStudio.DSC/VSComponents` unit that adds the Build Tools workload |
-| `apply-windows.ps1` | installs whatever is missing, tier by tier. It can be run again at any time. |
-| `windows-drift.ps1` | compares what is installed with the list and only reports |
+| `windows-apps apply` | installs whatever is missing, tier by tier, and removes what `remove` lists. It can be run again at any time. |
+| `windows-apps drift` | compares what is installed with the list and only reports |
+| `windows-apps list` | each declared app, installed or MISSING |
+| `windows-apps dsc [-o FILE]` | prints (or writes) the embedded WinGet configuration |
 
-Both scripts contain the list and the configuration inline, so each one works
-on its own wherever it is copied.
+The exe needs nothing installed besides Windows itself, so it works on a fresh
+install and from wherever it is copied, a `\\wsl.localhost` share included. The
+WSL host copies it to `%USERPROFILE%\.config\windows-apps\windows-apps.exe` on
+every switch (`desu.windows.appsPackage`). A switch cannot replace it while it
+is running; run the switch again afterwards.
+
+### Building
+
+It is cross-compiled on Linux for `x86_64-pc-windows-gnu`: fenix's stable
+toolchain with the Windows `rust-std`, linked by the mingw-w64 GCC from
+`pkgsCross.mingw-msvcrt-x86_64`, built with crane.
+
+```sh
+nix build /etc/nixos#windows-apps            # result/bin/windows-apps.exe
+nix build /etc/nixos#windows-apps.tests.unit /etc/nixos#windows-apps.tests.clippy
+```
+
+The exe is never committed (`*.exe` is in `.gitignore`). It carries no build
+paths: the sandbox and the vendored crates are remapped to relative names
+(`--remap-path-prefix`), symbols and debug info are stripped, and the build
+fails if any absolute Unix path (`/nix/store`, `/build/`, `/home/`, ...) is left
+in the file. `allowedReferences = [ ]` also makes Nix refuse any store
+reference. A plain `cargo build` outside Nix embeds an empty list and refuses
+to run `apply` and `drift`; it also embeds your local paths, so do not share
+one.
+
+`tests.unit` runs the unit tests on Linux with the real list embedded (every
+`detect` pattern compiles, every app has what its tier needs). `tests.clippy`
+runs Clippy against the Windows target, where the registry, AppX and
+elevation code is compiled. Both are in `checks.x86_64-linux`.
 
 ### Tiers
 
@@ -128,8 +161,8 @@ A tier is used only when the ones above it cannot install the app:
 | 5 | pinned installer: a URL plus SHA-256, run silently | GitHub-only apps (VRChat tools, limusic, VRCX-0, Atlas) | `{ source = "direct"; url; sha256; args; elevated; }` |
 | 6 | manual | licensed installers behind a login (Maple, Affinity Photo 2, audio plugins), vendor hardware tools, apps with no upstream to pin | `manual "why" { ... }` |
 
-Manual apps are still declared. `apply-windows.ps1` lists each one as installed
-or MISSING along with the reason, and the drift check counts them as expected.
+Manual apps are still declared. `apply` lists each one as installed or MISSING
+along with the reason, and the drift check counts them as expected.
 
 Not declared, on purpose: runtimes, redistributables, drivers and SDK parts that
 other installers pull in; Windows' own apps; and Steam games (their Uninstall
@@ -138,33 +171,37 @@ keys are `Steam App <id>`). These are matched by `ignore` / `ignoreKeys` in
 
 ### Applying
 
-Run this from a normal, **non-elevated** PowerShell. Windows PowerShell 5.1 is
-enough:
+Run it from a normal, **non-elevated** terminal:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File apply-windows.ps1            # everything
-powershell -ExecutionPolicy Bypass -File apply-windows.ps1 -Skip winget  # only Scoop + pinned
+~\.config\windows-apps\windows-apps.exe apply                # everything
+~\.config\windows-apps\windows-apps.exe apply --skip winget  # only Scoop, pinned, removals
 ```
 
-The script runs in this order:
+`--skip` takes `winget`, `scoop`, `direct` and `remove`, repeated or
+comma-separated. The steps run in this order:
 
-1. `winget configure` on the inline configuration. Machine-wide packages carry
-   `securityContext: elevated`, so you get one UAC prompt for all of them.
-   Per-user packages (`user = true`) run as you; Spotify's installer refuses to
-   run elevated. Units that are already in place are skipped.
-2. Scoop. The script installs Scoop if it is missing, then the buckets and any
-   missing apps. Buckets are git clones made with Git for Windows from step 1;
-   Scoop has no git or python of its own (Python is the winget install, and
-   project interpreters come from uv).
+1. `winget configure` on the embedded configuration (written to `%TEMP%`
+   first). Machine-wide packages carry `securityContext: elevated`, so you get
+   one UAC prompt for all of them. Per-user packages (`user = true`) run as
+   you; some installers refuse to run elevated. Units that are already in place
+   are skipped. Afterwards PATH is re-read from the registry, so the next steps
+   see what was just installed.
+2. Scoop. It installs Scoop if it is missing (Scoop's own PowerShell
+   installer, with the `RemoteSigned` policy Scoop requires), then the buckets
+   and any missing apps. Buckets are git clones made with Git for Windows from
+   step 1; Scoop has no git or python of its own (Python is the winget install,
+   and project interpreters come from uv).
 3. Pinned installers. For each app that is not detected, it downloads the
-   installer to `%TEMP%`, checks the SHA-256 (and refuses to run the file on a
-   mismatch), then runs it silently. Installers marked `elevated` get their own
-   UAC prompt.
+   installer to `%TEMP%` with the `curl.exe` that ships with Windows, checks the
+   SHA-256 (and refuses to run the file on a mismatch), then runs it silently.
+   Installers marked `elevated` get their own UAC prompt.
 4. Removals: everything under `remove` in `apps.nix` that is still installed.
    Scoop apps go through `scoop uninstall` (Scoop's git is kept until another
-   git is on PATH). The registry entries must be MSI products, and they are
-   removed with `msiexec /x` in one elevated PowerShell, so there is one UAC
-   prompt for all of them. Skip this step with `-Skip remove`.
+   git is on PATH). The registry entries must be MSI products. They are removed
+   with `msiexec /x` by one elevated copy of the exe (copied to `%TEMP%` first,
+   since the elevated process may not see a network path), so there is one UAC
+   prompt for all of them.
 5. It prints the manual list.
 
 It exits with 1 if any step failed, including a removal that left the app in
@@ -173,55 +210,65 @@ winget, Scoop and the apps' own updaters handle updates (to update Scoop apps:
 `scoop update *`).
 
 On a fresh Windows install WSL is not there yet, because it is one of the
-declared apps. Build the files on the NixOS side of the dual boot instead
-(`nix build /etc/nixos#windows-apps`, once the output is wired up), then copy
-the three files to the Windows partition.
+declared apps. Build the exe on the NixOS side of the dual boot instead
+(`nix build /etc/nixos#windows-apps`), then copy `result/bin/windows-apps.exe`
+to the Windows partition.
 
 ### Drift
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File windows-drift.ps1
+~\.config\windows-apps\windows-apps.exe drift              # with winget's IDs
+~\.config\windows-apps\windows-apps.exe drift --no-winget  # faster
 ```
 
 This reads the HKLM (64- and 32-bit) and HKCU Uninstall keys (what Settings >
-Apps shows, minus hidden components and updates), the non-system AppX packages,
-and the folders in `~\scoop\apps`. It then prints three lists:
+Apps shows, minus hidden components and updates), the current user's
+non-framework, non-system AppX packages (through the WinRT `PackageManager`,
+which needs no elevation and works the same from PowerShell 7), and the folders
+in `~\scoop\apps`. It then prints three lists:
 
 - **Installed but undeclared:** not claimed by any app's `detect` patterns and
   not ignored. Either declare it in `apps.nix` or uninstall it.
-- **Declared but missing:** `apply-windows.ps1` will install it (tier 6: install
-  it by hand).
-- **Marked for removal, still installed:** on the `remove` list;
-  `apply-windows.ps1` uninstalls it.
+- **Declared but missing:** `apply` will install it (tier 6: install it by
+  hand).
+- **Marked for removal, still installed:** on the `remove` list; `apply`
+  uninstalls it.
 
 It exits with 0 when there is no drift and 1 otherwise. It never uninstalls
 anything. This is the answer to "winget does not see everything": the declared
 list is the source of truth, and anything outside it shows up here, however it
-got installed. If the `Microsoft.WinGet.Client` module is present, its package
-IDs also count as "installed" for the winget and msstore apps.
+got installed. Unless `--no-winget` is given, the package IDs from
+`winget export` also count as "installed" for the winget and msstore apps, for
+installs that renamed themselves.
+
+`Get-AppxPackage` also hid packages flagged NonRemovable; WinRT does not expose
+that flag. Those packages are system-signed, so they are skipped anyway.
 
 Against the inventory taken on 2026-12-11 it reports nothing undeclared, and
 seven entries marked for removal: JetBrains' ETW Host (left over from Rider),
 four NVIDIA Nsight tools (left over from a CUDA toolkit that is no longer
 installed), and Scoop's git and python. The CUDA v13.3/v13.4 folders under
 `Program Files\NVIDIA GPU Computing Toolkit` have no Uninstall entry, so the
-drift check cannot see them; delete them by hand if they are unused.
+drift check cannot see them; delete them by hand if they are unused. Spotify
+and Spicetify were dropped from the list on 2026-12-12; while they are still
+installed, drift shows them as undeclared.
 
 ### Adding or changing an app
 
 Add one entry to `apps.nix` under its tier. If the app's name in Settings > Apps
 (or its AppX package name) does not start with `name`, set `detect`. For a tool
-with no Uninstall entry, set `paths`. Then rebuild and run `apply-windows.ps1`.
+with no Uninstall entry, set `paths` (`%VAR%` expanded). Then rebuild and run
+`windows-apps apply`. Only the crate is rebuilt, not its dependencies.
 
 To check without building:
 
 ```sh
-nix eval --raw --impure --expr \
-  '((builtins.getFlake "/etc/nixos").inputs.nixpkgs.legacyPackages.x86_64-linux.callPackage /etc/nixos/packages/windows-apps { }).text.dsc'
+nix eval --raw /etc/nixos#windows-apps.text.dsc       # the WinGet configuration
+nix eval --raw /etc/nixos#windows-apps.text.manifest  # the embedded app list
 ```
 
-`.text.apply` and `.text.drift` print the two scripts. For a pinned installer
-on GitHub, the asset's SHA-256 is shown without downloading it:
+For a pinned installer on GitHub, the asset's SHA-256 is shown without
+downloading it:
 `gh api repos/OWNER/REPO/releases/tags/TAG --jq '.assets[] | [.name, .digest]'`.
 
 Not yet confirmed on Windows:
@@ -231,6 +278,8 @@ Not yet confirmed on Windows:
   channel `VisualStudio.18.Release`, as recorded in the installed instance's
   `state.json`)
 - `--disable-interactivity` on `winget configure`
+- `windows-apps.exe` itself: it has run under Wine (`--help`, `dsc`, `list`,
+  `drift`), which has no AppX or winget, but not yet on the real install
 
-If winget rejects one of them, `winget configure validate -f configuration.winget`
-shows which unit is at fault.
+If winget rejects a unit, `windows-apps dsc -o configuration.winget` followed by
+`winget configure validate -f configuration.winget` shows which one is at fault.

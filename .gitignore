@@ -9,3 +9,5 @@ secrets/
 backups/
 __pycache__/
 target/
+# Built by Nix (packages/windows-apps), never committed.
+*.exe
