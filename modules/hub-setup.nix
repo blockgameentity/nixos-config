@@ -79,6 +79,7 @@ let
       step ntfy
       if [ ! -s $secrets/ntfy.env ]; then
         pw=$(rnd 24)
+        # shellcheck disable=SC2016 # a literal $2a$ prefix: ntfy wants it
         hash=$(mkpasswd -m bcrypt -R 10 "$pw" | sed 's/^\$2b\$/$2a$/')
         token="tk_$(rnd 29)"
         printf "NTFY_AUTH_USERS='desu:%s:admin'\nNTFY_AUTH_TOKENS='desu:%s:hub-serve'\n" "$hash" "$token" > $secrets/ntfy.env
@@ -125,7 +126,7 @@ let
         printf 'SCCACHE_CLIENT_TOKEN=%s\nSCCACHE_SERVER_TOKEN=%s\n' "$(rnd 48)" "$(rnd 48)" > $secrets/sccache-dist.env
         echo "made the scheduler tokens"
       fi
-      # shellcheck disable=SC1090
+      # shellcheck disable=SC1091
       . $secrets/sccache-dist.env
       printf '%s\n' "$SCCACHE_SERVER_TOKEN" > $secrets/sccache-dist-server.token
       printf '%s\n' "$SCCACHE_CLIENT_TOKEN" > "$hand/all/sccache-client.token"
