@@ -746,7 +746,7 @@ Chromium/Electron apps and Firefox from silently falling back to XWayland, and t
 exported as `XKB_DEFAULT_LAYOUT=dk` for compositors that do not read the xkb option. The bootloader
 menu uses the firmware's keyboard handling and cannot be changed from NixOS. The Wayfire session
 (Ly greeter, ironbar, OLED mode staging) is documented in `docs/wayfire.md`; Wayfire 0.11 is
-packaged in `packages/wayfire.nix` because nixpkgs still ships 0.10.1.
+packaged in github.com/blockgameentity/pkgs (`pkgs/wayfire`) because nixpkgs still ships 0.10.1.
 
 ### Login: LUKS, then the account password
 

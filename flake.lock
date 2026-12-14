@@ -94,6 +94,29 @@
         "type": "github"
       }
     },
+    "desu-pkgs": {
+      "inputs": {
+        "ame": [
+          "ame"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797211080,
+        "narHash": "sha256-jMZfm4lAw2btmqolo2ciPfYp3XD3owbhTZioqFWKEX0=",
+        "owner": "blockgameentity",
+        "repo": "pkgs",
+        "rev": "eb0233abe3ae914e7e6f1ec61247db5fd414cc95",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "pkgs",
+        "type": "github"
+      }
+    },
     "fenix": {
       "inputs": {
         "nixpkgs": [
@@ -589,6 +612,7 @@
         "chaotic": "chaotic",
         "cheesetool": "cheesetool",
         "crane": "crane",
+        "desu-pkgs": "desu-pkgs",
         "fenix": "fenix",
         "flake-compat": "flake-compat",
         "home-manager": "home-manager_2",

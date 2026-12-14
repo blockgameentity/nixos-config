@@ -41,6 +41,8 @@
   # move it to the pool and drop requireStoragePool = false once that exists.
   # status.desu.re: Gatus behind the Authentik login (modules/status.nix).
   desu.status.enable = true;
+  # nix.desu.re: the binary cache (modules/nix-cache.nix; once: sudo nix-cache-setup).
+  desu.nixCache.enable = true;
   desu.hosting = {
     requireStoragePool = false;
     authentik = true;
@@ -61,6 +63,8 @@
     # The pool also carries Zipline (every upload, big ones included); grow it
     # with scripts/pool-add-drive.sh and an extraDevices line.
     mounts."/srv/zipline" = "@zipline";
+    # The binary cache's chunks (modules/nix-cache.nix).
+    mounts."/srv/attic" = "@attic";
     hddDevice = "/dev/disk/by-id/ata-WDC_WD10EZEX-21WN4A0_WCC6Y6SZJYLR-part1";
   };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";

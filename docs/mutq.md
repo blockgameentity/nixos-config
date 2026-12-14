@@ -8,7 +8,7 @@
    flake has a default one (nextest when `.config/nextest.toml` exists);
 3. runs Claude Code headless on the results: add or strengthen tests for the
    mutants that survived, remove tests that catch nothing, verify per file
-   (prompt: `packages/mutq/src/prompt.md`);
+   (prompt: `pkgs/mutq/src/prompt.md` in github.com/blockgameentity/pkgs);
 4. runs `cargo mutants` again on the result;
 5. commits, pushes and opens a PR with the before/after counts and Claude's
    summary. The PR is a draft if more mutants survive than before.

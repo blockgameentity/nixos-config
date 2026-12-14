@@ -69,7 +69,7 @@ Written against the current repository state: three NixOS hosts (server `desu`, 
 
 ## Open by choice
 
-- **Desktop environment / compositor**: Wayfire 0.11, packaged in `packages/wayfire.nix` and
+- **Desktop environment / compositor**: Wayfire 0.11, packaged in blockgameentity/pkgs (`pkgs/wayfire`) and
   imported by both workstations. nixpkgs still ships 0.10.1, so the pin and its upstream patch
   are local; `docs/wayfire.md` carries the defect list, the display-ownership model and the
   acceptance checklist. Plasma is no longer configured anywhere.

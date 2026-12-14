@@ -21,7 +21,7 @@ let
     ];
   };
 
-  alcom = pkgs.callPackage ../packages/alcom.nix { }; # also packages.x86_64-linux.alcom (update bot)
+  alcom = pkgs.desu.alcom; # github.com/blockgameentity/pkgs
 
   # The Unity Editor is a prebuilt binary that expects an ordinary Linux
   # filesystem. Unity Hub runs it inside its FHS environment, but ALCOM starts
@@ -112,7 +112,7 @@ in
 
   home.packages = with pkgs; [
     alcomInUnityEnv
-    (callPackage ../packages/vrcx-0.nix { }) # VRChat companion; wraps the release AppImage
+    desu.vrcx-0 # VRChat companion; wraps the release AppImage (blockgameentity/pkgs)
     unityhub # with CJK fonts (above)
     cudaPackages.cudatoolkit # nvcc + CUDA libraries for local work
   ];

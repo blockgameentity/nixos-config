@@ -42,7 +42,7 @@ got the wrong aspect ratio. Only plugins using that projection were affected —
 - Related: [#3161][i3161] "Desktop area wrong on a rotated 1080p screen", [#3173][i3173] "Vertical
   misalignment between rotated 1080p and normal 4k screen".
 
-**Fix**: `patches/wayfire-3171-transformed-outputs.patch`, applied to a `v0.11.0` tree. The patch
+**Fix**: `pkgs/wayfire/wayfire-3171-transformed-outputs.patch` (blockgameentity/pkgs), applied to a `v0.11.0` tree. The patch
 swaps width/height when `target.wl_transform & 1` (odd transforms are the 90/270 ones).
 
 **Beware**: the latest wayfire tag is still `v0.11.0`, so **no release contains this fix**. Check
@@ -199,7 +199,7 @@ What nixpkgs has, checked directly rather than via a channel alias:
 | `master` branch HEAD | 0.10.1 |
 | [NixOS/nixpkgs PR #492535][np492535] "wayfire: update ecosystem to 0.11.0" | **open since 2026-10-24** |
 
-`packages/wayfire.nix` overrides the nixpkgs derivation instead of copying it, so `postPatch`, the
+`pkgs/wayfire/package.nix` in github.com/blockgameentity/pkgs overrides the nixpkgs derivation instead of copying it, so `postPatch`, the
 `--sysconfdir` and `providedSessions` keep tracking nixpkgs. Three things actually had to change
 beyond the version:
 
@@ -222,7 +222,7 @@ succeeds, and the output carries the plugins this config needs — `xdg-activati
 `share/wayland-sessions/wayfire.desktop`, `share/xdg-desktop-portal/wayfire-portals.conf` and
 `lib/libwf-config.so.1`. `libwinshadows.so` is correctly absent (separate extras tree).
 
-**When #492535 lands**, delete `packages/wayfire.nix`, switch `modules/wayfire.nix` back to
+**When #492535 lands**, delete `pkgs/wayfire` from blockgameentity/pkgs, switch `modules/wayfire.nix` back to
 `pkgs.wayfire`, and re-check whether the patch is still needed — it targets `v0.11.0` source, so it
 may not apply to a newer tag unbent.
 
@@ -231,8 +231,8 @@ may not apply to a newer tag unbent.
 | path | what it is |
 | --- | --- |
 | `docs/wayfire.md` | this file |
-| `packages/wayfire.nix` | wayfire **0.11.0**, built from upstream with PR #3171 applied |
-| `patches/wayfire-3171-transformed-outputs.patch` | upstream fix for defect 1 |
+| blockgameentity/pkgs `pkgs/wayfire` | wayfire **0.11.0**, built from upstream with PR #3171 applied |
+| `pkgs/wayfire/wayfire-3171-transformed-outputs.patch` (blockgameentity/pkgs) | upstream fix for defect 1 |
 | `home/files/wayfire/wayfire.ini` | the working config, from the CachyOS install (deviations listed below) |
 | `home/files/wayfire/scripts/` | `outputs.sh` (DSC staging), `clipboard.sh`, `slideshow.sh` (awww + lutgen), `screenshot.sh` (incl. Zipline upload) |
 | `home/files/ironbar/config.toml`, `style.css` | the bar, including the per-monitor autohide block |

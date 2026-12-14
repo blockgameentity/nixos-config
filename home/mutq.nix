@@ -1,4 +1,4 @@
-# mutq (packages/mutq, docs/mutq.md): `mutq add OWNER/REPO` from any host
+# mutq (blockgameentity/pkgs pkgs/mutq, docs/mutq.md): `mutq add OWNER/REPO` from any host
 # queues a cargo-mutants pass on the server, which lets Claude Code fix the
 # tests and opens a pull request. Every host gets the client, which forwards
 # to the server over Tailscale SSH; the server sets `desu.mutq.server` and
@@ -11,7 +11,7 @@
 }:
 let
   cfg = config.desu.mutq;
-  mutq = pkgs.callPackage ../packages/mutq { };
+  mutq = pkgs.desu.mutq; # github.com/blockgameentity/pkgs, pkgs/mutq
   wrapped =
     pkgs.runCommand "mutq-${mutq.version}"
       {
@@ -77,7 +77,7 @@ in
       type = lib.types.listOf (lib.types.attrsOf lib.types.anything);
       default = [ ];
       description = ''
-        Per-repository settings, first match wins (packages/mutq/src/profile.rs,
+        Per-repository settings, first match wins (pkgs/mutq/src/profile.rs in blockgameentity/pkgs,
         docs/mutq.md): `repos` (`Owner/repo` or `Owner/*`), `dir`, extra
         cargo-mutants `args`, cargo `env`, a `container` to build and test in,
         and `services` (throwaway containers whose ports `env` can use as

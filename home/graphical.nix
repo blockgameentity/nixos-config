@@ -92,7 +92,7 @@ in {
     obsidian
     bitwarden-desktop
     celluloid
-    (callPackage ../packages/limusic.nix {}) # YouTube Music client; wraps the release AppImage
+    desu.limusic # YouTube Music client; wraps the release AppImage (blockgameentity/pkgs)
     imhex
     signal-desktop
     teams-for-linux # school

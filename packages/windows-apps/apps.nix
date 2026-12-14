@@ -248,7 +248,7 @@ in
       source = "direct";
       name = "limusic";
       detect = [ "^limusic$" ];
-      # Same app as packages/limusic.nix on Linux and the Mac.
+      # Same app as limusic (blockgameentity/pkgs) on Linux and the Mac.
       url = "https://github.com/SimoHypers/limusic/releases/download/v1.5.0/limusic_1.5.0_x64-setup.exe";
       sha256 = "b44b5a1f55faf8d73d54aa58d16f8c6d229d5fa361daefd0c0b0f3eef0a02ade";
       args = "/S";

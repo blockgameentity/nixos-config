@@ -2,8 +2,8 @@ name: update
 
 # Weekly update PRs, built on GitHub's runners (not on any of our machines):
 #   - flake.lock: every flake input (nixpkgs, home-manager, yapfast, lig, ...)
-#   - packages this repo maintains outside nixpkgs, via nix-update, which also
-#     recomputes their dependency hashes (cargoHash, npmDeps)
+#   (the packages maintained outside nixpkgs live in github.com/blockgameentity/pkgs,
+#   which runs nix-update on them itself)
 #   - inputs flake.nix pins to a commit (strata, crane, fenix, nixpkgs-apps)
 #   - packages/invokeai's own flake.lock
 #   - container images pinned by digest (mongo, redis, overleaf, authentik)
@@ -104,77 +104,6 @@ jobs:
           body: ${{ steps.summary.outputs.body }}
           labels: dependencies
 
-  packages:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - attr: limusic
-          - attr: vrcx-0
-          # ALCOM: follow the GUI's beta releases (tags gui-v<version>); the
-          # repository also tags the vrc-get CLI, which the regex excludes.
-          - attr: alcom
-            version: unstable
-            regex: "gui-v(.*)"
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-        with:
-          persist-credentials: false
-      - uses: >-
-          cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
-      - name: Update and build ${{ matrix.attr }}
-        id: update
-        env:
-          ATTR: ${{ matrix.attr }}
-          VERSION: ${{ matrix.version }}
-          REGEX: ${{ matrix.regex }}
-          GITHUB_TOKEN: ${{ github.token }}  # GitHub API rate limit for release lookups
-        run: |
-          old=$(nix eval --raw ".#packages.x86_64-linux.$ATTR.version")
-          args=(--flake "$ATTR" --build)
-          if [ -n "$VERSION" ]; then args+=("--version=$VERSION"); fi
-          if [ -n "$REGEX" ]; then args+=(--version-regex "$REGEX" --use-github-releases); fi
-          nix run nixpkgs#nix-update -- "${args[@]}"
-          new=$(nix eval --raw ".#packages.x86_64-linux.$ATTR.version")
-          # limusic also has a macOS bundle (packages/limusic.nix), whose hash
-          # nix-update cannot see from this Linux runner.
-          if [ "$ATTR" = limusic ] && [ "$new" != "$old" ]; then
-            url="https://github.com/SimoHypers/limusic/releases/download/v$new/limusic_${new}_aarch64.app.tar.gz"
-            hash=$(nix store prefetch-file --json "$url" | jq -r .hash)
-            sed -i "s|darwinHash = \".*\";|darwinHash = \"$hash\";|" packages/limusic.nix
-          fi
-          echo "old=$old" >> "$GITHUB_OUTPUT"
-          echo "new=$new" >> "$GITHUB_OUTPUT"
-      - name: Evaluate the workstations with it
-        id: eval
-        if: steps.update.outputs.old != steps.update.outputs.new
-        continue-on-error: true
-        run: |
-          for host in desktop laptop; do
-            nix eval --raw ".#nixosConfigurations.$host.config.system.build.toplevel.drvPath" > /dev/null
-          done
-      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
-        if: steps.update.outputs.old != steps.update.outputs.new
-        with:
-          token: ${{ secrets.UPDATE_PR_TOKEN || github.token }}
-          branch: update/${{ matrix.attr }}
-          delete-branch: true
-          commit-message: "${{ matrix.attr }}: ${{ steps.update.outputs.old }} -> ${{ steps.update.outputs.new }}"
-          title: "${{ matrix.attr }}: ${{ steps.update.outputs.old }} -> ${{ steps.update.outputs.new }}"
-          body: |
-            Automated by `nix-update`. The package was **built** on the runner,
-            including its tests. Desktop/laptop evaluation with it:
-            **${{ steps.eval.outcome }}**.
-          labels: dependencies
-
-  # Inputs flake.nix pins to an exact commit; `nix flake update` never moves
-  # them. Tags follow the newest stable release, branches their head.
   pins:
     runs-on: ubuntu-latest
     timeout-minutes: 60

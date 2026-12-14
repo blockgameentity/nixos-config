@@ -13,6 +13,7 @@
     ../../modules/bulk.nix
     ../../modules/hosting.nix
     ../../modules/status.nix
+    ../../modules/nix-cache.nix
     ../../modules/memory.nix
     ../../modules/maintenance.nix
     ttml.nixosModules.default

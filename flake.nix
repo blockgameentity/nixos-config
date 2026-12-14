@@ -86,6 +86,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
+    # The packages maintained outside nixpkgs (alcom, ame, limusic, mutq, vrcx-0,
+    # wayfire 0.11): github.com/blockgameentity/pkgs, cached at nix.desu.re.
+    # Its overlay puts them under pkgs.desu on every host (desuPkgsOverlay).
+    desu-pkgs = {
+      url = "github:blockgameentity/pkgs";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.ame.follows = "ame";
+    };
     # Prebuilt nix-index database (weekly), for comma: `, cowsay hi` runs a
     # program from nixpkgs without installing it; also command-not-found.
     nix-index-database = {
@@ -138,6 +146,7 @@
       cheesetool,
       yapfast,
       lectica,
+      desu-pkgs,
       nix-index-database,
       tsgo,
       renai,
@@ -157,6 +166,8 @@
       # forces it. Its nixpkgs is the one its CUDA/pnpm hashes were produced
       # against, so its closure stays independent of the system's.
       invokeai = (import flake-compat { src = ./packages/invokeai; }).defaultNix;
+      # pkgs.desu.<name> everywhere, Home Manager included (useGlobalPkgs).
+      desuPkgsOverlay = { nixpkgs.overlays = [ desu-pkgs.overlays.default ]; };
       # A channel pairs a nixpkgs with the Home Manager that supports it.
       channels = {
         unstable = {
@@ -192,6 +203,7 @@
               chaotic
               yapfast
               lectica
+              desu-pkgs
               tsgo
               renai
               ironbar
@@ -213,6 +225,7 @@
             ./modules/base.nix
             ch.hm.nixosModules.home-manager
             nix-index-database.nixosModules.nix-index
+            desuPkgsOverlay
             { programs.nix-index-database.comma.enable = true; }
             ./hosts/${hostName}/hardware-configuration.nix
             ./hosts/${hostName}/configuration.nix
@@ -236,6 +249,7 @@
           modules = [
             ./modules/darwin.nix
             home-manager.darwinModules.home-manager
+            desuPkgsOverlay
             ./hosts/${hostName}/configuration.nix
             {
               nixpkgs.hostPlatform = system;
@@ -262,20 +276,20 @@
         in
         {
           ci-guest = self.nixosConfigurations.ci-guest.config.system.build.image;
-          # Packaged here, outside nixpkgs. Exposed so .github/workflows/update.yml
-          # can run `nix-update --flake <name>` on them.
-          alcom = callPackage ./packages/alcom.nix { };
-          limusic = callPackage ./packages/limusic.nix { };
-          vrcx-0 = callPackage ./packages/vrcx-0.nix { };
           # windows-apps.exe: the Windows app list with its apply/drift CLI
           # (docs/windows.md). The WSL host copies it to Windows; on a fresh
           # Windows install, where WSL itself is still missing,
           # `nix build .#windows-apps` here and copy result/bin/windows-apps.exe.
           windows-apps = callPackage ./packages/windows-apps { inherit crane fenix; };
-          # `mutq`, the cargo-mutants queue (docs/mutq.md); home/mutq.nix wraps it.
-          mutq = callPackage ./packages/mutq { };
-          # `ame`, the live wallpaper (input `ame`, docs/ame.md); home/ame.nix.
-          ame = ame.packages.x86_64-linux.default;
+          # The packages in github.com/blockgameentity/pkgs (input desu-pkgs),
+          # passed through: mutq (docs/mutq.md), ame (docs/ame.md), ...
+          inherit (desu-pkgs.packages.x86_64-linux)
+            alcom
+            ame
+            limusic
+            mutq
+            vrcx-0
+            ;
         };
 
       # The workstations and the Mac (`nix develop .#stable` there too).
@@ -338,7 +352,10 @@
         }
       );
       darwinConfigurations.ci-mac = nix-darwin.lib.darwinSystem {
-        modules = [ ./hosts/mac/configuration.nix ];
+        modules = [
+          ./hosts/mac/configuration.nix
+          desuPkgsOverlay
+        ];
       };
       # The corp MacBook Air: a workstation, not the CI runner above (docs/macos.md).
       darwinConfigurations.macbook = mkDarwin { hostName = "macbook"; };

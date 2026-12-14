@@ -83,7 +83,7 @@ in
     obsidian
     bitwarden-desktop
     iina # the laptop's celluloid: an mpv front end, native to macOS
-    (callPackage ../packages/limusic.nix { }) # YouTube Music client; the release .app
+    desu.limusic # YouTube Music client; the release .app (blockgameentity/pkgs)
     imhex
     signal-desktop
     # teams-for-linux: the microsoft-teams cask (with Office).

@@ -20,12 +20,12 @@ let
   # (NixOS/nixpkgs PR #492535 "wayfire: update ecosystem to 0.11.0") has been
   # open since 2026-10-24. 0.11 is not cosmetic: new blur renderer, wlroots 0.20,
   # the plugin/protocol split. The config in home/files/ and several fixes in
-  # docs/wayfire.md depend on it, so 0.10 is not an option - packages/wayfire.nix
+  # docs/wayfire.md depend on it, so 0.10 is not an option - pkgs/wayfire in blockgameentity/pkgs
   # builds 0.11.0 from upstream with PR #3171 applied.
   #
-  # When #492535 lands: delete packages/wayfire.nix, use pkgs.wayfire, and check
+  # When #492535 lands: delete pkgs/wayfire from blockgameentity/pkgs, use pkgs.wayfire, and check
   # whether the patch is still needed (it targets 0.11.0 source).
-  wayfire = pkgs.callPackage ../packages/wayfire.nix { };
+  wayfire = pkgs.desu.wayfire; # github.com/blockgameentity/pkgs, pkgs/wayfire
   ironbarPackage = ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
   strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
   palette = import ../palette.nix;
@@ -212,7 +212,7 @@ in
   # Only the session packages listed here are offered, and `defaultSession` is
   # validated against their `providedSessions`, not against whatever is in
   # /run/current-system/sw. (The wayfire package's passthru.providedSessions
-  # comes from nixpkgs and survives the overrideAttrs in packages/wayfire.nix.)
+  # comes from nixpkgs and survives the overrideAttrs in blockgameentity/pkgs pkgs/wayfire.)
   services.displayManager.sessionPackages = [ wayfire ];
   services.displayManager.defaultSession = "wayfire";
 
