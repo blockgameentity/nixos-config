@@ -150,8 +150,10 @@ in
           # Read by root (nix-daemon, the build server) and the node exporter.
           RuntimeDirectory = "hub-capacity";
           RuntimeDirectoryMode = "0755";
-          # A restart keeps the builders file: Nix reads it at every build.
-          RuntimeDirectoryPreserve = true;
+          # Not RuntimeDirectoryPreserve: with DynamicUser that moves the
+          # directory under /run/private (root only), out of the node
+          # exporter's and the user's reach. Until a restarted daemon has
+          # rewritten the builders file (30 s), Nix builds locally.
           Restart = "always";
           RestartSec = 10;
           ProtectSystem = "strict";
