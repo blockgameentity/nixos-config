@@ -1,0 +1,43 @@
+diff --git a/src/compiler/compiler.rs b/src/compiler/compiler.rs
+--- a/src/compiler/compiler.rs
++++ b/src/compiler/compiler.rs
+@@ -997,10 +997,22 @@
+                 )
+             })?;
+ 
+-        let mut jc = match jres {
++        let jc = match jres {
+             dist::RunJobResult::Complete(jc) => jc,
+             dist::RunJobResult::JobNotFound => bail!("Job {} not found on server", job_id),
+         };
++        // A compile that fails on the server may only fail there: a proc macro can read files
++        // the inputs packager never sends (wayland-scanner's protocol XML from the crate
++        // directory) or run `$CARGO`, a client path (proc-macro-crate, used by zbus). Its outputs
++        // are not written; the error below makes the caller compile locally, which reproduces a
++        // real error and builds the rest.
++        if jc.output.code != 0 {
++            bail!(
++                "compile failed on server {} (exit code {})",
++                server_id.addr(),
++                jc.output.code
++            );
++        }
+         debug!(
+             "fetched {:?}",
+             jc.outputs
+@@ -1062,15 +1074,6 @@
+                 .with_context(|| "failed to rewrite outputs from compile")
+         );
+ 
+-        if jc.output.code != 0 {
+-            // Add server info to help diagnose host-specific failures, e.g. due to flaky hardware.
+-            // Failed builds are not cached so this tampering should not cause too much trouble.
+-            let server_info = format!("sccache: Job failed on server {}:\n", server_id.addr());
+-            jc.output
+-                .stderr
+-                .splice(0..0, server_info.as_bytes().to_vec());
+-        }
+-
+         Ok((DistType::Ok(server_id), jc.output.into()))
+     };
+ 

@@ -40,10 +40,16 @@ let
         # $SCCACHE_DIST_CPUS_FILE (what `hub capacity` finds free on it, 0 for
         # none), read at every heartbeat (now every 10s), and the scheduler
         # takes the new count each time instead of only when a server joins.
+        #
+        # Local retry: a compile that fails on a build server is compiled again
+        # locally instead of failing the build. Proc macros can read files the
+        # client never sends (wayland-scanner's protocol XML) or run the client's
+        # $CARGO (proc-macro-crate, in zbus), so a remote failure is not proof.
         patches = (old.patches or [ ]) ++ [
           ../patches/sccache-dist-traversed-dirs.patch
           ../patches/sccache-dist-proc-macro-files.patch
           ../patches/sccache-dist-live-cpus.patch
+          ../patches/sccache-dist-local-retry.patch
         ];
       });
 
