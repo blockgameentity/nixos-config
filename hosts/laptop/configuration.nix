@@ -115,9 +115,12 @@
     hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   };
 
-  # Only the server accepts remote logins, and only through Tailscale SSH.
-  # The OpenSSH client remains available for connecting to other hosts.
+  # Logins from the other machines come through Tailscale SSH (`ssh desu@laptop`
+  # on the tailnet; the tailnet policy decides who may), like desu and the
+  # worker. --ssh is a `tailscale set` flag, applied whenever tailscaled starts,
+  # so it needs no new login. No OpenSSH server: nothing listens on the LAN.
   services.tailscale.extraUpFlags = [ ];
+  services.tailscale.extraSetFlags = [ "--ssh" ];
   services.openssh.enable = false;
 
   # Firmware updates (BIOS/EC via LVFS and the NVMe/SSD firmware) - the laptop is

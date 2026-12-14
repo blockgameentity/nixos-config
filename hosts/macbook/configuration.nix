@@ -46,9 +46,10 @@
     fi
   '';
 
-  # Only the server accepts remote logins (hosts/laptop has openssh off as
-  # well); the ssh client is unaffected. nix-darwin unloads the daemon with
-  # launchctl, without the Full Disk Access `systemsetup` would need.
+  # No remote logins here (the Linux machines take theirs through Tailscale
+  # SSH); the ssh client is unaffected.
+  # nix-darwin unloads the daemon with launchctl, without the Full Disk Access
+  # `systemsetup` would need.
   services.openssh.enable = false;
   # The NixOS firewall is on by default on every host; this is macOS's.
   # Stealth mode drops pings and probes to closed ports instead of answering.
