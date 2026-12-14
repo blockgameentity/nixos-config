@@ -30,9 +30,16 @@ let
   notifyUrl = fleet.services.notify;
   # One sccache for clients, scheduler and servers alike: the dist protocol
   # must match, and desu is on the stable channel.
-  sccache = nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.sccache.override {
-    distributed = true;
-  };
+  sccache =
+    (nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.sccache.override {
+      distributed = true;
+    }).overrideAttrs
+      (old: {
+        # Distributed compiles failed for crates whose `#[path]` walks through a
+        # directory none of their inputs is in (libc: `nptl/bits/../../x86/...`):
+        # the client now sends those directories too (only the client changes).
+        patches = (old.patches or [ ]) ++ [ ../patches/sccache-dist-traversed-dirs.patch ];
+      });
 
   # OnFailure= of every system service: post the unit and its last log lines.
   alert = pkgs.writeShellApplication {
