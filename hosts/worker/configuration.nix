@@ -40,21 +40,17 @@
   # It also builds Nix for the others: modules/hub-builder.nix, from base.nix.
   desu.hubFleet.buildServer = true;
 
-  # Reached over Tailscale SSH, like desu. `tailscale up --ssh` once after the
-  # install (it prints a login URL). Until that works, OpenSSH on the LAN with
-  # the desktop's key is the way in: the install uses it; turn it off once
-  # Tailscale SSH answers.
+  # Reached over Tailscale SSH, like desu (`tailscale up --ssh` once after the
+  # install). No SSH on the LAN: OpenSSH listens only on 2222, tailnet only,
+  # for Nix builds (modules/hub-builder.nix), and as a key-only fallback for
+  # desu should Tailscale SSH misbehave. A reinstall goes through the
+  # installer USB, which has its own root key.
   services.tailscale.extraUpFlags = [ "--ssh" ];
-  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
-  services.openssh = {
-    enable = true;
-    settings = {
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-      PermitRootLogin = "prohibit-password";
-    };
+  services.openssh.settings = {
+    PasswordAuthentication = false;
+    KbdInteractiveAuthentication = false;
+    PermitRootLogin = "no";
   };
-  users.users.root.openssh.authorizedKeys.keyFiles = [ ../../keys/desktop.pub ];
 
   # linger: the user manager runs from boot (queue jobs arrive over SSH, but
   # podman's user services want it).

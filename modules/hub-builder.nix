@@ -51,16 +51,13 @@ in
         protocol = "ssh-ng";
         keys = [ (builtins.readFile ../keys/hub-builder.pub) ];
       };
-      # OpenSSH gets a port of its own for the builder: Tailscale SSH owns 22
-      # on the tailnet. 22 stays for the LAN access the install uses
-      # (hosts/worker); while that is open, 2222 is open on the LAN too (key
-      # only, and the key can do nothing but the store protocol).
+      # OpenSSH gets a port of its own for the builder, on the tailnet only:
+      # Tailscale SSH owns 22 there (tailscaled answers it, not OpenSSH), and
+      # nothing listens on the LAN.
       services.openssh = {
         enable = true;
-        ports = [
-          22
-          port
-        ];
+        ports = [ port ];
+        openFirewall = false;
       };
       networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ port ];
     })
