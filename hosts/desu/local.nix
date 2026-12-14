@@ -84,11 +84,12 @@
     mounts."/srv/attic" = "@attic";
     hddDevice = "/dev/disk/by-id/ata-WDC_WD10EZEX-21WN4A0_WCC6Y6SZJYLR-part1";
     # Disks that join /srv/bulk with their own Btrfs and the files already on
-    # them (2026-12-14): Seagate 4 TB HDD, Samsung 840 EVO 500 GB, 850 EVO 250 GB.
+    # them (2026-12-14): Seagate 4 TB HDD, Samsung 840 EVO 500 GB. The 850 EVO
+    # 250 GB ("vrchat") left the pool the same day: its Unity project moved to
+    # the desktop's NVMe, and the disk became the worker's system disk.
     branches = {
       cold = "/dev/disk/by-uuid/3d9c5b6c-90e4-499a-b8f8-fe62e29653cf";
       games = "/dev/disk/by-uuid/1675acd0-ef92-4dcb-88ed-6d8ecefe27bb";
-      vrchat = "/dev/disk/by-uuid/ea392486-98f5-44f9-9c66-16ba158350fe";
     };
     # /srv/bulk over NFS on the tailnet: desktop, laptop (modules/bulk-client.nix).
     share.clients = [
