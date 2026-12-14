@@ -57,6 +57,22 @@ let
       <td>${esc p.description}</td>
       <td class="v">${esc (lib.concatStringsSep " " p.systems)}</td>
     </tr>'';
+  # The privacy page Google's OAuth consent screen links to (the desu-bulk
+  # project: rclone's access to my own Google Drive, modules/bulk-cloud.nix).
+  privacy = pkgs.writeTextDir "privacy.html" ''
+    <!DOCTYPE html>
+    <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Privacy - desu.re</title>
+    <style>body{margin:0;background:#0d0b0e;color:#e8e2e6;font:15px/1.6 Inter,system-ui,sans-serif}main{max-width:40rem;margin:0 auto;padding:4rem 1.5rem}h1 span{color:#ff4d6d}p{color:#8b8189}</style>
+    </head><body><main>
+    <h1>Privacy<span>.</span></h1>
+    <p>desu-bulk is a personal tool, not a public service. It signs in only to its owner's own
+    Google accounts and uses Google Drive as encrypted storage for the owner's files: everything
+    is encrypted on the owner's server before upload. No data from anyone else is collected,
+    and nothing is shared with, sold to or shown to third parties.</p>
+    <p>Contact: the owner of desu.re.</p>
+    </main></body></html>
+  '';
   site = pkgs.writeTextDir "index.html" ''
     <!DOCTYPE html>
     <html lang="en">
@@ -171,6 +187,13 @@ in
       # The front page; everything else is Attic. Inside the handle, the
       # Cloudflare-only check runs again: `handle` sorts before `respond`.
       extraConfig = ''
+        @privacy path /privacy
+        handle @privacy {
+          respond @notCloudflare 403
+          root * ${privacy}
+          rewrite * /privacy.html
+          file_server
+        }
         @home path / /index.html
         handle @home {
           respond @notCloudflare 403

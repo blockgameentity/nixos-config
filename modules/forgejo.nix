@@ -14,6 +14,7 @@
 let
   domain = "git.desu.re";
   port = 3030;
+  registryPort = 5000;
 in
 {
   services.forgejo = {
@@ -59,6 +60,22 @@ in
   environment.systemPackages = [ config.services.forgejo.package ];
 
   desu.edge.proxies.${domain}.port = port;
+
+  # The container registry (git.desu.re/OWNER/IMAGE): TTML and SPAR live in
+  # the private organization `registry` (scripts/publish-image.sh, made by
+  # `sudo hub-setup`). Pulls go through git.desu.re; pushes come over the
+  # tailnet to this port instead, because Cloudflare refuses request bodies
+  # over 100 MB and image layers are bigger. Login tokens are still issued at
+  # git.desu.re (the registry's token realm is ROOT_URL).
+  services.forgejo.settings.packages.ENABLED = true;
+  services.caddy.virtualHosts."http://:${toString registryPort}".extraConfig = ''
+    @registry path /v2 /v2/*
+    handle @registry {
+      reverse_proxy 127.0.0.1:${toString port}
+    }
+    respond 404
+  '';
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ registryPort ];
 
   # Pull mirrors of everything on GitHub: services/forgejo/github-mirror.sh
   # creates the missing ones once a day and keeps their visibility equal to

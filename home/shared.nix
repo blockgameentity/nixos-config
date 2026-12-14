@@ -186,6 +186,35 @@
     VISUAL = "hx";
   };
 
+  # One shell history for every machine: atuin, synced (end-to-end encrypted)
+  # through the server on desu over the tailnet (modules/hub-fleet.nix).
+  # Ctrl-R searches all of it; the up arrow stays fish's own. `hub join` logs
+  # a machine in once; until then atuin keeps history locally.
+  programs.atuin = {
+    enable = true;
+    enableFishIntegration = true;
+    flags = [ "--disable-up-arrow" ];
+    settings = {
+      sync_address =
+        let
+          fleet = import ../modules/hub-nodes.nix;
+        in
+        "http://${fleet.hub}.${fleet.tailnet}:${toString fleet.ports.atuin}";
+      auto_sync = true;
+      sync_frequency = "5m";
+      update_check = false;
+      style = "compact";
+      inline_height = 20;
+      # Ctrl-R searches every machine's history (Ctrl-R again cycles the
+      # filter: this host, this session, this directory).
+      filter_mode = "global";
+      filter_mode_shell_up_key_binding = "session";
+      search_mode = "fuzzy";
+      enter_accept = false;
+      secrets_filter = true;
+    };
+  };
+
   home.packages = with pkgs; [
     pfetch-rs # replaces catnap
     eza

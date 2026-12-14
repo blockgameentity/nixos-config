@@ -5,6 +5,7 @@
   lib,
   pkgs,
   nixpkgs-nextest,
+  osConfig ? { },
   ...
 }:
 let
@@ -46,7 +47,10 @@ in
     # Xcode Command Line Tools' clang and ld are the native linker, and gcc
     # would shadow `cc`.
     pkg-config
-    sccache
+    # On NixOS the fleet's sccache, built with distributed compiling (`hub
+    # build`, modules/hub-fleet.nix): one version on every machine, since the
+    # dist protocol must match. Elsewhere (the Mac) the plain one.
+    (osConfig.desu.hubFleet.sccache or sccache)
 
     # Development, dependency review and correctness.
     bacon

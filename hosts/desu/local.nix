@@ -105,6 +105,6 @@
   desu.images.mongo = "docker.io/library/mongo@sha256:9cd8fe3671ece58fce719a18daf16aab516a971f5f5ba59bed330ae10778c20f"; # tag 7.0
   desu.images.redis = "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"; # tag 7.4-alpine
   desu.ttmlCookies = "/var/lib/secrets/youtube-cookies.txt";
-  desu.images.ttml = "ghcr.io/blockgameentity/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
-  desu.images.spar = "ghcr.io/blockgameentity/spar-bot@sha256:112572aae8761b908626decf0632611c8b875b33e7eb6c49edf364af25d4567a";
+  desu.images.ttml = "git.desu.re/registry/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
+  desu.images.spar = "git.desu.re/registry/spar-bot@sha256:112572aae8761b908626decf0632611c8b875b33e7eb6c49edf364af25d4567a";
 }

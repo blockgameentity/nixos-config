@@ -108,6 +108,7 @@ in
         runtimeInputs = [
           pkgs.rclone
           pkgs.openssl
+          pkgs.jq
           pkgs.coreutils
           config.systemd.package
         ];
@@ -118,6 +119,12 @@ in
           umask 077
           touch "$conf"
           shown=""
+          # Our own OAuth client (the desu-bulk Google Cloud project), handed over
+          # with the sign-ins; without it, rclone's shared one.
+          client=()
+          if [ -s "$hand/client.json" ]; then
+            client=(client_id="$(jq -r .client_id "$hand/client.json")" client_secret="$(jq -r .client_secret "$hand/client.json")")
+          fi
           for name in ${lib.escapeShellArgs names}; do
             if rclone --config "$conf" listremotes | grep -qx "$name:"; then
               echo "$name: already set up"
@@ -130,7 +137,7 @@ in
             pass=$(openssl rand -base64 36 | tr -d '\n')
             salt=$(openssl rand -base64 36 | tr -d '\n')
             rclone --config "$conf" config create "$name-drive" drive \
-              scope=drive token="$(cat "$hand/$name.token")" --non-interactive >/dev/null
+              scope=drive "''${client[@]}" token="$(cat "$hand/$name.token")" --non-interactive >/dev/null
             rclone --config "$conf" config create "$name" crypt \
               remote="$name-drive:desu-bulk" filename_encryption=standard \
               directory_name_encryption=true \
@@ -144,6 +151,7 @@ in
             systemctl restart "rclone-$name.service"
             echo "$name: set up and mounted at /mnt/bulk/$name"
           done
+          if ! ls "$hand"/*.token >/dev/null 2>&1; then rm -f "$hand/client.json"; fi
           rmdir "$hand" 2>/dev/null || true
           # The site backups' key (modules/backup.nix), shown with the rest.
           rp=${config.desu.backup.passwordFile}

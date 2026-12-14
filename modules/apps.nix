@@ -1,12 +1,14 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.desu;
-  # Private GHCR: images are published by scripts/publish-image.sh and pinned by digest.
-  # The server pulls with a read:packages-only token that never enters git or the store.
-  ghcrLogin = {
-    registry = "ghcr.io";
-    username = "blockgameentity";
-    passwordFile = "/var/lib/secrets/ghcr-token";
+  # Private images on our own Forgejo (git.desu.re/registry/..., a private
+  # organization): published by scripts/publish-image.sh, pinned by digest.
+  # The server pulls with a read:package-only token made by `sudo hub-setup`,
+  # which never enters git or the store.
+  registryLogin = {
+    registry = "git.desu.re";
+    username = "desu";
+    passwordFile = "/var/lib/secrets/forgejo-registry-token";
   };
   # services/fluxer is vendored verbatim from the upstream self-hosting compose
   # bundle, so the file names are upstream's: docker-compose.yml is the stack and
@@ -93,8 +95,8 @@ in {
       backend = "podman";
       containers = {
         # Defined by the ttml and spar flake modules; only the registry login is added here.
-        ttml-fixer-api.login = ghcrLogin;
-        ttml-fixer-worker.login = ghcrLogin;
+        ttml-fixer-api.login = registryLogin;
+        ttml-fixer-worker.login = registryLogin;
         overleaf-mongo = {
           image = cfg.images.mongo;
           cmd = [ "--replSet" "overleaf" ];
@@ -126,7 +128,7 @@ in {
           };
         };
       } // lib.optionalAttrs (cfg.images.spar != null) {
-        spar-bot.login = ghcrLogin;
+        spar-bot.login = registryLogin;
       };
     };
     # Container contract lives in the upstream flakes; only deployment inputs
