@@ -10,6 +10,7 @@
   pkgs,
   nixpkgs-nextest,
   lig,
+  ren,
   ...
 }:
 let
@@ -123,7 +124,7 @@ in
     home-manager = {
       useGlobalPkgs = true;
       useUserPackages = true;
-      extraSpecialArgs = { inherit nixpkgs-nextest lig; };
+      extraSpecialArgs = { inherit nixpkgs-nextest lig ren; };
       # A pre-existing ~/.config/... file is moved aside instead of failing the
       # activation; delete the *.hm-backup copies once the Mac looks right.
       backupFileExtension = "hm-backup";

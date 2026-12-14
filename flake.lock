@@ -627,6 +627,32 @@
         "type": "github"
       }
     },
+    "ren": {
+      "inputs": {
+        "crane": [
+          "crane"
+        ],
+        "fenix": [
+          "fenix"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797235663,
+        "narHash": "sha256-DB4nFxgjIj3YC5eRFB8GsZlo3a4e4LW/mFtvkjD6Ltc=",
+        "owner": "desu-renai",
+        "repo": "ren",
+        "rev": "5adc3e89dadfe8ca2f83d4982b9938b0402cfb1a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "desu-renai",
+        "repo": "ren",
+        "type": "github"
+      }
+    },
     "renai": {
       "inputs": {
         "crane": "crane_2",
@@ -671,6 +697,7 @@
         "nixpkgs-nextest": "nixpkgs-nextest",
         "nixpkgs-stable": "nixpkgs-stable",
         "proton-rtsp-wayland-ge": "proton-rtsp-wayland-ge",
+        "ren": "ren",
         "renai": "renai",
         "spar": "spar",
         "strata": "strata",

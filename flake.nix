@@ -124,6 +124,15 @@
       url = "github:KevenGoncalves/lig";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # ren: one config, three OSes (`ren switch` on NixOS, nix-darwin and native
+    # Windows), with a hub of own commands; its Home Manager module is in
+    # home/shared.nix. Public. Same fenix and crane pins as here.
+    ren = {
+      url = "github:desu-renai/ren";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.fenix.follows = "fenix";
+      inputs.crane.follows = "crane";
+    };
     # Proton RTSP + GE native-Wayland patches, as a Steam compatibility tool
     # (modules/graphical.nix). Prebuilt release tarball; nothing is compiled.
     proton-rtsp-wayland-ge = {
@@ -160,6 +169,7 @@
       strata,
       flake-compat,
       lig,
+      ren,
       proton-rtsp-wayland-ge,
       ...
     }:
@@ -217,6 +227,7 @@
               strata
               invokeai
               lig
+              ren
               proton-rtsp-wayland-ge
               nixos-wsl
               nixpkgs-nextest
@@ -252,7 +263,7 @@
           modules ? [ ],
         }:
         nix-darwin.lib.darwinSystem {
-          specialArgs = { inherit lig nixpkgs-nextest; };
+          specialArgs = { inherit lig ren nixpkgs-nextest; };
           modules = [
             ./modules/darwin.nix
             home-manager.darwinModules.home-manager

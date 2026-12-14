@@ -7,6 +7,7 @@
   lib,
   pkgs,
   lig,
+  ren,
   options,
   ...
 }:
@@ -18,7 +19,12 @@
     # cargo-mutants pass on the server.
     ./hub.nix
     lig.homeModules.default
+    ren.homeModules.default
   ];
+
+  # ren (github.com/desu-renai/ren): `ren switch` and the rest on every host.
+  # No `settings`: while they are empty, `ren init` writes config.toml itself.
+  programs.ren.enable = true;
 
   # First Home Manager generation for this configuration; bump only for a
   # deliberate migration, never implicitly.

@@ -4,9 +4,12 @@
 #   desu          public, read through Cloudflare at https://nix.desu.re/desu:
 #                 github.com/blockgameentity/pkgs, rebuilt every night here
 #                 (nix-cache-fill) and pushed;
+#                 Also the public flakes of my GitHub owners, built as they
+#                 change (modules/nix-cache-projects.nix);
 #   workstations  private: whatever the desktop and laptop build, uploaded by
 #                 them as they build (modules/nix-cache-client.nix) and read
-#                 back with a token, over Tailscale only.
+#                 back with a token, over Tailscale only. Also the private
+#                 flakes of my GitHub owners (modules/nix-cache-projects.nix).
 # Uploads never go through Cloudflare (100 MB request cap): the server's own
 # port is open on tailscale0 only. Paths cache.nixos.org already has are not
 # stored again.
@@ -27,7 +30,7 @@
 }:
 let
   cfg = config.desu.nixCache;
-  port = 8099;
+  port = cfg.port;
   local = "http://127.0.0.1:${toString port}";
   fillToken = "/var/lib/secrets/attic-fill.token";
 
@@ -123,8 +126,15 @@ let
   '';
 in
 {
+  imports = [ ./nix-cache-projects.nix ];
+
   options.desu.nixCache = {
     enable = lib.mkEnableOption "the Attic binary cache at nix.desu.re";
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = 8099;
+      description = "Attic's own port (on localhost and tailscale0).";
+    };
     host = lib.mkOption {
       type = lib.types.str;
       default = "nix.desu.re";
@@ -306,6 +316,9 @@ in
           mk "$admin" admin --pull '*' --push '*' --delete '*' --create-cache '*' \
             --configure-cache '*' --configure-cache-retention '*' --destroy-cache '*'
           mk ${fillToken} nix-cache-fill --pull desu --push desu
+          # modules/nix-cache-projects.nix: public flakes to desu, private ones to workstations.
+          mk /var/lib/secrets/attic-projects.token nix-cache-projects \
+            --pull desu --push desu --pull workstations --push workstations
           # Collected by `hub join` on each workstation (modules/hub-setup.nix).
           hand=/home/${config.desu.primaryUser}/hub-handoff
           for host in desktop laptop; do
@@ -325,6 +338,8 @@ in
           echo "public keys:"
           for c in desu workstations; do attic cache info local:$c 2>&1 | grep 'Public Key' || true; done
           echo "workstation tokens: $hand/{desktop,laptop}/attic.token (run 'hub join' there)"
+          [ -s /var/lib/secrets/nix-projects-github.conf ] ||
+            echo "project builds wait for /var/lib/secrets/nix-projects-github.conf (see modules/nix-cache-projects.nix)"
         '';
       })
     ];
