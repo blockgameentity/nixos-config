@@ -32,7 +32,7 @@ Bound to `127.0.0.1:8080` with a bearer token (`/var/lib/secrets/cheesetool-rese
 
 ## Private flake input
 
-The input is `github:blockgameentity/cheesetool?ref=plan/vapor-forge-windows-host` because
+The input is `github:blockgameentity/cheesetool?ref=main` because
 `flake.nix` is not on `main` yet. Every machine that evaluates this flake needs a GitHub
 token in Nix's `access-tokens` (`~/.config/nix/nix.conf`, mode 0600 - never in the Nix
 store or this repository):

@@ -88,7 +88,7 @@ docs/                      see the table below
   `flake.lock` with flake-compat rather than as a `path:` input, which Lix (the Mac) rejects.
 - **Private flake inputs.** `cheesetool` (`github:blockgameentity/cheesetool`) and `renai`
   (`github:desu-renai/renai`) are private repositories, and cheesetool's `flake.nix` currently
-  exists only on the branch `plan/vapor-forge-windows-host` (the input uses `?ref=` for that
+  exists only on the branch `main` (the input uses `?ref=` for that
   until it is merged to `main`). Every machine that evaluates this flake (desktop, laptop,
   server, CI) needs GitHub tokens in Nix's `access-tokens`, even though only the server
   uses the module. A fine-grained token covers a single owner, so key one per org; Nix picks the

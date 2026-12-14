@@ -58,7 +58,7 @@
       },
       "original": {
         "owner": "blockgameentity",
-        "ref": "plan/vapor-forge-windows-host",
+        "ref": "main",
         "repo": "cheesetool",
         "type": "github"
       }

@@ -72,7 +72,7 @@
     # GitHub token in nix `access-tokens`; see docs/cheesetool-reseed.md.
     cheesetool = {
       # The flake lives on this branch only (not on main yet); merge it, then drop ?ref.
-      url = "github:blockgameentity/cheesetool?ref=plan/vapor-forge-windows-host";
+      url = "github:blockgameentity/cheesetool?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Yapfast: native Discord client (Rust), for the workstations. No `follows`:
