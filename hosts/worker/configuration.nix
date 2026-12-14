@@ -28,6 +28,12 @@
     maxGenerations = 10;
   };
   boot.loader.efi.canTouchEfiVariables = true;
+  # The firmware announces a TPM2 (AMD fTPM) whose ACPI region is broken, so
+  # tpm_crb never loads it and systemd waits 90 s for /dev/tpm0 on every
+  # boot. Nothing here uses a TPM.
+  boot.kernelParams = [ "systemd.tpm2_wait=false" ];
+  systemd.tpm2.enable = false;
+  boot.initrd.systemd.tpm2.enable = false;
   desu.btrfs.enable = true;
   desu.memory.swapSizeMiB = 16384;
   # hub build: an sccache-dist build server, woken for builds (modules/hub-fleet.nix).
@@ -71,8 +77,8 @@
 
   desu.hubWorker = {
     enable = true;
-    # Its wired NIC, once known (and its MAC in modules/hub-nodes.nix).
-    wakeInterface = null;
+    # Its wired NIC (Realtek RTL8111, r8169); its MAC is in modules/hub-nodes.nix.
+    wakeInterface = "enp2s0";
   };
 
   # Runs the queue jobs the hub sends (home/hub.nix). Log in once with

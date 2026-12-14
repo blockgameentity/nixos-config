@@ -46,7 +46,7 @@ in
       queue.group = "mutq-worker";
       sleeps = true;
       builds = true;
-      mac = null;
+      mac = "98:ee:cb:4c:21:e4";
       broadcast = "192.168.1.255";
     };
     # Woken from anywhere with `hub wake desktop` (enp3s0, Wake-on-LAN in
