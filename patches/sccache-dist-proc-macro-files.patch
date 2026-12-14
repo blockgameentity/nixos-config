@@ -1,0 +1,64 @@
+diff --git a/src/compiler/rust.rs b/src/compiler/rust.rs
+index ba3d338..b8c7c11 100644
+--- a/src/compiler/rust.rs
++++ b/src/compiler/rust.rs
+@@ -2580,6 +2580,59 @@ impl pkg::InputsPackager for RustInputsPackager {
+             }
+         }
+ 
++        // Proc-macros (e.g. wayland-scanner reading `wayland.xml` or
++        // `protocols/*.xml`) can open files under `CARGO_MANIFEST_DIR` or
++        // `OUT_DIR` directly via `std::fs` without emitting dep-info entries.
++        // When a compile loads a proc-macro dylib, pack non-Rust data files
++        // from those directories (up to a cap) so the remote worker sees them.
++        let has_proc_macro = tar_inputs
++            .iter()
++            .chain(tar_crate_libs.iter())
++            .any(|(p, _)| p.extension().is_some_and(|e| e == DLL_EXTENSION));
++        if has_proc_macro {
++            const MAX_EXTRA_BYTES: u64 = 16 * 1024 * 1024;
++            let mut extra_bytes = 0u64;
++            let mut stack: Vec<PathBuf> = env_vars
++                .iter()
++                .filter(|(k, _)| k == "CARGO_MANIFEST_DIR" || k == "OUT_DIR")
++                .filter_map(|(_, v)| pkg::simplify_path(Path::new(v)).ok())
++                .filter(|p| p.is_dir())
++                .collect();
++            while let Some(dir) = stack.pop() {
++                let Ok(entries) = fs::read_dir(&dir) else {
++                    continue;
++                };
++                for entry in entries.flatten() {
++                    let name = entry.file_name();
++                    if matches!(
++                        name.to_str(),
++                        Some("target" | ".git" | "node_modules" | ".direnv" | "result")
++                    ) {
++                        continue;
++                    }
++                    let path = entry.path();
++                    let Ok(meta) = fs::symlink_metadata(&path) else {
++                        continue;
++                    };
++                    if meta.is_dir() {
++                        stack.push(path);
++                    } else if meta.is_file() {
++                        if path.extension().is_some_and(|e| e == "rs") {
++                            continue;
++                        }
++                        let len = meta.len();
++                        if extra_bytes.saturating_add(len) > MAX_EXTRA_BYTES {
++                            continue;
++                        }
++                        if let Some(dist_path) = path_transformer.as_dist(&path) {
++                            extra_bytes += len;
++                            tar_inputs.push((path, dist_path));
++                        }
++                    }
++                }
++            }
++        }
++
+         let mut all_tar_inputs: Vec<_> = tar_inputs.into_iter().chain(tar_crate_libs).collect();
+         all_tar_inputs.sort();
+         // There are almost certainly duplicates from explicit externs also within the lib search paths

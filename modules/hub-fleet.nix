@@ -42,6 +42,7 @@ let
         # takes the new count each time instead of only when a server joins.
         patches = (old.patches or [ ]) ++ [
           ../patches/sccache-dist-traversed-dirs.patch
+          ../patches/sccache-dist-proc-macro-files.patch
           ../patches/sccache-dist-live-cpus.patch
         ];
       });
