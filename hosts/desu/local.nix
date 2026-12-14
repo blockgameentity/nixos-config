@@ -1,8 +1,9 @@
 # Deployment-specific values. Never put secret VALUES in this file.
 { ... }: {
   services.disposableRunners = {
-    # Each organization group must explicitly allow ONLY its selected private repositories.
-    # Do not add public repositories to these groups or their self-hosted workflows.
+    # These pools are trust = "private" (the default): the controller refuses jobs if a
+    # repository is public or an organization group allows public repositories. A
+    # public repository gets its own trust = "public" pool instead (ci/README.md).
     pools = {
       desu-renai = {
         organization = "desu-renai";

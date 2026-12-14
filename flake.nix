@@ -485,7 +485,7 @@
               ''
                 cp -r ${./ci} ci
                 cd ci
-                python3 -m unittest -v test_controller
+                python3 -m unittest -v test_controller test_mac
                 touch $out
               '';
           hosting-eval =

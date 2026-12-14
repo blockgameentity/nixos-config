@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import controller
 
 
-class LifecycleTests(unittest.TestCase):
+class Fixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -18,12 +18,21 @@ class LifecycleTests(unittest.TestCase):
                     'diskGiB': 80, 'cpus': 4, 'memoryMiB': 1024, 'tap': 'ci-tap1',
                     'address': '10.203.1', 'ttlSeconds': 60}
         self.calls = []
+        # What GitHub reports; tests change these to exercise admission.
+        self.github = {
+            '/runner-groups': {'runner_groups': [
+                {'id': 7, 'name': 'Self-hosted CI', 'allows_public_repositories': False}]},
+            '/policy/repository': {'private': True},
+            '/policy/fork-approval': {'approval_policy': 'all_external_contributors'},
+            '/policy/workflow': {'default_workflow_permissions': 'read',
+                                 'can_approve_pull_request_reviews': False},
+        }
         def api(token, target, method, suffix, data=None):
             self.calls.append((target, method, suffix, data))
             if method == 'POST':
                 return {'runner': {'id': 42}, 'encoded_jit_config': 'SHORT-LIVED-JIT'}
-            if suffix == '/runner-groups':
-                return {'runner_groups': [{'id': 7, 'name': 'Self-hosted CI'}]}
+            if method == 'GET':
+                return self.github[suffix]
         self.api = api
         self.process = Mock()
         self.process.poll.return_value = 0
@@ -34,6 +43,8 @@ class LifecycleTests(unittest.TestCase):
         with patch('controller.subprocess.run'):
             controller.run_once(self.cfg, 'HOST-TOKEN', self.state, self.api, self.popen)
 
+
+class LifecycleTests(Fixture):
     def test_success_deletes_disk_and_registration(self):
         self.run_job()
         self.assertEqual(list(self.state.iterdir()), [])
@@ -137,6 +148,90 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.run_job()
         self.assertFalse(any(call[1] == 'POST' for call in self.calls))
+
+
+class AdmissionTests(Fixture):
+    """Fail-closed checks of GitHub's settings before any guest or registration."""
+
+    def assert_refused(self, error=RuntimeError):
+        with self.assertRaises(error):
+            self.run_job()
+        self.assertFalse(any(call[1] in ('POST', 'DELETE') for call in self.calls))
+        self.assertEqual(list(self.state.glob('job-*')), [])
+        self.popen.assert_not_called()
+
+    def test_guest_runs_with_qemu_sandbox_and_no_default_devices(self):
+        self.run_job()
+        command = self.popen.call_args.args[0]
+        self.assertIn('-nodefaults', command)
+        sandbox = command[command.index('-sandbox') + 1]
+        for part in ('on', 'obsolete=deny', 'elevateprivileges=deny', 'spawn=deny', 'resourcecontrol=deny'):
+            self.assertIn(part, sandbox.split(','))
+
+    def test_private_pool_refuses_a_public_repository(self):
+        self.github['/policy/repository'] = {'private': False}
+        self.assert_refused()
+
+    def test_private_organization_pool_refuses_group_open_to_public_repositories(self):
+        self.cfg.update(organization='private-org', runnerGroup='Self-hosted CI')
+        del self.cfg['repository']
+        self.github['/runner-groups']['runner_groups'][0]['allows_public_repositories'] = True
+        self.assert_refused()
+
+    def test_public_pool_checks_approval_and_token_before_registering(self):
+        self.cfg['trust'] = 'public'
+        self.github['/policy/repository'] = {'private': False}
+        self.run_job()
+        gets = [call[2] for call in self.calls if call[1] == 'GET']
+        self.assertEqual(gets, ['/policy/repository', '/policy/fork-approval', '/policy/workflow'])
+        post = next(call for call in self.calls if call[1] == 'POST')
+        self.assertEqual(post[3]['runner_group_id'], 1)
+        self.assertEqual(self.calls[-1][1:3], ('DELETE', '/42'))
+
+    def test_public_pool_refuses_weaker_fork_approval(self):
+        self.cfg['trust'] = 'public'
+        for policy in ('first_time_contributors', 'first_time_contributors_new_to_github', None):
+            self.calls.clear()
+            self.github['/policy/fork-approval'] = {'approval_policy': policy}
+            self.assert_refused()
+
+    def test_public_pool_refuses_writable_or_approving_token(self):
+        self.cfg['trust'] = 'public'
+        for workflow in ({'default_workflow_permissions': 'write', 'can_approve_pull_request_reviews': False},
+                         {'default_workflow_permissions': 'read', 'can_approve_pull_request_reviews': True},
+                         {}):
+            self.calls.clear()
+            self.github['/policy/workflow'] = workflow
+            self.assert_refused()
+
+    def test_public_pools_are_repository_scoped(self):
+        self.cfg.update(trust='public', organization='org', runnerGroup='Self-hosted CI')
+        del self.cfg['repository']
+        self.assert_refused(ValueError)
+
+    def test_unknown_trust_is_refused(self):
+        self.cfg['trust'] = 'trusted'
+        self.assert_refused(ValueError)
+
+    def test_policy_endpoints_are_repository_gets(self):
+        with self.assertRaises(ValueError):
+            controller.api('secret', ('repository', 'owner/repo'), 'PUT', '/policy/fork-approval')
+        with self.assertRaises(ValueError):
+            controller.api('secret', ('organization', 'org'), 'GET', '/policy/workflow')
+        expected = {
+            '/policy/repository': 'https://api.github.com/repos/owner/repo',
+            '/policy/fork-approval':
+                'https://api.github.com/repos/owner/repo/actions/permissions/fork-pr-contributor-approval',
+            '/policy/workflow': 'https://api.github.com/repos/owner/repo/actions/permissions/workflow',
+        }
+        for suffix, url in expected.items():
+            response = Mock()
+            response.__enter__ = Mock(return_value=response)
+            response.__exit__ = Mock(return_value=False)
+            response.read.return_value = b'{}'
+            with patch('controller.urllib.request.urlopen', return_value=response) as urlopen:
+                controller.api('secret', ('repository', 'owner/repo'), 'GET', suffix)
+            self.assertEqual(urlopen.call_args[0][0].full_url, url)
 
 
 if __name__ == '__main__':

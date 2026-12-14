@@ -14,6 +14,10 @@ let
     address = "10.203.1";
     organization = null;
     runnerGroup = null;
+    trust = "private";
+    allowedTcpPorts = [ 22 80 443 ];
+    egressMBytesPerSecond = null;
+    newConnectionsPerSecond = null;
   });
   allSlots = if cfg.pools == { } then legacySlots else slots;
   json = pkgs.formats.json { };
@@ -38,19 +42,55 @@ let
         iifname "ci-tap*" ip daddr { ${lib.concatStringsSep ", " blocked} } drop
         iifname "ci-tap*" ip daddr @blocked_origin drop
         iifname "ci-tap*" udp dport { 123, 1900, 5353 } drop
+        ${lib.concatStringsSep "\n" (lib.filter (r: r != "") (map limitRules allSlots))}
         iifname "ci-tap*" ip daddr { 1.1.1.1, 1.0.0.1 } udp dport 53 accept
         iifname "ci-tap*" ip daddr { 1.1.1.1, 1.0.0.1 } tcp dport 53 accept
-        iifname "ci-tap*" tcp dport { 22, 80, 443 } accept
+        ${lib.concatMapStringsSep "\n" (pool: ''iifname "${pool.tap}" tcp dport { ${lib.concatMapStringsSep ", " toString pool.allowedTcpPorts} } accept'') allSlots}
         iifname "ci-tap*" udp dport 443 accept
-        iifname "ci-tap*" tcp dport { 80, 443 } accept
         iifname "ci-tap*" drop
         oifname "ci-tap*" ct state established,related accept
         oifname "ci-tap*" drop
       }
     }
   '';
-  poolOptions = { name, ... }: {
+  # A guest's upload bandwidth and connection rate, policed on the way out:
+  # excess packets are dropped, so a hostile job can neither saturate the uplink
+  # nor scan or flood from this address at line rate.
+  limitRules = pool: lib.concatStringsSep "\n" (
+    lib.optional (pool.egressMBytesPerSecond != null)
+      ''iifname "${pool.tap}" limit rate over ${toString pool.egressMBytesPerSecond} mbytes/second burst ${toString (2 * pool.egressMBytesPerSecond)} mbytes drop''
+    ++ lib.optional (pool.newConnectionsPerSecond != null)
+      ''iifname "${pool.tap}" ct state new limit rate over ${toString pool.newConnectionsPerSecond}/second burst ${toString (5 * pool.newConnectionsPerSecond)} packets drop''
+  );
+  poolOptions = { name, config, ... }: let public = config.trust == "public"; in {
     options = {
+      trust = lib.mkOption {
+        type = lib.types.enum [ "private" "public" ];
+        default = "private";
+        description = ''
+          Who may run jobs. "private": only private repositories (an organization
+          group must not allow public ones). "public": one public repository whose fork
+          pull requests run only after a maintainer approves them, with a read-only
+          GITHUB_TOKEN. The controller checks these GitHub settings before every job
+          and refuses jobs while they do not hold. Public pools also get the stricter
+          network defaults below.
+        '';
+      };
+      allowedTcpPorts = lib.mkOption {
+        type = lib.types.listOf lib.types.port;
+        default = if public then [ 80 443 ] else [ 22 80 443 ];
+        description = "Outbound TCP ports besides DNS. Public pools leave out SSH (outbound brute force from this address).";
+      };
+      egressMBytesPerSecond = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = if public then 10 else null;
+        description = "Upload cap in MB/s (null: none).";
+      };
+      newConnectionsPerSecond = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = if public then 20 else null;
+        description = "New outbound connections per second, burst 5x (null: none).";
+      };
       repository = lib.mkOption { type = lib.types.nullOr (lib.types.strMatching "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"); default = null; };
       organization = lib.mkOption { type = lib.types.nullOr (lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9-]*"); default = null; };
       runnerGroup = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Required named organization runner group; its repository and workflow policies are authorization boundaries."; };
@@ -93,6 +133,9 @@ in {
     ] ++ lib.map (pool: {
       assertion = (pool.repository == null) != (pool.organization == null) && (pool.organization == null || pool.runnerGroup != null);
       message = "CI pool ${pool.name} needs exactly one repository or organization; organization pools require a named runner group.";
+    }) allSlots ++ lib.map (pool: {
+      assertion = pool.trust != "public" || pool.repository != null;
+      message = "CI pool ${pool.name} is public: public pools serve exactly one repository, never an organization.";
     }) allSlots;
     boot.kernelModules = [ "kvm-intel" "tun" ];
     boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
@@ -139,7 +182,7 @@ in {
         StateDirectoryMode = "0700";
         LoadCredential = "github-token:${pool.tokenFile}";
         ExecStart = "${pkgs.python3}/bin/python ${../ci/controller.py} ${json.generate "runner-${pool.name}.json" {
-          inherit (pool) repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
+          inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
           inherit (cfg) minimumFreeGiB image;
           name = "desu-ci-${pool.name}";
           qemu = "${pkgs.qemu_kvm}/bin/qemu-system-x86_64";
@@ -153,6 +196,9 @@ in {
         CPUWeight = 20;
         IOWeight = 20;
         MemoryMax = "${toString (pool.memoryMiB + 1024)}M";
+        # The guest's vCPUs plus half a core for QEMU's I/O threads: a busy job
+        # (or a miner) never takes more than it was given, whatever the weight.
+        CPUQuota = "${toString (pool.cpus * 100 + 50)}%";
         TasksMax = 512;
         UMask = "0077";
         NoNewPrivileges = true;
@@ -164,6 +210,21 @@ in {
         RestrictSUIDSGID = true;
         DevicePolicy = "closed";
         DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ];
+        # QEMU needs no capability: the tap is created owned by ci-vm
+        # (ci-network.service) and /dev/kvm is reached through the kvm group.
+        CapabilityBoundingSet = "";
+        AmbientCapabilities = "";
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        ProtectProc = "invisible";
+        RestrictNamespaces = true;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        SystemCallArchitectures = "native";
+        # HTTPS to GitHub (and glibc's netlink address check); the tap is an ioctl.
+        RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
       };
     }) allSlots);
   };
