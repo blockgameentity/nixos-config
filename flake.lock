@@ -105,11 +105,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797219619,
-        "narHash": "sha256-+pf6ifteyQQcsIRWR8fI39CQtsQjqNPe5bDrWOwP59c=",
+        "lastModified": 1797221982,
+        "narHash": "sha256-lpfyc6MNfKr/2sgd8bz3a/Sj/nmSWV6hC0ksmbuZPxA=",
         "owner": "blockgameentity",
         "repo": "pkgs",
-        "rev": "3b6d45ed3824b5c725ee56275da3bda7ab987f2f",
+        "rev": "09e06ef8423f930addcad284db0abc85862c2412",
         "type": "github"
       },
       "original": {
@@ -311,11 +311,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797219616,
-        "narHash": "sha256-hgMa7dmrBS73P1ljZbkJqYoF6EMgao0ESEx0SIjfntc=",
+        "lastModified": 1797221807,
+        "narHash": "sha256-rt+KK3bQwpuzN3yCn3XACZc8LPdErS8CeVpy+DIOvsA=",
         "owner": "blockgameentity",
         "repo": "hub",
-        "rev": "dfadd6f8e45bcaba6f526aa0ca12f90da9c8f994",
+        "rev": "409670a38a3f073655b7b98e25c6327f14af26ee",
         "type": "github"
       },
       "original": {
