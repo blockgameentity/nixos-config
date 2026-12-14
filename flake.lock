@@ -104,11 +104,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797211080,
-        "narHash": "sha256-jMZfm4lAw2btmqolo2ciPfYp3XD3owbhTZioqFWKEX0=",
+        "lastModified": 1797212096,
+        "narHash": "sha256-dYS/BQ/Yo9fWudDJaa4e+YDf8vkkwAzaPa5uOEP5mdI=",
         "owner": "blockgameentity",
         "repo": "pkgs",
-        "rev": "eb0233abe3ae914e7e6f1ec61247db5fd414cc95",
+        "rev": "d72a96670c238396b5906d24e892edb747d53430",
         "type": "github"
       },
       "original": {

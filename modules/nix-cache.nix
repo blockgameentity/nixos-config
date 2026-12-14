@@ -17,7 +17,7 @@
 # One-time setup, as root (scripts/nix-cache-setup.sh): the @attic subvolume,
 # the server's token-signing secret (/var/lib/secrets/atticd.env), the two
 # caches and the push tokens. The public keys it prints go into
-# desu.nixCache.publicKeys.
+# modules/nix-cache-keys.nix.
 {
   config,
   lib,
@@ -120,10 +120,7 @@ in
     };
     publicKeys = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
-      default = { };
-      example = {
-        desu = "desu:AAAA...";
-      };
+      default = import ./nix-cache-keys.nix;
       description = "The caches' public keys (`attic cache info`), shown on the front page.";
     };
   };
@@ -293,7 +290,7 @@ in
           }
           echo
           echo "public keys:"
-          for c in desu workstations; do attic cache info local:$c | grep -i 'public key'; done
+          for c in desu workstations; do attic cache info local:$c 2>&1 | grep 'Public Key' || true; done
           echo "workstation tokens: $hand/{desktop,laptop}.token"
         '';
       })
