@@ -272,6 +272,8 @@ in
           wants = [ "network-online.target" ];
           unitConfig.ConditionPathExists = schedulerTokens;
           serviceConfig = {
+            # `sccache-dist scheduler` daemonizes itself (the server does not).
+            Type = "forking";
             DynamicUser = true;
             EnvironmentFile = schedulerTokens;
             RuntimeDirectory = "sccache-dist-scheduler";
