@@ -38,7 +38,8 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
 - Prometheus on desu scrapes its node exporter: grafana.desu.re.
 - Its disks report to Scrutiny on desu: scrutiny.desu.re.
 - desu, the worker and the desktop run sccache-dist build servers; the
-  scheduler is on desu. Builders run at low CPU and IO weight.
+  scheduler is on desu. Builders, like mutq jobs, run at the lowest priority
+  (SCHED_IDLE, nice 19, idle IO): they only get what nothing else wants.
 - The worker builds Nix derivations for the laptop (modules/hub-builder.nix),
   woken through hub serve; elsewhere `--builders @/etc/nix/hub-machines`.
 - atuin syncs the shell history through desu (Ctrl-R).

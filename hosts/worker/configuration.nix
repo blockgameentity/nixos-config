@@ -77,6 +77,15 @@
     wakeInterface = "enp2s0";
   };
 
+  # The mutq jobs desu sends run in SSH sessions under user-1000.slice: the lowest
+  # CPU and IO weight, so the Nix builds the worker does for the laptop come first.
+  systemd.slices."user-" = {
+    overrideStrategy = "asDropin";
+    sliceConfig = {
+      CPUWeight = 1;
+      IOWeight = 1;
+    };
+  };
   # Runs the queue jobs the hub sends (home/hub.nix). Log in once with
   # `gh auth login` and `claude`, as on desu.
   home-manager.users.${config.desu.primaryUser} = {

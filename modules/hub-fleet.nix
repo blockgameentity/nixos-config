@@ -206,10 +206,14 @@ in
             CacheDirectory = "sccache-dist";
             Restart = "always";
             RestartSec = 30;
-            Nice = 10;
-            # A build must never starve the machine's own work.
-            CPUWeight = 20;
-            IOWeight = 20;
+            # Lowest priority on the machine: a distributed compile (mutq's,
+            # mostly) only gets CPU and disk nothing else wants, so Nix builds,
+            # deploys, CI and services never wait on it.
+            Nice = 19;
+            CPUSchedulingPolicy = "idle";
+            IOSchedulingClass = "idle";
+            CPUWeight = 1;
+            IOWeight = 1;
           };
           script = ''
             ip=""

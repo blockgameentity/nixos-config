@@ -159,6 +159,16 @@ in
       # One job at a time per node is enforced by the pueue groups, which
       # `mutq add` creates.
       services.pueue.enable = true;
+      # mutq jobs (cargo-mutants and every compile under it) are the lowest
+      # priority on desu: SCHED_IDLE, nice 19 and idle IO, inherited by every
+      # child, so Nix, deploys, CI and services always come first.
+      systemd.user.services.pueued.Service = {
+        Nice = 19;
+        CPUSchedulingPolicy = "idle";
+        IOSchedulingClass = "idle";
+        CPUWeight = 1;
+        IOWeight = 1;
+      };
       # hub serve: wake and the shared clipboard for the other machines, on
       # the tailnet only (modules/hub-fleet.nix opens the port on tailscale0).
       systemd.user.services.hub-serve = {
