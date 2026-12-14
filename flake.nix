@@ -86,13 +86,19 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
-    # The packages maintained outside nixpkgs (alcom, ame, limusic, mutq, vrcx-0,
+    # The packages maintained outside nixpkgs (alcom, ame, hub, limusic, vrcx-0,
     # wayfire 0.11): github.com/blockgameentity/pkgs, cached at nix.desu.re.
     # Its overlay puts them under pkgs.desu on every host (desuPkgsOverlay).
     desu-pkgs = {
       url = "github:blockgameentity/pkgs";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.ame.follows = "ame";
+    };
+    # Declarative partitioning: new machines are installed from the desktop with
+    # nixos-anywhere (hosts/worker/disk.nix, docs/hub.md).
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     # Prebuilt nix-index database (weekly), for comma: `, cowsay hi` runs a
     # program from nixpkgs without installing it; also command-not-found.
@@ -147,6 +153,7 @@
       yapfast,
       lectica,
       desu-pkgs,
+      disko,
       nix-index-database,
       tsgo,
       renai,
@@ -282,14 +289,16 @@
           # `nix build .#windows-apps` here and copy result/bin/windows-apps.exe.
           windows-apps = callPackage ./packages/windows-apps { inherit crane fenix; };
           # The packages in github.com/blockgameentity/pkgs (input desu-pkgs),
-          # passed through: mutq (docs/mutq.md), ame (docs/ame.md), ...
+          # passed through: hub (docs/hub.md), ame (docs/ame.md), ...
           inherit (desu-pkgs.packages.x86_64-linux)
             alcom
             ame
+            hub
             limusic
-            mutq
             vrcx-0
             ;
+          # The installer USB (hosts/installer.nix): nix build .#installer-iso
+          installer-iso = self.nixosConfigurations.installer.config.system.build.isoImage;
         };
 
       # The workstations and the Mac (`nix develop .#stable` there too).
@@ -374,6 +383,18 @@
       # committed with a btrfs subvolume layout (laptop adds LUKS), so these
       # evaluate here; the first install on each machine still needs its own
       # partitioning run (see README "Partitioning with btrfs subvolumes").
+      # The old DDR3 server: a hub worker that sleeps until desu has work for
+      # it (docs/hub.md). Stable, like desu.
+      nixosConfigurations.worker = mkHost {
+        hostName = "worker";
+        channel = "stable";
+        modules = [ disko.nixosModules.disko ];
+      };
+      # The installer USB for new machines: root over SSH with the desktop's key.
+      nixosConfigurations.installer = nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        modules = [ ./hosts/installer.nix ];
+      };
       nixosConfigurations.laptop = mkHost { hostName = "laptop"; };
       nixosConfigurations.desktop = mkHost { hostName = "desktop"; };
       # NixOS under WSL2 on the desktop's Windows install: a terminal-only dev box

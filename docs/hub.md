@@ -1,0 +1,60 @@
+# hub: the machines as one system
+
+[hub](https://github.com/blockgameentity/hub) is one command on every
+machine. It knows them all (`modules/hub-nodes.nix`) and which one it is
+running on (`home/hub.nix` writes `$HUB_CONFIG`). Commands that need the
+hub's state (the queue, waking machines) run on desu; from anywhere else they
+are forwarded over Tailscale SSH.
+
+| Machine | Role | |
+| --- | --- | --- |
+| desu | hub | Always on. Keeps the queue (pueue); the services, CI, the cache. |
+| worker | worker | The old DDR3 box. Runs queue jobs; asleep when there are none. |
+| desktop, laptop | client | Forward to the hub. |
+
+```
+hub nodes              # who is up, asleep or off, and what each is running
+hub queue status       # = mutq status, per node
+mutq add OWNER/REPO    # = hub queue add; --on worker pins it there
+hub wake worker        # Wake-on-LAN from desu, then wait until it answers
+```
+
+## The queue across machines
+
+pueue on desu has one group per machine that runs jobs: `mutq` (desu) and
+`mutq-worker`. New jobs go into desu's. Every 3 minutes `hub queue balance`
+(a user timer on desu) gives each machine with a free slot and an empty line
+one job from the back of the busiest line. A sleeping worker is woken first
+and only served once it answers. A job in the worker's group runs there over
+SSH; its output streams into pueue on desu, so `log` and `follow` work as
+usual. If the worker never answers, the job goes back into desu's line.
+
+## Sleep and wake
+
+On the worker, `hub idle` runs every 5 minutes (`modules/hub-worker.nix`) and
+suspends the machine after 30 minutes with no queue job, no Nix build, nobody
+logged in and a load under 0.8. desu wakes it with a magic packet to its MAC
+(`modules/hub-nodes.nix`); the BIOS must have Wake-on-LAN enabled, and
+`desu.hubWorker.wakeInterface` turns it on in Linux.
+
+## Adding the worker
+
+1. Build the installer and write it to a USB stick:
+   `nix build .#installer-iso`, then
+   `sudo dd if=result/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync`.
+2. Boot the worker from it (UEFI if the board has it). It comes up on the LAN
+   with root SSH open to the desktop's key (`keys/desktop.pub`).
+3. Claude finds it on the LAN from the desktop, reads its hardware, and fills
+   in `hosts/worker` (disk, NIC, MAC, CPU), the spare disks and the CI share.
+4. The install runs from the desktop as root (it copies the password hash
+   from the desktop's `/var/lib/secrets`):
+   `nixos-anywhere --flake .#worker --generate-hardware-config nixos-generate-config hosts/worker/hardware-configuration.nix root@IP`.
+5. On the worker: `sudo tailscale up --ssh`, then `gh auth login` and `claude`
+   as desu. Then OpenSSH can go (`hosts/worker/configuration.nix`).
+
+## Later: one compile over every machine
+
+sccache-dist spreads a single Rust build's crates over the four Linux x86
+machines (the Mac can only be a client). Nix's distributed builds already
+spread separate derivations, the Mac included for macOS builds. Planned as
+`hub build`.

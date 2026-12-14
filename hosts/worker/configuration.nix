@@ -1,0 +1,93 @@
+# worker: the old DDR3 server (16 GB, old AMD), fused into the hub (docs/hub.md).
+# It runs the mutq jobs desu hands it and sleeps the rest of the time:
+# hub idle suspends it after 30 quiet minutes, desu wakes it with Wake-on-LAN
+# when there is work. Stable channel, like desu.
+#
+# Installed from the desktop with nixos-anywhere (docs/hub.md, "Adding the
+# worker"); disk.nix is its partitioning.
+{
+  config,
+  lib,
+  pkgs,
+  nixpkgs-unstable,
+  ...
+}:
+{
+  imports = [
+    ./disk.nix
+    ../../modules/btrfs.nix
+    ../../modules/memory.nix
+    ../../modules/maintenance.nix
+    ../../modules/hub-worker.nix
+  ];
+  networking.hostName = "worker";
+  networking.useDHCP = true;
+  time.timeZone = "Europe/Copenhagen";
+  boot.loader.limine = {
+    enable = true;
+    maxGenerations = 10;
+  };
+  boot.loader.efi.canTouchEfiVariables = true;
+  desu.btrfs.enable = true;
+  desu.memory.swapSizeMiB = 16384;
+
+  # Reached over Tailscale SSH, like desu. `tailscale up --ssh` once after the
+  # install (it prints a login URL). Until that works, OpenSSH on the LAN with
+  # the desktop's key is the way in: the install uses it; turn it off once
+  # Tailscale SSH answers.
+  services.tailscale.extraUpFlags = [ "--ssh" ];
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
+  services.openssh = {
+    enable = true;
+    settings = {
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+      PermitRootLogin = "prohibit-password";
+    };
+  };
+  users.users.root.openssh.authorizedKeys.keyFiles = [ ../../keys/desktop.pub ];
+
+  # linger: the user manager runs from boot (queue jobs arrive over SSH, but
+  # podman's user services want it).
+  users.users.desu = {
+    isNormalUser = true;
+    extraGroups = [ "wheel" ];
+    linger = true;
+    # The same hash as the other machines, copied in at install.
+    hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
+    openssh.authorizedKeys.keyFiles = [ ../../keys/desktop.pub ];
+  };
+  environment.systemPackages = with pkgs; [
+    git
+    curl
+    jq
+    ghostty.terminfo
+  ];
+  # Queue jobs whose profile builds in a container (docs/mutq.md).
+  virtualisation.podman.enable = true;
+
+  desu.hubWorker = {
+    enable = true;
+    # Its wired NIC, once known (and its MAC in modules/hub-nodes.nix).
+    wakeInterface = null;
+  };
+
+  # Runs the queue jobs the hub sends (home/hub.nix). Log in once with
+  # `gh auth login` and `claude`, as on desu.
+  home-manager.users.${config.desu.primaryUser} = {
+    imports = [ ../../home/claude-code.nix ];
+    desu.hub.role = "worker";
+    desu.mutq = {
+      profiles = import ../desu/mutq/examwatcher.nix;
+      # 16 GB: two mutants building at once, not four.
+      jobs = 2;
+      claudePackage =
+        (import nixpkgs-unstable {
+          inherit (pkgs.stdenv.hostPlatform) system;
+          config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
+        }).claude-code;
+    };
+  };
+
+  system.stateVersion = "26.05";
+}

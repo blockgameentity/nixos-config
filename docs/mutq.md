@@ -1,6 +1,7 @@
 # mutq: cargo-mutants on the server, fixes as pull requests
 
-`mutq add OWNER/REPO` on any host queues a job on `desu`. The job:
+`mutq add OWNER/REPO` on any host queues a job on `desu`, which runs it
+itself or hands it to the worker (`hub queue`, docs/hub.md). The job:
 
 1. clones the repo with `gh` (any repo the server's `gh` login can see) and
    branches `mutq/<timestamp>` off the default branch, or `--base BRANCH`;
@@ -8,7 +9,7 @@
    flake has a default one (nextest when `.config/nextest.toml` exists);
 3. runs Claude Code headless on the results: add or strengthen tests for the
    mutants that survived, remove tests that catch nothing, verify per file
-   (prompt: `pkgs/mutq/src/prompt.md` in github.com/blockgameentity/pkgs);
+   (prompt: `src/prompt.md` in github.com/blockgameentity/hub);
 4. runs `cargo mutants` again on the result;
 5. commits, pushes and opens a PR with the before/after counts and Claude's
    summary. The PR is a draft if more mutants survive than before.
@@ -43,7 +44,7 @@ Elsewhere than `desu` each command is forwarded over Tailscale SSH
 ## Repos that need more than the host: profiles
 
 Some repos need another toolchain or running services for their tests.
-`desu.mutq.profiles` (`home/mutq.nix`) lists per-repo settings, first match
+`desu.mutq.profiles` (`home/hub.nix`) lists per-repo settings, first match
 wins: `repos` (`Owner/repo` or `Owner/*`), `dir` (a workspace in a
 subdirectory), extra cargo-mutants `args`, cargo `env`, a `container`, and
 `services`.
@@ -84,7 +85,7 @@ Once, on `desu`:
   passes its token to Nix for private flake inputs.
 - `claude`: log in (already done if Claude Code has been used there).
 
-The queue itself is the `pueued` user service (`home/mutq.nix`), kept running
+The queue itself is the `pueued` user service (`home/hub.nix`), kept running
 without a login by `users.users.desu.linger`. It runs in `user-1000.slice`,
 whose CPU and IO weight is lowered in `hosts/desu/configuration.nix`, so the
 services and CI runners come first under contention.

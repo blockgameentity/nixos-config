@@ -99,21 +99,42 @@
         "ame": [
           "ame"
         ],
+        "hub": "hub",
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1797212096,
-        "narHash": "sha256-dYS/BQ/Yo9fWudDJaa4e+YDf8vkkwAzaPa5uOEP5mdI=",
+        "lastModified": 1797215148,
+        "narHash": "sha256-UAJJAIhyI0pqaSUkOVybg/f/oB7uAB4kWdrEK0sRkwA=",
         "owner": "blockgameentity",
         "repo": "pkgs",
-        "rev": "d72a96670c238396b5906d24e892edb747d53430",
+        "rev": "96dd73e70239223773cf7c3dce088624242f0d42",
         "type": "github"
       },
       "original": {
         "owner": "blockgameentity",
         "repo": "pkgs",
+        "type": "github"
+      }
+    },
+    "disko": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796912355,
+        "narHash": "sha256-wqU68YYaaIq4x24qBe3IrlnOwxrB5DPYrHY2gbDIcWs=",
+        "owner": "nix-community",
+        "repo": "disko",
+        "rev": "e1bafa5eb173b5449fd61e5cb39ec175418fb15e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "disko",
         "type": "github"
       }
     },
@@ -279,6 +300,27 @@
         "owner": "nix-community",
         "ref": "master",
         "repo": "home-manager",
+        "type": "github"
+      }
+    },
+    "hub": {
+      "inputs": {
+        "nixpkgs": [
+          "desu-pkgs",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797215125,
+        "narHash": "sha256-q/8y/spPX+kBMTwPXBVii7uCNLAMpM827iY8w0Du3Xs=",
+        "owner": "blockgameentity",
+        "repo": "hub",
+        "rev": "bf8f738890e2acd94adf866c76a4b62394496525",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "hub",
         "type": "github"
       }
     },
@@ -613,6 +655,7 @@
         "cheesetool": "cheesetool",
         "crane": "crane",
         "desu-pkgs": "desu-pkgs",
+        "disko": "disko",
         "fenix": "fenix",
         "flake-compat": "flake-compat",
         "home-manager": "home-manager_2",

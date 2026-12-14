@@ -68,12 +68,13 @@
   # behind, and Claude Code cannot update itself from the read-only store.
   # Log in once with `claude` (it prints a URL; paste the code back).
   #
-  # This host also runs the mutq queue (home/mutq.nix, docs/mutq.md): pueue as
-  # a user service, kept running without a login by linger below.
-  home-manager.users.${config.desu.primaryUser} = hm: {
+  # This host is the hub (home/hub.nix, docs/hub.md): it keeps the mutq queue
+  # (pueue as a user service, kept running without a login by linger above)
+  # and hands jobs to the worker.
+  home-manager.users.${config.desu.primaryUser} = {
     imports = [ ../../home/claude-code.nix ];
+    desu.hub.role = "hub";
     desu.mutq = {
-      server = true;
       # Repos that need a container toolchain or services (docs/mutq.md).
       profiles = import ./mutq/examwatcher.nix;
       claudePackage =
@@ -82,7 +83,6 @@
           config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
         }).claude-code;
     };
-    home.packages = [ hm.config.desu.mutq.claudePackage ];
     programs.tmux = {
       enable = true;
       mouse = true;
