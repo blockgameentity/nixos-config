@@ -115,5 +115,8 @@ in
     desu.vrcx-0 # VRChat companion; wraps the release AppImage (blockgameentity/pkgs)
     unityhub # with CJK fonts (above)
     cudaPackages.cudatoolkit # nvcc + CUDA libraries for local work
+    # Comics, novels and anime (github.com/medium-gh/scancore), from source:
+    # packages/scancore.nix. Here only, not on the laptop.
+    (callPackage ../packages/scancore.nix { })
   ];
 }
