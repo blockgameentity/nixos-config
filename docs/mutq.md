@@ -14,7 +14,16 @@
    summary. The PR is a draft if more mutants survive than before.
 
 No changes means no PR. A failed job keeps its clone under `~/mutq/work` for
-inspection; a finished one deletes it. The text reports of every job stay in
+inspection; a finished one deletes it.
+
+A failing test does not sink a job by itself. When the unmodified code already
+fails its tests (cargo-mutants exit 4, typically a slow test hitting its
+timeout on a busy server), the run is repeated; tests that fail again are left
+out of that job (`-E "not test(=...)"` for nextest, `--skip` for cargo test),
+at most five of them, and the PR names them. More than five means the branch
+is broken and the job fails as before. After Claude, a failing baseline gets
+one more try; failing twice there means its changes broke the tests. The
+clone is retried three times, a minute apart. The text reports of every job stay in
 `~/mutq/reports`.
 
 ```

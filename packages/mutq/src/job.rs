@@ -4,6 +4,11 @@
 //! The work tree is deleted after a job that finishes (PR opened, or nothing
 //! to change) and kept after one that fails, so it can be inspected. The
 //! reports are copied to ~/mutq/reports either way.
+//!
+//! A job does not die of one bad test run. When the unmutated tree fails its
+//! tests (cargo-mutants exit 4, often a slow test timing out on a busy
+//! server), the baseline runs again; tests that fail again, if there are
+//! only a few, are left out of the job (and the PR says so).
 
 use std::fs;
 use std::path::PathBuf;
@@ -15,6 +20,10 @@ use crate::profile::Profile;
 use crate::runner::{Paths, Runner};
 
 const PROMPT: &str = include_str!("prompt.md");
+
+/// At most this many tests that fail with no mutation are left out of a job;
+/// more than that is a broken branch, not a flaky test.
+const MAX_SKIPPED: usize = 5;
 
 /// What Claude may do without asking, which in print mode means at all.
 /// Read-only shell commands are allowed by Claude Code itself; everything
@@ -84,6 +93,8 @@ struct Job {
     nix_config: String,
     jobs: String,
     runner: Option<Runner>,
+    /// Tests left out: they fail in the unmutated tree, twice.
+    skip: Vec<String>,
 }
 
 pub fn run(repo: &str, base: Option<&str>, scope: Scope) -> Result<()> {
@@ -127,6 +138,7 @@ pub fn run(repo: &str, base: Option<&str>, scope: Scope) -> Result<()> {
         nix_config,
         jobs: std::env::var("MUTQ_JOBS").unwrap_or_else(|_| "4".into()),
         runner: None,
+        skip: Vec::new(),
     };
     let result = job.go(base, &stamp);
     // Containers go before the work tree they mount.
@@ -151,7 +163,22 @@ impl Job {
     fn go(&mut self, base: Option<&str>, stamp: &str) -> Result<()> {
         step(&format!("cloning {}", self.repo));
         let work = self.work.to_str().context("non-UTF-8 work path")?;
-        check(Command::new("gh").args(["repo", "clone", &self.repo, work, "--", "--quiet"]))?;
+        // GitHub has its moments: three tries, a minute apart.
+        let mut tries = 0;
+        loop {
+            let _ = fs::remove_dir_all(&self.work);
+            match check(
+                Command::new("gh").args(["repo", "clone", &self.repo, work, "--", "--quiet"]),
+            ) {
+                Ok(()) => break,
+                Err(e) if tries < 2 => {
+                    tries += 1;
+                    println!("{e:#}; trying again in a minute");
+                    std::thread::sleep(std::time::Duration::from_secs(60));
+                }
+                Err(e) => return Err(e),
+            }
+        }
         if let Some(b) = base {
             check(&mut self.git(&["checkout", "--quiet", b]))?;
         }
@@ -201,7 +228,7 @@ impl Job {
         )?);
 
         step("cargo mutants (before)");
-        let before = self.mutants("before")?;
+        let before = self.before()?;
         println!("{}", before.line());
         if before.missed == 0 && before.caught == 0 {
             step("no viable mutants in scope; nothing to do");
@@ -221,7 +248,15 @@ impl Job {
         println!("{changes}");
 
         step("cargo mutants (after)");
-        let after = self.mutants("after")?;
+        let after = match self.mutants("after")? {
+            Some(c) => c,
+            None => {
+                step("the tests failed with no mutation; running them again");
+                self.mutants("after")?.context(
+                    "the tests fail before any mutation (after), twice: Claude's changes broke them",
+                )?
+            }
+        };
         println!("before: {}\nafter:  {}", before.line(), after.line());
 
         if self.scope.no_pr {
@@ -317,7 +352,9 @@ impl Job {
         a
     }
 
-    fn mutants(&self, label: &str) -> Result<Counts> {
+    /// One cargo-mutants pass. None when the unmutated tree fails its tests
+    /// (exit 4).
+    fn mutants(&self, label: &str) -> Result<Option<Counts>> {
         let out = format!(".mutq/{label}");
         let mut argv: Vec<String> = [
             "mutants", "--jobs", &self.jobs, "--output", &out, "--colors", "never",
@@ -328,6 +365,7 @@ impl Job {
         if let Some((k, n)) = self.scope.shard {
             argv.extend(["--shard".into(), format!("{k}/{n}")]);
         }
+        argv.extend(test_args(self.uses_nextest(), &self.skip));
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let status = self
             .runner()
@@ -338,7 +376,7 @@ impl Job {
         // already fails its tests.
         match status.code() {
             Some(0 | 2 | 3) => {}
-            Some(4) => bail!("the tests fail before any mutation ({label}); fix them first"),
+            Some(4) => return Ok(None),
             _ => bail!("cargo mutants ({label}) failed: {status}"),
         }
         let dir = self.krate.join(&out).join("mutants.out");
@@ -346,12 +384,86 @@ impl Job {
             fs::read_to_string(dir.join(f))
                 .map_or(0, |s| s.lines().filter(|l| !l.is_empty()).count())
         };
-        Ok(Counts {
+        Ok(Some(Counts {
             caught: lines("caught.txt"),
             missed: lines("missed.txt"),
             timeout: lines("timeout.txt"),
             unviable: lines("unviable.txt"),
-        })
+        }))
+    }
+
+    /// The first pass. A failing baseline runs again, to tell a flaky or
+    /// load-sensitive test from a broken one. Tests that fail twice are left
+    /// out of this job; a run that stopped at its first failures may hide
+    /// more, so that repeats while each round names new ones.
+    fn before(&mut self) -> Result<Counts> {
+        if let Some(c) = self.mutants("before")? {
+            return Ok(c);
+        }
+        step(&format!(
+            "the tests failed with no mutation ({}); running them again",
+            names(&self.baseline_failures("before"))
+        ));
+        loop {
+            if let Some(c) = self.mutants("before")? {
+                if self.skip.is_empty() {
+                    println!("they passed the second time: flaky, not broken");
+                }
+                return Ok(c);
+            }
+            let new: Vec<String> = self
+                .baseline_failures("before")
+                .into_iter()
+                .filter(|t| !self.skip.contains(t))
+                .collect();
+            if new.is_empty() {
+                bail!(
+                    "the tests fail before any mutation and the log names no new failing test{}; fix them first",
+                    if self.skip.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" (left out: {})", names(&self.skip))
+                    }
+                );
+            }
+            self.skip.extend(new);
+            if self.skip.len() > MAX_SKIPPED {
+                bail!(
+                    "{} tests fail before any mutation ({}); fix them first",
+                    self.skip.len(),
+                    names(&self.skip)
+                );
+            }
+            step(&format!(
+                "leaving out test(s) that fail twice with no mutation: {}",
+                names(&self.skip)
+            ));
+        }
+    }
+
+    /// The tests a failed baseline names, from cargo-mutants' log.
+    fn baseline_failures(&self, label: &str) -> Vec<String> {
+        let log = self
+            .krate
+            .join(".mutq")
+            .join(label)
+            .join("mutants.out/log/baseline.log");
+        failing_tests(&fs::read_to_string(log).unwrap_or_default())
+    }
+
+    /// Whether cargo-mutants runs nextest for this job (by mutq's choice, the
+    /// profile's args or the repo's mutants.toml).
+    fn uses_nextest(&self) -> bool {
+        let args = self.mutants_args();
+        args.windows(2)
+            .any(|w| w[0] == "--test-tool" && w[1] == "nextest")
+            || args.iter().any(|a| a == "--test-tool=nextest")
+            || fs::read_to_string(self.krate.join(".cargo/mutants.toml")).is_ok_and(|s| {
+                s.lines().any(|l| {
+                    let l = l.replace(' ', "");
+                    l.starts_with("test_tool=") && l.contains("nextest")
+                })
+            })
     }
 
     fn claude(&self, base: &str, branch: &str, before: Counts) -> Result<()> {
@@ -371,19 +483,32 @@ impl Job {
                 self.krate.display()
             )
         };
-        let cargo_note = if self.runner().in_container() {
+        let mut cargo_note = if self.runner().in_container() {
             "`cargo` runs inside the project's build container (same paths, offline: \
              only already-fetched crates are available)."
+                .to_owned()
         } else {
-            "`cargo` runs on the host."
+            "`cargo` runs on the host.".to_owned()
         };
+        if !self.skip.is_empty() {
+            cargo_note.push_str(&format!(
+                " These tests fail on {base} with no mutation and are left out of this job \
+                 (cargo-mutants runs without them): {}. Do not try to fix them.",
+                names(&self.skip)
+            ));
+        }
+        let test_tail: String = test_args(self.uses_nextest(), &self.skip)
+            .iter()
+            .map(|a| format!(" {}", sh_quote(a)))
+            .collect();
         let prompt = PROMPT
             .replace("{repo}", &self.repo)
             .replace("{base}", base)
             .replace("{branch}", branch)
             .replace("{scope}", &scope)
             .replace("{place}", &place)
-            .replace("{cargo_note}", cargo_note)
+            .replace("{cargo_note}", &cargo_note)
+            .replace("{test_args}", &test_tail)
             .replace("{mutants_args}", &extra)
             .replace("{jobs}", &self.jobs)
             .replace("{caught}", &before.caught.to_string())
@@ -451,6 +576,19 @@ impl Job {
             s += "\n**More mutants survive than before**, so this is a draft: a removed test \
                   was catching something.\n";
         }
+        if !self.skip.is_empty() {
+            s += &format!(
+                "\n**Left out:** {} failed on `{base}` with no mutation, twice, so this pass \
+                 ran without {}: `{}`.\n",
+                if self.skip.len() == 1 {
+                    "this test"
+                } else {
+                    "these tests"
+                },
+                if self.skip.len() == 1 { "it" } else { "them" },
+                self.skip.join("`, `")
+            );
+        }
         s += "\n";
         s += summary.trim();
         s += "\n";
@@ -515,6 +653,85 @@ fn check(c: &mut Command) -> Result<()> {
     Ok(())
 }
 
+/// Arguments after cargo-mutants' `--`, for the test tool: leave `skip` out
+/// (exact names).
+fn test_args(nextest: bool, skip: &[String]) -> Vec<String> {
+    if skip.is_empty() {
+        return Vec::new();
+    }
+    let mut v = vec!["--".to_owned()];
+    if nextest {
+        let tests: Vec<String> = skip.iter().map(|t| format!("test(={t})")).collect();
+        v.extend(["-E".to_owned(), format!("not ({})", tests.join(" | "))]);
+    } else {
+        v.extend(["--".to_owned(), "--exact".to_owned()]);
+        for t in skip {
+            v.extend(["--skip".to_owned(), t.clone()]);
+        }
+    }
+    v
+}
+
+/// Tests a test run reports as failed: nextest's FAIL/TIMEOUT/SIG* lines
+/// (`TIMEOUT [ 120.0s] (407/543) crate path::to::test`) and libtest's
+/// `test path::to::test ... FAILED`. In order, each once.
+fn failing_tests(log: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in log.lines() {
+        let l = line.trim();
+        let name = if let Some(rest) = l.strip_prefix("test ") {
+            rest.strip_suffix(" ... FAILED").map(str::to_owned)
+        } else {
+            let l = match l.strip_prefix("TRY ") {
+                Some(r) => r.split_once(' ').map_or("", |(_, r)| r),
+                None => l,
+            };
+            let status = l.split_whitespace().next().unwrap_or("");
+            let failed = matches!(status, "FAIL" | "TIMEOUT" | "ABORT" | "LEAK-FAIL")
+                || status.starts_with("SIG");
+            match (failed, l.split_once(']')) {
+                (true, Some((_, rest))) => {
+                    let rest = rest.trim_start();
+                    let rest = match rest.strip_prefix('(') {
+                        Some(r) => r.split_once(')').map_or("", |(_, r)| r),
+                        None => rest,
+                    };
+                    let words: Vec<&str> = rest.split_whitespace().collect();
+                    (words.len() == 2).then(|| words[1].to_owned())
+                }
+                _ => None,
+            }
+        };
+        if let Some(n) = name
+            && !n.is_empty()
+            && !out.contains(&n)
+        {
+            out.push(n);
+        }
+    }
+    out
+}
+
+fn names(tests: &[String]) -> String {
+    if tests.is_empty() {
+        "no test named".to_owned()
+    } else {
+        tests.join(", ")
+    }
+}
+
+/// A word for a shell command line in the prompt.
+fn sh_quote(s: &str) -> String {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_=.:/,".contains(c))
+    {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
 fn capture(c: &mut Command) -> Result<String> {
     let out = c
         .output()
@@ -527,4 +744,55 @@ fn capture(c: &mut Command) -> Result<String> {
         );
     }
     Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nextest_and_libtest_failures() {
+        let log = "\
+     TIMEOUT [ 120.008s] (407/543) lectica ui::language_tests::no_language_cuts_text
+        PASS [   0.010s] (408/543) lectica ui::ok
+        FAIL [   0.004s] studica-core::tests diff::moves
+  TRY 2 FAIL [   0.004s] studica-core::tests diff::moves
+      SIGSEGV [   1.0s] lectica::bin/lectica crash
+     TIMEOUT [ 120.008s] (407/543) lectica ui::language_tests::no_language_cuts_text
+test parse::rejects_garbage ... FAILED
+test parse::accepts ... ok
+     Summary [ 210.461s] 409/596 tests run: 407 passed (18 slow), 2 timed out, 0 skipped
+";
+        assert_eq!(
+            failing_tests(log),
+            [
+                "ui::language_tests::no_language_cuts_text",
+                "diff::moves",
+                "crash",
+                "parse::rejects_garbage"
+            ]
+        );
+        assert!(failing_tests("test result: ok. 3 passed").is_empty());
+    }
+
+    #[test]
+    fn test_args_per_tool() {
+        assert!(test_args(true, &[]).is_empty());
+        let skip = ["a::b".to_owned(), "c".to_owned()];
+        assert_eq!(
+            test_args(true, &skip),
+            ["--", "-E", "not (test(=a::b) | test(=c))"]
+        );
+        assert_eq!(
+            test_args(false, &skip),
+            ["--", "--", "--exact", "--skip", "a::b", "--skip", "c"]
+        );
+    }
+
+    #[test]
+    fn quoting() {
+        assert_eq!(sh_quote("--skip"), "--skip");
+        assert_eq!(sh_quote("not (test(=a))"), "'not (test(=a))'");
+        assert_eq!(sh_quote("it's"), "'it'\\''s'");
+    }
 }
