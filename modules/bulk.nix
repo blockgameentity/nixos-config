@@ -74,6 +74,11 @@ in
         (name -> device). Mounted read-write at /mnt/bulk/<name>; never formatted.
       '';
     };
+    noCreateBranches = lib.mkOption {
+      type = lib.types.listOf lib.types.path;
+      default = [ ];
+      description = "More branches that only hold what is moved there (=NC): the cloud drives (modules/bulk-cloud.nix).";
+    };
     share = {
       clients = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -99,7 +104,14 @@ in
       ) ([ cfg.hddDevice ] ++ cfg.extraDevices)
     );
     fileSystems = lib.mapAttrs (_: subvolumeMount) cfg.mounts // {
-      ${hddMount} = subvolumeMount "@bulk";
+      ${hddMount} = subvolumeMount "@bulk" // {
+        options = [
+          "subvol=@bulk"
+          "relatime"
+          "compress=zstd:3"
+          "nofail"
+        ];
+      };
     }
     // lib.mapAttrs' (
       name: device:
@@ -107,23 +119,29 @@ in
         inherit device;
         fsType = "btrfs";
         options = [
-          "noatime"
+          # Read times, at most daily: what the cloud tier calls least
+          # recently used.
+          "relatime"
           "compress=zstd:3"
           "nofail"
         ];
       }
     ) cfg.branches
     // {
-      # epmfs: a new file goes to a disk that already has its folder (a
-      # folder's files stay together), the one with the most free space; a new
-      # top-level folder goes to the emptiest disk. Every branch must be
+      # mspmfs: a new file goes to a disk that already has its folder (a
+      # folder's files stay together), the one with the most free space; when
+      # no local disk has it (a folder moved to the cloud), to the one with the
+      # longest part of its path. A new top-level folder goes to the emptiest.
+      # The cloud branches (=NC) never get new files. Every branch must be
       # mounted first: an unmounted one would be an empty directory on the
       # system disk, and files would land there.
       "/srv/bulk" = {
-        device = lib.concatStringsSep ":" ([ hddMount ] ++ branchMounts);
+        device = lib.concatStringsSep ":" (
+          [ hddMount ] ++ branchMounts ++ map (b: "${b}=NC") cfg.noCreateBranches
+        );
         fsType = "fuse.mergerfs";
         options = [
-          "category.create=epmfs"
+          "category.create=mspmfs"
           "minfreespace=50G"
           "moveonenospc=true"
           "fsname=bulk"

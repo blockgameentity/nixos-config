@@ -32,10 +32,16 @@
     # Real origin IP(s), one CIDR per line, never written to git or the Nix store.
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
-  # Deliberate operating policy: no automatic backup service. The optional module
-  # is retained for compatibility and must not be enabled by deployment checks.
-  # Only the planned Vault gets a second copy (docs/storage-plan.md).
-  desu.backup.enable = false;
+  # The sites' data (Authentik, Forgejo, Overleaf, PostgreSQL, ...) stays live
+  # on the NVMe; every night restic copies it, encrypted, into the pool
+  # (/srv/bulk/backups/desu), whose old files then move to the cloud: the
+  # Vault's second, off-site copy (docs/storage-plan.md). The key comes from
+  # `sudo bulk-cloud-setup`.
+  desu.backup = {
+    enable = true;
+    repository = "/srv/bulk/backups/desu";
+  };
+  systemd.services.restic-backups-desu.unitConfig.RequiresMountsFor = [ "/srv/bulk" ];
   # Identity first (Discord -> Authentik -> OIDC for Zipline). Until the
   # data disks are migrated, /srv/storage is a plain directory on the root NVMe;
   # move it to the pool and drop requireStoragePool = false once that exists.
@@ -78,6 +84,18 @@
       "100.91.128.79"
       "100.97.84.3"
     ];
+    # Google Drive, encrypted, as the cold tier (modules/bulk-cloud.nix): old
+    # files from the HDDs move there when a disk passes 85%.
+    cloud = {
+      remotes = {
+        gdrive20.rcPort = 5581;
+        gdrive4.rcPort = 5582;
+      };
+      tierFrom = [
+        "hdd"
+        "cold"
+      ];
+    };
   };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).

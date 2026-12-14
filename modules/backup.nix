@@ -85,6 +85,10 @@ in {
       message = "desu.backup needs either `repository` (with passwordFile) or an environmentFile.";
     }];
 
+    # No key yet (bulk-cloud-setup makes it): skip instead of failing.
+    systemd.services.restic-backups-desu.unitConfig.ConditionPathExists =
+      if usesRepository then cfg.passwordFile else cfg.environmentFile;
+
     services.restic.backups.desu = {
       inherit (cfg) paths exclude;
       initialize = true;

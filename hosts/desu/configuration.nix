@@ -11,6 +11,7 @@
     ../../modules/btrfs.nix
     ../../modules/storage.nix
     ../../modules/bulk.nix
+    ../../modules/bulk-cloud.nix
     ../../modules/hosting.nix
     ../../modules/status.nix
     ../../modules/nix-cache.nix
