@@ -21,6 +21,7 @@ hub wake desktop       # the desktop too (enp3s0; BIOS wake-from-LAN on)
 hub deploy [NODE]      # build the pushed commit there, switch, roll back if it drops off the tailnet
 hub deploy desu --rollback
 hub build -- --release # cargo build with every machine's cores (sccache-dist)
+hub capacity           # what each machine has free for builds right now
 hub logs laptop -f -u attic-upload   # any machine's journal, kept on desu
 hub clip copy / paste  # one clipboard for all machines (Super+Alt+C / V)
 hub send FILE --to laptop            # Taildrop; without --to: a link on i.desu.re
@@ -40,8 +41,9 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
   build servers; `hub build` wakes the worker and a switched-off desktop. The
   scheduler is on desu. Builders, like mutq jobs, run at the lowest priority
   (SCHED_IDLE, nice 19, idle IO): they only get what nothing else wants.
-- The worker builds Nix derivations for the laptop (modules/hub-builder.nix),
-  woken through hub serve; elsewhere `--builders @/etc/nix/hub-machines`.
+- Nix builds go to whichever machines have room (modules/hub-builder.nix):
+  desu, the desktop and the worker build for each other, weighed by what
+  each has free (One build over every machine, below).
 - atuin syncs the shell history through desu (Ctrl-R).
 
 Secrets come from `sudo hub-setup` on desu
@@ -81,10 +83,51 @@ logged in and a load under 0.8. desu wakes it with a magic packet to its MAC
    as desu, and `hub join`. OpenSSH stays for Nix builds (port 2222, one key;
    modules/hub-builder.nix); port 22 can leave the LAN once Tailscale SSH works.
 
-## One compile over every machine
+## One build over every machine
 
-`hub build` runs cargo with sccache-dist: the scheduler on desu hands each
-crate's compile to a free build server (desu, the worker, the desktop) with
-the toolchain it needs, and links locally. Sleeping servers are woken. Nix's
-distributed builds spread whole derivations instead: the worker takes the
-laptop's (modules/hub-builder.nix), the Mac builds for macOS.
+Every machine runs `hub capacity daemon` (modules/hub-builder.nix). Every
+5 s it measures the CPU threads it has free for builds, under its ceiling
+(`modules/hub-nodes.nix`: desu lets the fleet's builds fill 80% of its
+12 threads, the others all of theirs), and reports them to hub serve on
+desu every 15 s. `hub capacity` shows the board; Prometheus on desu has the
+history (`hub_build_free_threads`, in Grafana's Explore).
+
+It measures twice, because the two kinds of build have different places in
+line:
+
+- **Nix builds come first.** They run at normal priority, so idle-priority
+  work (sccache-dist compiles, queue jobs on desu) gives way to them and
+  counts as free. Everything else counts as busy: services, CI, games, and
+  other Nix builds.
+- **sccache-dist compiles take what nothing else wants** (SCHED_IDLE, nice
+  19). Everything counts as busy for them except themselves: the scheduler
+  already counts the jobs it gave out.
+
+Load that takes room away counts within seconds; room comes back over about
+a minute, so a build never lands on a machine that just got busy.
+
+**Nix:** each machine rewrites `/run/hub-capacity/nix-machines`, its builders
+file, every 30 s. A builder gets one job slot per 4 free threads and a speed
+factor of free threads × its `speed` (compile throughput per thread, measured:
+desktop 1.0, desu 0.78, worker about 0.3). Nix gives a build to the builder
+with a free slot and the least load per speed, so the work splits in
+proportion to what each can give; with no free slot anywhere it builds
+locally. `big-parallel` builds (compilers, kernels, browsers) leave a machine
+only for a builder that can give at least half of what it has, so the
+desktop keeps its own big builds while desu takes its small ones. A builder
+with less than one thread free drops out until it has room. The worker is
+listed only on the laptop (`desu.hubBuilder.wakeSleepers`), which wakes it;
+elsewhere it is used only while it is awake anyway. The file is read when a
+`nix build` starts, so a running build keeps the builders it started with.
+
+Builders answer on OpenSSH port 2222, tailnet only, for the `nix-ssh` user
+and the store protocol alone, with the key `hub join` hands out. On desu
+the Nix daemon and the sccache-dist server share hub-builds.slice, whose CPU
+quota (960%) holds them to the 80% however busy the fleet gets.
+
+**sccache-dist (`hub build`):** cargo runs with sccache-dist; the scheduler on
+desu hands each crate's compile to the build server with the lowest jobs per
+CPU, and links locally. Each server offers the CPUs `hub capacity` finds free
+for it, again at every heartbeat (every 10 s; patches/sccache-dist-live-cpus.patch),
+and 0 when it has none, so compiles go where there is room. Sleeping servers
+are woken.

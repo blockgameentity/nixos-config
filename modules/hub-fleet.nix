@@ -35,7 +35,15 @@ let
         # Distributed compiles failed for crates whose `#[path]` walks through a
         # directory none of their inputs is in (libc: `nptl/bits/../../x86/...`):
         # the client now sends those directories too (only the client changes).
-        patches = (old.patches or [ ]) ++ [ ../patches/sccache-dist-traversed-dirs.patch ];
+        #
+        # Live CPUs: a build server offers the scheduler the CPUs in
+        # $SCCACHE_DIST_CPUS_FILE (what `hub capacity` finds free on it, 0 for
+        # none), read at every heartbeat (now every 10s), and the scheduler
+        # takes the new count each time instead of only when a server joins.
+        patches = (old.patches or [ ]) ++ [
+          ../patches/sccache-dist-traversed-dirs.patch
+          ../patches/sccache-dist-live-cpus.patch
+        ];
       });
 
   # sccache-dist configs carry tokens: written at start from root-only files.
@@ -129,9 +137,17 @@ in
           after = [
             "network-online.target"
             "tailscaled.service"
+            "hub-capacity.service"
           ];
-          wants = [ "network-online.target" ];
+          wants = [
+            "network-online.target"
+            "hub-capacity.service"
+          ];
           unitConfig.ConditionPathExists = serverToken;
+          # The CPUs it offers the scheduler: what `hub capacity` finds free
+          # here, at every heartbeat (modules/hub-builder.nix). Without the
+          # file, every CPU.
+          environment.SCCACHE_DIST_CPUS_FILE = "/run/hub-capacity/sccache-cpus";
           path = [
             config.services.tailscale.package
             pkgs.coreutils

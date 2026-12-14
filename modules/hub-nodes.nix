@@ -29,12 +29,27 @@ in
     # Image pushes (scripts/publish-image.sh), around Cloudflare (modules/forgejo.nix).
     registry = "${desu}:5000";
   };
+  # Builds (hub capacity, modules/hub-builder.nix, docs/hub.md):
+  #   nix_builder  builds Nix derivations for the other machines (ssh-ng)
+  #   speed        compile throughput per CPU thread with every thread busy,
+  #                against the desktop's: zstd's lib/*.c with gcc -O2, measured
+  #                2026-12-14 (desktop 0.85 files/s/thread, desu 0.66; the worker
+  #                0.09 under a queue job, about 0.3 when idle, as published
+  #                figures for its A8-7410 agree)
+  #   ceiling      the share of its threads the fleet's builds may fill
+  #   threads      what it offers while asleep, before it has reported
   nodes = {
     desu = {
       ssh = "desu@desu";
       kind = "server";
       queue.group = "mutq";
       builds = true;
+      nix_builder = true;
+      threads = 12;
+      speed = 0.78;
+      # Its services, CI and calls keep a fifth: Nix builds and compiles for
+      # the others never take more than 80% of it (a CPU quota on both).
+      ceiling = 0.8;
     };
     # The old DDR3 box (hosts/worker): runs queue jobs, suspends when idle,
     # woken by the hub (hub wake, hub queue balance, hub build, Nix builds).
@@ -45,6 +60,9 @@ in
       queue.group = "mutq-worker";
       sleeps = true;
       builds = true;
+      nix_builder = true;
+      threads = 4;
+      speed = 0.3;
       mac = "98:ee:cb:4c:21:e4";
       broadcast = "192.168.1.255";
     };
@@ -55,6 +73,9 @@ in
       ssh = "desu@desktop-1";
       kind = "desktop";
       builds = true;
+      nix_builder = true;
+      threads = 28;
+      speed = 1.0;
       mac = "7c:57:58:fd:7c:0f";
       broadcast = "192.168.1.255";
     };
@@ -63,6 +84,9 @@ in
       ssh = "desu@laptop";
       kind = "laptop";
       builds = true;
+      # Not measured (no SSH): a mobile Ryzen (Renoir or Cezanne), about
+      # desu's per thread by published figures.
+      speed = 0.75;
     };
   };
 }

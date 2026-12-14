@@ -1,0 +1,83 @@
+diff --git a/src/bin/sccache-dist/main.rs b/src/bin/sccache-dist/main.rs
+index c56d505..89dbc67 100644
+--- a/src/bin/sccache-dist/main.rs
++++ b/src/bin/sccache-dist/main.rs
+@@ -439,6 +439,10 @@ fn load_weight(job_count: usize, core_count: usize) -> f64 {
+     // not based on hard data but an extrapolation to high core counts of the conventional wisdom
+     // that slightly more jobs than cores achieve the shortest compile time. Which is originally
+     // about local compiles and this is over the network, so be slightly less conservative.
++    // A server that offers no CPUs (all busy with other work) takes no new jobs.
++    if core_count == 0 {
++        return MAX_PER_CORE_LOAD + 1f64;
++    }
+     let cores_plus_slack = core_count + 1 + core_count / 8;
+     // Note >=, not >, because the question is "can we add another job"?
+     if job_count >= cores_plus_slack {
+@@ -607,9 +611,8 @@ impl SchedulerIncoming for Scheduler {
+         num_cpus: usize,
+         job_authorizer: Box<dyn JobAuthorizer>,
+     ) -> Result<HeartbeatServerResult> {
+-        if num_cpus == 0 {
+-            bail!("Invalid number of CPUs (0) specified in heartbeat")
+-        }
++        // 0 CPUs is allowed: the server is up but offers nothing right now
++        // (load_weight keeps jobs away from it).
+ 
+         // LOCKS
+         let mut jobs = self.jobs.lock().unwrap();
+@@ -621,6 +624,8 @@ impl SchedulerIncoming for Scheduler {
+             Some(ref mut details) if details.server_nonce == server_nonce => {
+                 let now = Instant::now();
+                 details.last_seen = now;
++                // What a server offers follows its load: take the new count.
++                details.num_cpus = num_cpus;
+ 
+                 let mut stale_jobs = Vec::new();
+                 for (&job_id, &last_seen) in details.jobs_unclaimed.iter() {
+diff --git a/src/dist/http.rs b/src/dist/http.rs
+index d1e9d1c..33232fb 100644
+--- a/src/dist/http.rs
++++ b/src/dist/http.rs
+@@ -265,10 +265,22 @@ mod server {
+     };
+     use crate::errors::*;
+ 
+-    const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
++    // Every 10s rather than 30s: the CPUs a server offers change with its
++    // load (SCCACHE_DIST_CPUS_FILE), and the scheduler should hear it soon.
++    const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
+     const HEARTBEAT_ERROR_INTERVAL: Duration = Duration::from_secs(10);
+     pub const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(90);
+ 
++    /// The CPUs this server offers the scheduler: the number in the file
++    /// SCCACHE_DIST_CPUS_FILE names, read again at every heartbeat (0: no new
++    /// jobs for now), or every CPU when that is unset or unreadable.
++    fn offered_cpus() -> usize {
++        std::env::var_os("SCCACHE_DIST_CPUS_FILE")
++            .and_then(|path| std::fs::read_to_string(path).ok())
++            .and_then(|text| text.trim().parse().ok())
++            .unwrap_or_else(num_cpus)
++    }
++
+     pub fn bincode_req<T: serde::de::DeserializeOwned + 'static>(
+         req: reqwest::blocking::RequestBuilder,
+     ) -> Result<T> {
+@@ -929,8 +941,8 @@ mod server {
+                 server_nonce,
+                 handler,
+             } = self;
+-            let heartbeat_req = HeartbeatServerHttpRequest {
+-                num_cpus: num_cpus(),
++            let mut heartbeat_req = HeartbeatServerHttpRequest {
++                num_cpus: offered_cpus(),
+                 jwt_key: jwt_key.clone(),
+                 server_nonce,
+                 cert_digest,
+@@ -951,6 +963,7 @@ mod server {
+             thread::spawn(move || {
+                 loop {
+                     trace!(target: "sccache_heartbeat", "Performing heartbeat");
++                    heartbeat_req.num_cpus = offered_cpus();
+                     match bincode_req(
+                         heartbeat_client
+                             .post(heartbeat_url.clone())

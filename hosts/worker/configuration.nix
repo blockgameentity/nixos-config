@@ -50,6 +50,11 @@
     PasswordAuthentication = false;
     KbdInteractiveAuthentication = false;
     PermitRootLogin = "no";
+    # The Nix builds' user (modules/hub-builder.nix), and desu as the fallback.
+    AllowUsers = [
+      "nix-ssh"
+      "desu"
+    ];
   };
 
   # linger: the user manager runs from boot (queue jobs arrive over SSH, but

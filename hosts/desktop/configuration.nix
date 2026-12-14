@@ -69,9 +69,9 @@
   };
 
   # Only the server accepts remote logins, and only through Tailscale SSH.
-  # Workstations retain NixOS's openssh client for connecting to other hosts.
+  # OpenSSH runs here only for Nix builds from the other machines: port 2222,
+  # tailnet only, the nix-ssh user alone (modules/hub-builder.nix).
   services.tailscale.extraUpFlags = [ ];
-  services.openssh.enable = false;
   # Limine instead of systemd-boot; kernels are read straight from /boot.
   boot.loader.limine = {
     enable = true;

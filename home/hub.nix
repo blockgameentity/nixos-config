@@ -38,9 +38,9 @@ let
             null;
         cache_client = osConfig.desu.nixCacheClient.enable or false;
         build_server = osConfig.desu.hubFleet.buildServer or false;
-        # The worker builds Nix for the others (modules/hub-builder.nix).
-        nix_builder =
-          isLinux && nodes.nodes.worker.mac != null && (osConfig.networking.hostName or "") != "worker";
+        # Sends Nix builds to the fleet's builders (modules/hub-builder.nix):
+        # `hub join` fetches their SSH key.
+        nix_builder = isLinux && nodes.nodes ? ${osConfig.networking.hostName or ""};
       };
     }
   );

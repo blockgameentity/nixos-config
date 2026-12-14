@@ -54,7 +54,9 @@
     # are properties of the auth key itself, chosen when it is generated.
     extraUpFlags = [ "--ssh" ];
   };
-  services.openssh.enable = false;
+  # Logins come through Tailscale SSH. OpenSSH runs only for Nix builds from
+  # the other machines: port 2222, tailnet only, the nix-ssh user alone
+  # (modules/hub-builder.nix).
   # linger: the user manager (and the mutq queue in it) runs from boot, not
   # only while somebody is logged in.
   users.users.desu = { isNormalUser = true; extraGroups = [ "wheel" ]; linger = true; };
