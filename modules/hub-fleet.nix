@@ -8,12 +8,12 @@
 #     unit per half hour, with the unit's last log lines;
 #   - sends its journal to desu (`hub logs NODE` reads it there);
 #   - watches its disks (smartd: failing health, bad sectors, heat -> ntfy;
-#     the Scrutiny collector -> the dashboard on desu);
+#     the smartctl exporter -> the disk health on status.desu.re);
 #   - exports metrics for Prometheus on desu (node exporter);
 #   - lets the user receive Taildrop files (`hub send`), as Tailscale operator;
 #   - runs an sccache-dist build server where buildServer is set (`hub build`).
 # desu: the journal collector, the sccache-dist scheduler, the atuin server,
-# and the ports of hub serve (wake, clipboard, alerts -> ntfy) and Scrutiny.
+# and the ports of hub serve (wake, clipboard, alerts -> ntfy).
 {
   config,
   lib,
@@ -110,7 +110,7 @@ in
     disks = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Watch the disks (smartd, the Scrutiny collector). Off in VMs and WSL.";
+      description = "Watch the disks (smartd, the smartctl exporter). Off in VMs and WSL.";
     };
     buildServer = lib.mkOption {
       type = lib.types.bool;
@@ -178,14 +178,13 @@ in
           # checked anyway after 24 skipped checks (about 12 hours).
           defaults.autodetected = "-a -o on -S on -n standby,24,q -s (S/../.././02|L/../../7/04) -W 4,50,60 -m <nomailer> -M exec ${smartdAlert}";
         };
-        # Every disk in one Scrutiny dashboard on desu (modules/disks.nix).
-        services.scrutiny.collector = {
+        # Every disk's SMART data for Prometheus on desu (status.desu.re). It
+        # skips a disk in standby, so the spun-down HDDs stay asleep.
+        services.prometheus.exporters.smartctl = {
           enable = true;
-          settings = {
-            host.id = config.networking.hostName;
-            api.endpoint = "http://${desu}:${toString ports.scrutiny}";
-          };
+          port = ports.smartctl;
         };
+        networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ ports.smartctl ];
       })
 
       # --- hub build: a build server on this machine
@@ -253,7 +252,6 @@ in
       (lib.mkIf isHub {
         networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
           ports.serve
-          ports.scrutiny
           ports.journal
           ports.scheduler
           ports.atuin

@@ -46,8 +46,9 @@ entries:
       name: Zipline
       provider: !KeyOf zipline
       meta_launch_url: https://i.desu.re
-  # status.desu.re (modules/status.nix): Caddy asks the embedded outpost
-  # (forward_auth) before every request; one app, one host (forward_single).
+  # status.desu.re (Grafana, modules/monitoring.nix): Caddy asks the embedded
+  # outpost (forward_auth) before every request; one app, one host
+  # (forward_single). Grafana trusts the X-Authentik-Username it passes on.
   - model: authentik_providers_proxy.proxyprovider
     id: status
     identifiers:
@@ -65,43 +66,24 @@ entries:
       name: Status
       provider: !KeyOf status
       meta_launch_url: https://status.desu.re
-  # grafana.desu.re (modules/monitoring.nix): the same, and Grafana trusts the
-  # X-Authentik-Username the outpost hands Caddy (auth.proxy).
-  - model: authentik_providers_proxy.proxyprovider
-    id: grafana
-    identifiers:
-      name: grafana
-    attrs:
-      mode: forward_single
-      external_host: https://grafana.desu.re
-      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
-      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
-      access_token_validity: hours=24
+  # grafana.desu.re and scrutiny.desu.re were folded into status.desu.re:
+  # their applications and providers are deleted.
   - model: authentik_core.application
+    state: absent
     identifiers:
       slug: grafana
-    attrs:
-      name: Grafana
-      provider: !KeyOf grafana
-      meta_launch_url: https://grafana.desu.re
-  # scrutiny.desu.re (modules/disks.nix): every machine's disks.
   - model: authentik_providers_proxy.proxyprovider
-    id: scrutiny
+    state: absent
     identifiers:
-      name: scrutiny
-    attrs:
-      mode: forward_single
-      external_host: https://scrutiny.desu.re
-      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
-      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
-      access_token_validity: hours=24
+      name: grafana
   - model: authentik_core.application
+    state: absent
     identifiers:
       slug: scrutiny
-    attrs:
-      name: Disks
-      provider: !KeyOf scrutiny
-      meta_launch_url: https://scrutiny.desu.re
+  - model: authentik_providers_proxy.proxyprovider
+    state: absent
+    identifiers:
+      name: scrutiny
   # The embedded outpost serves /outpost.goauthentik.io on 127.0.0.1:9000;
   # it answers only for the proxy providers listed here (all of them: this
   # replaces the list).
@@ -111,5 +93,3 @@ entries:
     attrs:
       providers:
         - !KeyOf status
-        - !KeyOf grafana
-        - !KeyOf scrutiny

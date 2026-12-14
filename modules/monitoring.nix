@@ -1,7 +1,12 @@
-# grafana.desu.re: graphs of every machine (Prometheus + Grafana on desu).
+# status.desu.re: the one page for how everything is doing (Prometheus +
+# Grafana on desu). It opens on the Status dashboard: every site up or down
+# (checked through Cloudflare, and on loopback for the service itself),
+# uptime, which machines are on, and every disk's SMART health. The Node
+# Exporter Full dashboard has each machine's graphs in detail.
 #
-# Every machine runs the node exporter on its tailnet port
-# (modules/hub-fleet.nix); Prometheus on desu scrapes them all over the tailnet
+# Prometheus is the database behind it, with no page of its own: every machine
+# runs the node and smartctl exporters on tailnet ports (modules/hub-fleet.nix),
+# the blackbox exporter here checks the sites, and Prometheus scrapes them all
 # and keeps 90 days. Grafana sits behind the Authentik login (desu.edge
 # forwardAuth, services/authentik/apps.yaml) and trusts the username the
 # outpost passes on, so there is no second login and no password. Everyone it
@@ -22,6 +27,268 @@ let
   port = 3001;
   promPort = 9090;
   host = node: lib.last (lib.splitString "@" node.ssh);
+  nodeAddress =
+    name: node: if name == fleet.hub then "127.0.0.1" else "${host node}.${fleet.tailnet}";
+  blackboxPort = config.services.prometheus.exporters.blackbox.port;
+  sites = lib.filterAttrs (h: _: h != cfg.host) config.desu.edge.proxies;
+  # One probe per site through Cloudflare (does the world reach it) and one on
+  # loopback (is the service running), so a red row says which half broke.
+  probes =
+    lib.mapAttrsToList (h: _: {
+      targets = [ "https://${h}/" ];
+      labels = {
+        site = h;
+        via = "public";
+      };
+    }) sites
+    ++ lib.mapAttrsToList (h: site: {
+      targets = [ "http://127.0.0.1:${toString site.port}/" ];
+      labels = {
+        site = h;
+        via = "local";
+      };
+    }) sites;
+  blackboxConfig = pkgs.writeText "blackbox.yml" (
+    builtins.toJSON {
+      modules = {
+        # Sites behind a login answer a redirect or 401/403 to a stranger: up.
+        # Anything from 500 on, or no answer at all, is down.
+        site = {
+          prober = "http";
+          timeout = "10s";
+          http = {
+            preferred_ip_protocol = "ip4";
+            no_follow_redirects = true;
+            valid_status_codes = [
+              200
+              201
+              204
+              301
+              302
+              303
+              307
+              308
+              401
+              403
+              404
+              405
+            ];
+          };
+        };
+        tcp = {
+          prober = "tcp";
+          timeout = "5s";
+        };
+      };
+    }
+  );
+  probeJob = name: module: configs: {
+    job_name = name;
+    scrape_interval = "1m";
+    metrics_path = "/probe";
+    params.module = [ module ];
+    static_configs = configs;
+    relabel_configs = [
+      {
+        source_labels = [ "__address__" ];
+        target_label = "__param_target";
+      }
+      {
+        source_labels = [ "__param_target" ];
+        target_label = "target";
+      }
+      {
+        target_label = "__address__";
+        replacement = "127.0.0.1:${toString blackboxPort}";
+      }
+    ];
+  };
+  # The Status dashboard, the page status.desu.re opens on.
+  ds = {
+    type = "prometheus";
+    uid = "prometheus";
+  };
+  upDown = up: down: {
+    mappings = [
+      {
+        type = "value";
+        options = {
+          "1" = {
+            text = up;
+            color = "green";
+          };
+          "0" = {
+            text = down;
+            color = if down == "Off" then "text" else "red";
+          };
+        };
+      }
+    ];
+    color.mode = "thresholds";
+    thresholds = {
+      mode = "absolute";
+      steps = [
+        {
+          color = "red";
+          value = null;
+        }
+        {
+          color = "green";
+          value = 1;
+        }
+      ];
+    };
+  };
+  timeline = y: h: title: expr: legend: up: down: {
+    type = "state-timeline";
+    inherit title;
+    datasource = ds;
+    gridPos = {
+      inherit y h;
+      x = 0;
+      w = 24;
+    };
+    targets = [
+      {
+        refId = "A";
+        inherit expr;
+        legendFormat = legend;
+      }
+    ];
+    fieldConfig = {
+      defaults = upDown up down;
+      overrides = [ ];
+    };
+    options = {
+      showValue = "never";
+      mergeValues = true;
+      rowHeight = 0.8;
+      legend.showLegend = false;
+    };
+  };
+  stat = y: x: w: h: title: expr: legend: defaults: {
+    type = "stat";
+    inherit title;
+    datasource = ds;
+    gridPos = {
+      inherit
+        x
+        y
+        w
+        h
+        ;
+    };
+    targets = [
+      {
+        refId = "A";
+        inherit expr;
+        legendFormat = legend;
+        instant = true;
+      }
+    ];
+    fieldConfig = {
+      inherit defaults;
+      overrides = [ ];
+    };
+    options = {
+      reduceOptions = {
+        calcs = [ "lastNotNull" ];
+        values = false;
+      };
+      colorMode = "background";
+      graphMode = "none";
+      textMode = "value_and_name";
+      orientation = "auto";
+    };
+  };
+  statusDashboard = pkgs.writeText "status.json" (
+    builtins.toJSON {
+      uid = "status";
+      title = "Status";
+      schemaVersion = 39;
+      refresh = "1m";
+      time = {
+        from = "now-24h";
+        to = "now";
+      };
+      links = [
+        {
+          title = "Machines in detail";
+          type = "link";
+          url = "/d/rYdddlPWk";
+          icon = "dashboard";
+        }
+      ];
+      panels = [
+        (timeline 0 9 "Sites (through Cloudflare: does the world reach it)"
+          ''probe_success{job="sites", via="public"}''
+          "{{site}}"
+          "Up"
+          "Down"
+        )
+        (stat 9 0 24 4 "Uptime, last 30 days"
+          ''avg_over_time(probe_success{job="sites", via="public"}[30d])''
+          "{{site}}"
+          {
+            unit = "percentunit";
+            decimals = 2;
+            color.mode = "thresholds";
+            thresholds = {
+              mode = "absolute";
+              steps = [
+                {
+                  color = "red";
+                  value = null;
+                }
+                {
+                  color = "orange";
+                  value = 0.99;
+                }
+                {
+                  color = "green";
+                  value = 0.999;
+                }
+              ];
+            };
+          }
+        )
+        (timeline 13 9 "Services on desu (on loopback: is it running)"
+          ''probe_success{job=~"sites|postgres", via="local"}''
+          "{{site}}"
+          "Up"
+          "Down"
+        )
+        (timeline 22 5 "Machines" ''up{job="node"}'' "{{instance}}" "On" "Off")
+        (stat 27 0 12 6 "Disk health (SMART)" "smartctl_device_smart_status" "{{instance}} {{device}}" (
+          upDown "Healthy" "Failing"
+        ))
+        (stat 27 12 12 6 "Disk temperature" ''smartctl_device_temperature{temperature_type="current"}''
+          "{{instance}} {{device}}"
+          {
+            unit = "celsius";
+            color.mode = "thresholds";
+            thresholds = {
+              mode = "absolute";
+              steps = [
+                {
+                  color = "green";
+                  value = null;
+                }
+                {
+                  color = "orange";
+                  value = 50;
+                }
+                {
+                  color = "red";
+                  value = 60;
+                }
+              ];
+            };
+          }
+        )
+      ];
+    }
+  );
   # Node Exporter Full (grafana.com 1860, revision 41), pointed at our
   # Prometheus instead of an import-time input.
   nodeExporterFull = pkgs.runCommand "node-exporter-full.json" { } ''
@@ -35,6 +302,10 @@ let
   '';
   dashboards = pkgs.linkFarm "grafana-dashboards" [
     {
+      name = "status.json";
+      path = statusDashboard;
+    }
+    {
       name = "node-exporter-full.json";
       path = nodeExporterFull;
     }
@@ -42,10 +313,10 @@ let
 in
 {
   options.desu.monitoring = {
-    enable = lib.mkEnableOption "Prometheus + Grafana at grafana.desu.re";
+    enable = lib.mkEnableOption "Prometheus + Grafana at status.desu.re";
     host = lib.mkOption {
       type = lib.types.str;
-      default = "grafana.desu.re";
+      default = "status.desu.re";
     };
   };
 
@@ -60,11 +331,7 @@ in
         {
           job_name = "node";
           static_configs = lib.mapAttrsToList (name: node: {
-            targets = [
-              "${
-                if name == fleet.hub then "127.0.0.1" else "${host node}.${fleet.tailnet}"
-              }:${toString fleet.ports.nodeExporter}"
-            ];
+            targets = [ "${nodeAddress name node}:${toString fleet.ports.nodeExporter}" ];
             labels = {
               instance = name;
               kind = node.kind;
@@ -72,15 +339,40 @@ in
           }) fleet.nodes;
         }
         {
+          job_name = "smartctl";
+          scrape_interval = "5m";
+          static_configs = lib.mapAttrsToList (name: node: {
+            targets = [ "${nodeAddress name node}:${toString fleet.ports.smartctl}" ];
+            labels.instance = name;
+          }) fleet.nodes;
+        }
+        (probeJob "sites" "site" probes)
+        (probeJob "postgres" "tcp" [
+          {
+            targets = [ "127.0.0.1:5432" ];
+            labels = {
+              site = "PostgreSQL";
+              via = "local";
+            };
+          }
+        ])
+        {
           job_name = "prometheus";
           static_configs = [ { targets = [ "127.0.0.1:${toString promPort}" ]; } ];
         }
       ];
     };
 
+    services.prometheus.exporters.blackbox = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      configFile = blackboxConfig;
+    };
+
     services.grafana = {
       enable = true;
       settings = {
+        dashboards.default_home_dashboard_path = "${statusDashboard}";
         server = {
           http_addr = "127.0.0.1";
           http_port = port;
@@ -136,7 +428,9 @@ in
       };
     };
     systemd.services.grafana.unitConfig.ConditionPathExists = "/var/lib/secrets/grafana-secret-key";
-    systemd.services.grafana.serviceConfig.LoadCredential = [ "secret-key:/var/lib/secrets/grafana-secret-key" ];
+    systemd.services.grafana.serviceConfig.LoadCredential = [
+      "secret-key:/var/lib/secrets/grafana-secret-key"
+    ];
 
     desu.edge.proxies.${cfg.host} = {
       inherit port;

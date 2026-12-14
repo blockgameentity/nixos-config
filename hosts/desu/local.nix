@@ -61,13 +61,12 @@
   # Identity first (Discord -> Authentik -> OIDC for Zipline). Until the
   # data disks are migrated, /srv/storage is a plain directory on the root NVMe;
   # move it to the pool and drop requireStoragePool = false once that exists.
-  # status.desu.re: Gatus behind the Authentik login (modules/status.nix).
-  desu.status.enable = true;
   # ntfy.desu.re: alerts and hub notices on the phone (modules/ntfy.nix).
   desu.ntfy.enable = true;
-  # grafana.desu.re: every machine's graphs, behind Authentik (modules/monitoring.nix).
+  # status.desu.re: sites up or down, uptime, machines, disks and every
+  # machine's graphs, behind Authentik (modules/monitoring.nix).
   desu.monitoring.enable = true;
-  # scrutiny.desu.re: every machine's disks; the HDDs spin down (modules/disks.nix).
+  # The HDDs spin down (modules/disks.nix).
   desu.disks.enable = true;
   # vault.desu.re: Vaultwarden (modules/vaultwarden.nix).
   desu.vaultwarden.enable = true;

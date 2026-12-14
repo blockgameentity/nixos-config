@@ -35,8 +35,8 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
   lines, at most once per unit per half hour; so is a failing disk (smartd).
 - Its journal goes to desu (systemd-journal-upload), so `hub logs` works for
   a machine that is off or broken.
-- Prometheus on desu scrapes its node exporter: grafana.desu.re.
-- Its disks report to Scrutiny on desu: scrutiny.desu.re.
+- Prometheus on desu scrapes its node and smartctl exporters: graphs and
+  disk health on status.desu.re.
 - desu, the worker, the desktop and the laptop (plugged in) run sccache-dist
   build servers; `hub build` wakes the worker and a switched-off desktop. The
   scheduler is on desu. Builders, like mutq jobs, run at the lowest priority

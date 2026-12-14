@@ -13,7 +13,7 @@ in
   # Ports on desu, tailnet only (modules/hub-fleet.nix opens them on tailscale0).
   ports = {
     serve = 7480; # hub serve: wake, the shared clipboard, ntfy publishing
-    scrutiny = 8091; # Scrutiny: every machine's disks report here
+    smartctl = 9633; # Prometheus smartctl exporter (every machine with disks)
     journal = 19532; # systemd-journal-remote: every machine's logs
     scheduler = 10600; # sccache-dist scheduler
     buildServer = 10501; # sccache-dist build servers (every builder)
