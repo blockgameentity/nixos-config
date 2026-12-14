@@ -28,9 +28,24 @@
         tokenFile = "/var/lib/secrets/ci-pawchive-downloader-token";
         memoryMiB = 8192;
       };
-    };
-    # Four concurrent 8 GiB VMs on the 48 GiB host leave memory for services.
-    # Real origin IP(s), one CIDR per line, never written to git or the Nix store.
+      # Lectica is public: its own trust = "public" pools. Only its nightly workflow
+      # (pushes to the `nightly` branch) targets them; a fresh VM per job, no caches.
+      # Three pools share the ci-lectica-x64 label, so three of the nightly's five
+      # build jobs run at once (12 vCPUs, 24 GiB; all five would oversubscribe the 12
+      # threads). Release builds (LTO, Android SDK from scratch) need over an hour.
+    } // builtins.listToAttrs (map (name: {
+      inherit name;
+      value = {
+        repository = "O-Blocken/lectica";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-lectica-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-lectica-x64" ];
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+    }) [ "lectica-1" "lectica-2" "lectica-3" ]);
+    # Seven 8 GiB VMs (56 GiB) exceed the 46 GiB host only when every pool is busy at
+    # once; the 32 GiB swap file (desu.memory) absorbs that.
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
   # The sites' data (Authentik, Forgejo, Overleaf, PostgreSQL, ...) stays live
