@@ -113,6 +113,11 @@ in
       type = lib.types.str;
       default = "nix.desu.re";
     };
+    tailnetHost = lib.mkOption {
+      type = lib.types.str;
+      default = "desu.taile365fb.ts.net";
+      description = "desu's tailnet name: the API (uploads) is advertised there.";
+    };
     storage = lib.mkOption {
       type = lib.types.str;
       default = "/srv/attic";
@@ -138,7 +143,11 @@ in
       environmentFile = "/var/lib/secrets/atticd.env";
       settings = {
         listen = "[::]:${toString port}";
-        api-endpoint = "https://${cfg.host}/";
+        # Clients push to whatever the server names as its API, so that is the
+        # tailnet name: uploads through Cloudflare fail past its 100 MB cap
+        # (HTTP 413). Downloads are advertised at nix.desu.re.
+        api-endpoint = "http://${cfg.tailnetHost}:${toString port}/";
+        substituter-endpoint = "https://${cfg.host}/";
         storage = {
           type = "local";
           path = cfg.storage;
@@ -206,7 +215,7 @@ in
         for name in $(nix eval --refresh --json "$flake#packages.x86_64-linux" --apply builtins.attrNames | jq -r '.[]'); do
           echo "== $name"
           if out=$(nix build --no-link --print-out-paths "$flake#packages.x86_64-linux.$name"); then
-            attic push local:desu $out
+            attic push local:desu $out || failed="$failed $name(push)"
           else
             failed="$failed $name"
           fi
