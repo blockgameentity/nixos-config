@@ -40,6 +40,17 @@ let
         default = "";
         description = "Extra Caddy directives for this site, e.g. `header Cache-Control \"no-store\"`.";
       };
+      forwardAuth = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Put the site behind an Authentik login (the embedded outpost on
+          127.0.0.1:9000, a forward-auth proxy provider for this host; see
+          services/authentik/apps.yaml). Everything then runs in one `route`,
+          in the written order: Caddy's default order would run `route` (and
+          forward_auth) before the Cloudflare-only `respond`.
+        '';
+      };
     };
   };
 in
@@ -84,17 +95,47 @@ in
           protocols h1 h2
         }
       '';
-      virtualHosts = lib.mapAttrs (_: site: {
-        extraConfig = ''
-          @notCloudflare not remote_ip ${lib.concatStringsSep " " (v4 ++ v6)}
-          respond @notCloudflare 403
-          ${site.extraConfig}
-          reverse_proxy 127.0.0.1:${toString site.port} {
-            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-          }
-        '';
-      }) config.desu.edge.proxies;
+      virtualHosts = lib.mapAttrs (
+        _: site:
+        let
+          proxy = port: ''
+            reverse_proxy 127.0.0.1:${toString port} {
+              header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+              header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+            }
+          '';
+        in
+        {
+          extraConfig = ''
+            @notCloudflare not remote_ip ${lib.concatStringsSep " " (v4 ++ v6)}
+          ''
+          + (
+            if site.forwardAuth then
+              ''
+                route {
+                  respond @notCloudflare 403
+                  ${site.extraConfig}
+                  @outpost path /outpost.goauthentik.io/*
+                  handle @outpost {
+                    ${proxy 9000}
+                  }
+                  forward_auth 127.0.0.1:9000 {
+                    uri /outpost.goauthentik.io/auth/caddy
+                    header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+                    copy_headers X-Authentik-Username X-Authentik-Email
+                  }
+                  ${proxy site.port}
+                }
+              ''
+            else
+              ''
+                respond @notCloudflare 403
+                ${site.extraConfig}
+                ${proxy site.port}
+              ''
+          );
+        }
+      ) config.desu.edge.proxies;
     };
     desu.edge.proxies = {
       "chat.desu.re".port = 42295;

@@ -6,6 +6,7 @@
   lib,
   pkgs,
   yapfast,
+  lectica,
   proton-rtsp-wayland-ge,
   ...
 }: {
@@ -222,6 +223,8 @@
     pkgs.adwaita-icon-theme
     pkgs.gnome-disk-utility
     pkgs.openssl
+    # Lectica (Studica client); its desktop entry and icons come with it.
+    lectica.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
   # sched_ext scheduler: bpfland as the default, managed by scx_loader (which

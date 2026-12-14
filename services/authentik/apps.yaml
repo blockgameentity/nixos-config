@@ -1,6 +1,6 @@
 version: 1
 metadata:
-  name: OIDC logins for Zipline
+  name: desu apps (Zipline OIDC, status page forward auth)
 # The client secret comes from the Authentik environment file
 # (ZIPLINE_OIDC_CLIENT_SECRET); the same value is in zipline.env on the server.
 entries:
@@ -46,3 +46,31 @@ entries:
       name: Zipline
       provider: !KeyOf zipline
       meta_launch_url: https://i.desu.re
+  # status.desu.re (modules/status.nix): Caddy asks the embedded outpost
+  # (forward_auth) before every request; one app, one host (forward_single).
+  - model: authentik_providers_proxy.proxyprovider
+    id: status
+    identifiers:
+      name: status
+    attrs:
+      mode: forward_single
+      external_host: https://status.desu.re
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      access_token_validity: hours=24
+  - model: authentik_core.application
+    identifiers:
+      slug: status
+    attrs:
+      name: Status
+      provider: !KeyOf status
+      meta_launch_url: https://status.desu.re
+  # The embedded outpost serves /outpost.goauthentik.io on 127.0.0.1:9000;
+  # it answers only for the proxy providers listed here (all of them: this
+  # replaces the list).
+  - model: authentik_outposts.outpost
+    identifiers:
+      managed: goauthentik.io/outposts/embedded
+    attrs:
+      providers:
+        - !KeyOf status

@@ -16,6 +16,7 @@
     ../../modules/btrfs.nix
     ../../modules/memory.nix
     ../../modules/nfs-clients.nix
+    ../../modules/trusted-boot.nix
   ];
 
   networking.hostName = "desktop";
@@ -82,6 +83,12 @@
     '';
   };
   boot.loader.efi.canTouchEfiVariables = true;
+  # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `sudo trusted-boot`).
+  # No PIN: it stays at home, and Limine's enrolled config allows no boot-time
+  # edits. Windows (chainloaded above) is Microsoft-signed, and Microsoft's keys
+  # stay in the firmware. If Windows uses BitLocker with the TPM, have its
+  # recovery key at hand: new Secure Boot keys change what it was sealed to.
+  desu.trustedBoot.enable = true;
   # btrfs housekeeping for the subvolume layout in hardware-configuration.nix.
   desu.btrfs.enable = true;
   # zswap + one swap file on / (modules/memory.nix). Generous: this machine

@@ -14,6 +14,7 @@
     ../../modules/btrfs.nix
     ../../modules/memory.nix
     ../../modules/nfs-clients.nix
+    ../../modules/trusted-boot.nix
   ];
 
   networking.hostName = "laptop";
@@ -138,6 +139,14 @@
     maxGenerations = 10;
   };
   boot.loader.efi.canTouchEfiVariables = true;
+  # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `sudo trusted-boot`).
+  # With a PIN: hibernating on every suspend (above) is there so a stolen laptop
+  # needs more than the lock screen; a TPM that unlocked by itself would undo
+  # that. A short PIN is enough: the TPM locks out guessing.
+  desu.trustedBoot = {
+    enable = true;
+    tpmPin = true;
+  };
   # btrfs scrub/trim for the subvolume layout in hardware-configuration.nix.
   # That file also holds the LUKS device: the whole laptop disk is encrypted
   # except for the ESP, so the store, /home and the swap file are all inside it.

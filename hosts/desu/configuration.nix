@@ -12,6 +12,7 @@
     ../../modules/storage.nix
     ../../modules/bulk.nix
     ../../modules/hosting.nix
+    ../../modules/status.nix
     ../../modules/memory.nix
     ../../modules/maintenance.nix
     ttml.nixosModules.default

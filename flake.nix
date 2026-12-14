@@ -86,6 +86,17 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
+    # Prebuilt nix-index database (weekly), for comma: `, cowsay hi` runs a
+    # program from nixpkgs without installing it; also command-not-found.
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # Lectica: Studica client (Rust, Rune UI), for the workstations. PRIVATE, in
+    # the O-Blocken org like spar, so the same `access-tokens` entry covers it.
+    # No `follows`: its flake pins its own nixpkgs and Rust toolchain
+    # (rust-toolchain.toml via rust-overlay), like yapfast. Built from source.
+    lectica.url = "github:O-Blocken/lectica";
     # Private, and in its own org: needs a second `access-tokens` entry (see above).
     renai.url = "github:desu-renai/renai";
     # Loads packages/invokeai (see `invokeai` in outputs) through that flake's
@@ -126,6 +137,8 @@
       spar,
       cheesetool,
       yapfast,
+      lectica,
+      nix-index-database,
       tsgo,
       renai,
       strata,
@@ -178,6 +191,7 @@
               cheesetool
               chaotic
               yapfast
+              lectica
               tsgo
               renai
               ironbar
@@ -198,6 +212,8 @@
           modules = [
             ./modules/base.nix
             ch.hm.nixosModules.home-manager
+            nix-index-database.nixosModules.nix-index
+            { programs.nix-index-database.comma.enable = true; }
             ./hosts/${hostName}/hardware-configuration.nix
             ./hosts/${hostName}/configuration.nix
             # Record which commit is deployed (`nixos-version --configuration-revision`).

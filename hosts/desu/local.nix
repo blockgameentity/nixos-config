@@ -39,6 +39,8 @@
   # Identity first (Discord -> Authentik -> OIDC for Zipline). Until the
   # data disks are migrated, /srv/storage is a plain directory on the root NVMe;
   # move it to the pool and drop requireStoragePool = false once that exists.
+  # status.desu.re: Gatus behind the Authentik login (modules/status.nix).
+  desu.status.enable = true;
   desu.hosting = {
     requireStoragePool = false;
     authentik = true;
