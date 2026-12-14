@@ -67,7 +67,6 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       example = [
-        "oxicloud.service"
         "zipline.service"
       ];
       description = "Services that must not run or write fallback directories when the pool is absent.";

@@ -1,6 +1,6 @@
 # Single source of truth for the Renai system theme. Values mirror Renai's
 # default TUI palette in crates/renai-tui/src/view/theme/{palette,tokens}.rs.
-{
+rec {
   bg = "#0c0c0c";
   surface = "#141414";
   surfaceRaised = "#1b1b1b";
@@ -31,4 +31,11 @@
     operator = "#9a9a9a";
     punctuation = "#868686";
   };
+
+  # Derived, not new colors: the 16-color terminal table shared by Ghostty, the
+  # Linux console (so the LUKS prompt and Ly too) and Limine's boot menu.
+  ansi = [
+    surface error ok warn info tokens.keyword tokens.attribute fg
+    borderStrong error ok warn info tokens.keyword tokens.attribute fgBright
+  ];
 }

@@ -135,7 +135,7 @@ name = "buttons"
 type = "button"
 class = "power-btn"
 label = "󰌾"
-on_click = "!swaylock -f"
+on_click = "!~/.config/wayfire-scripts/lock.sh -f"
 
 [[end.popup.widgets.widgets]]
 type = "button"
@@ -277,7 +277,7 @@ name = "buttons"
 type = "button"
 class = "power-btn"
 label = "󰌾"
-on_click = "!swaylock -f"
+on_click = "!~/.config/wayfire-scripts/lock.sh -f"
 
 [[monitors.DP-2.end.popup.widgets.widgets]]
 type = "button"

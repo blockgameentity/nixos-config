@@ -45,7 +45,7 @@
   };
   # The prompt config is copied verbatim from ~/.config/starship.toml, so it can
   # still be edited/diffed as plain TOML instead of a Nix attrset.
-  xdg.configFile."starship.toml".source = ./files/starship.toml;
+  xdg.configFile."starship.toml".text = import ../palette-fill.nix (builtins.readFile ./files/starship.toml);
 
   programs.zoxide = {
     enable = true;

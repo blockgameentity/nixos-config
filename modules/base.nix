@@ -9,10 +9,12 @@
   pkgs,
   nixpkgs-nextest,
   lig,
+  ame,
   ...
 }:
 let
   cfg = config.desu;
+  palette = import ../palette.nix;
 in
 {
   options.desu.primaryUser = lib.mkOption {
@@ -39,7 +41,37 @@ in
     console = {
       keyMap = "dk";
       earlySetup = true;
+      # Renai on the virtual consoles. With earlySetup this goes out as vt.default_*
+      # kernel parameters, so the initrd LUKS prompt and Ly (which draws on the
+      # console) get it too. Color 0 is the console background, hence bg rather
+      # than the terminal table's surface.
+      colors = map (lib.removePrefix "#") ([ palette.bg ] ++ builtins.tail palette.ansi);
     };
+
+    # The Limine menu in the same palette, instead of the NixOS wallpaper and
+    # Limine's cyan title. Inert on hosts that do not boot with Limine.
+    boot.loader.limine.style = lib.mkIf config.boot.loader.limine.enable (
+      let
+        rgb = lib.removePrefix "#";
+        eight = cs: lib.concatMapStringsSep ";" rgb cs;
+      in
+      {
+        wallpapers = [ ];
+        backdrop = rgb palette.bg;
+        interface = {
+          branding = "renai";
+          brandingColor = rgb palette.accent;
+          helpColor = rgb palette.muted;
+        };
+        graphicalTerminal = {
+          background = "00" + rgb palette.bg;
+          foreground = rgb palette.fg;
+          brightForeground = rgb palette.fgBright;
+          palette = eight (lib.take 8 palette.ansi);
+          brightPalette = eight (lib.drop 8 palette.ansi);
+        };
+      }
+    );
 
     # Slow down password guessing at the console and over SSH. 3 s per failure
     # turns a four-letter password into days of typing instead of seconds; it is
@@ -96,7 +128,7 @@ in
     home-manager = {
       useGlobalPkgs = true;
       useUserPackages = true;
-      extraSpecialArgs = { inherit nixpkgs-nextest lig; };
+      extraSpecialArgs = { inherit nixpkgs-nextest lig ame; };
       # A pre-existing ~/.config/... file is moved aside instead of failing the
       # activation; delete the *.hm-backup copies once a host looks right.
       backupFileExtension = "hm-backup";

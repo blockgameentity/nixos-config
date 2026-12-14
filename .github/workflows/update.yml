@@ -186,9 +186,9 @@ jobs:
             build: strata.packages.x86_64-linux.default
           - name: crane
           - name: fenix
-          # Zipline and OxiCloud come from this nixpkgs; build both.
+          # Zipline comes from this nixpkgs; build it.
           - name: nixpkgs-apps
-            build: nixpkgs-apps.legacyPackages.x86_64-linux.oxicloud nixpkgs-apps.legacyPackages.x86_64-linux.zipline
+            build: nixpkgs-apps.legacyPackages.x86_64-linux.zipline
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:

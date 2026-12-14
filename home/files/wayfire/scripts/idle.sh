@@ -15,10 +15,14 @@
 # The laptop is recognised by its internal panel: an eDP connector. The desktop
 # has none (both of its GPUs expose only DP/HDMI).
 #
+# Every lock goes through lock.sh (each monitor's wallpaper, blurred). The
+# `lock` handler is what makes `loginctl lock-session`, and so wlogout's Lock
+# button, actually lock.
+#
 # Requires: swayidle, swaylock, wlopm, systemd
 set -euo pipefail
 
-lock='swaylock -f -c 000000'
+lock="$HOME/.config/wayfire-scripts/lock.sh -f"
 
 if compgen -G '/sys/class/drm/card*-eDP-*' >/dev/null; then
     # True when no charger is online. Mains is the barrel/AC adapter; USB* covers
@@ -32,10 +36,12 @@ if compgen -G '/sys/class/drm/card*-eDP-*' >/dev/null; then
         resume "wlopm --on '*'" \
         timeout 500 "$lock" \
         timeout 900 "sh -c '$on_battery' && systemctl hibernate" \
-        before-sleep "$lock"
+        before-sleep "$lock" \
+        lock "$lock"
 else
     exec swayidle -w \
         timeout 500 "$lock" \
         timeout 300 'wlopm --off DP-2' \
-        resume 'wlopm --on DP-2'
+        resume 'wlopm --on DP-2' \
+        lock "$lock"
 fi

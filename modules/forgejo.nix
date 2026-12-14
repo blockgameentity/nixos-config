@@ -1,4 +1,4 @@
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 # Public Forgejo at git.desu.re: anyone can browse public repositories, nobody
 # can sign up. Accounts are created only by the site admin (Site Administration
 # -> User Accounts -> Create, or `forgejo admin user create` below).
@@ -59,4 +59,49 @@ in
   environment.systemPackages = [ config.services.forgejo.package ];
 
   desu.edge.proxies.${domain}.port = port;
+
+  # Pull mirrors of everything on GitHub: services/forgejo/github-mirror.sh
+  # creates the missing ones once a day and keeps their visibility equal to
+  # GitHub's; Forgejo then fetches each mirror every 8 hours by itself. The
+  # owners are public names; the tokens live in /var/lib/secrets/github-mirror/
+  # (root, 0700; see the script header for which files and scopes).
+  systemd.services.github-mirror = {
+    description = "Create Forgejo pull mirrors for every GitHub repository";
+    after = [ "forgejo.service" "network-online.target" ];
+    wants = [ "network-online.target" ];
+    requires = [ "forgejo.service" ];
+    environment = {
+      FORGEJO_API = "http://127.0.0.1:${toString port}/api/v1";
+      MIRROR_OWNERS = lib.concatStringsSep " " [
+        "blockgameentity"
+        "desu-re"
+        "ExamWatcher"
+        "O-Blocken"
+        "desu-renai"
+      ];
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = lib.getExe (pkgs.writeShellApplication {
+        name = "github-mirror";
+        runtimeInputs = with pkgs; [ coreutils curl jq ];
+        text = builtins.readFile ../services/forgejo/github-mirror.sh;
+      });
+      # Every file in the directory becomes credential github-mirror_<file>.
+      LoadCredential = "github-mirror:/var/lib/secrets/github-mirror";
+      DynamicUser = true;
+      PrivateTmp = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      NoNewPrivileges = true;
+    };
+  };
+  systemd.timers.github-mirror = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "daily";
+      RandomizedDelaySec = "1h";
+      Persistent = true;
+    };
+  };
 }

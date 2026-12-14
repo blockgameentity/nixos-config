@@ -17,9 +17,7 @@
   };
   desu.hosting = {
     zipline = true;
-    oxicloud = true;
     authentik = true;
-    webdavTailscale = true;
     nfs = true;
     nfsClients = [ "desktop.example.ts.net" ];
   };

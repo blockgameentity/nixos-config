@@ -38,7 +38,7 @@ Stop the application and database writers. PostgreSQL recovery needs a consisten
 state or a logical dump; copying a live directory is not sufficient. Preserve the existing directory
 and logs before attempted crash recovery. Use the matching PostgreSQL major version, inspect logs,
 and restore a logical dump into a fresh cluster when required. Validate references and application
-queries before reopening uploads. OxiCloud blob rows and blob bytes must be recovered together;
+queries before reopening uploads. Zipline file rows and upload bytes must be recovered together;
 a missing remote/local object is an availability/data-loss error, never silently treated as a deleted file.
 
 ## LUKS or remote-encryption key loss

@@ -19,12 +19,10 @@ let
   };
   storageUnits =
     lib.optional cfg.zipline "zipline"
-    ++ lib.optional cfg.oxicloud "oxicloud"
     ++ lib.optionals cfg.authentik [
       "podman-authentik-server"
       "podman-authentik-worker"
     ]
-    ++ lib.optional cfg.webdavTailscale "oxicloud-tailscale"
     ++ lib.optional cfg.nfs "nfs-server";
   # The Authentik image runs as UID/GID 1000 (its OCI config `User`), which
   # rootful Podman does not remap. Its bind mounts must be usable by that ID.
@@ -58,14 +56,20 @@ in
       description = "Optional explicit PostgreSQL dataDir; null preserves the stable channel's versioned cluster path.";
     };
     zipline = lib.mkEnableOption "Zipline image hosting";
-    oxicloud = lib.mkEnableOption "OxiCloud file hosting";
+    ziplineRoot = lib.mkOption {
+      type = lib.types.path;
+      default = "${config.desu.hosting.storageRoot}/zipline";
+      description = ''
+        Where Zipline keeps uploads and the chunks of uploads in progress (both
+        on one filesystem, so finishing a chunked upload is a rename, not a
+        copy). On desu this is the @zipline subvolume of the growable HDD pool
+        (modules/bulk.nix). Zipline does not start while it is not mounted.
+      '';
+    };
     authentik = lib.mkEnableOption "Authentik identity provider";
     nfs = lib.mkEnableOption "private NFSv4.2 export";
     ziplineEnvironmentFile = secretType // {
       default = "/var/lib/secrets/zipline.env";
-    };
-    oxicloudEnvironmentFile = secretType // {
-      default = "/var/lib/secrets/oxicloud.env";
     };
     authentikEnvironmentFile = secretType // {
       default = "/var/lib/secrets/authentik.env";
@@ -80,11 +84,6 @@ in
       default = "ghcr.io/goauthentik/server@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398";
       description = "Authentik 2026.11.0 multi-architecture registry digest, verified with skopeo.";
     };
-    defaultQuotaBytes = lib.mkOption {
-      type = lib.types.ints.positive;
-      default = 50 * 1024 * 1024 * 1024;
-    };
-    webdavTailscale = lib.mkEnableOption "OxiCloud WebDAV listener on the host's Tailscale interface";
     nfsClients = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -101,13 +100,9 @@ in
       assertions = [
         {
           assertion =
-            (cfg.zipline || cfg.oxicloud || cfg.authentik || cfg.nfs)
+            (cfg.zipline || cfg.authentik || cfg.nfs)
             -> (config.desu.storage.enable || !cfg.requireStoragePool);
           message = "Hosting and NFS require the encrypted storage pool to be explicitly enabled (or desu.hosting.requireStoragePool = false while storageRoot is on the root disk).";
-        }
-        {
-          assertion = cfg.webdavTailscale -> cfg.oxicloud;
-          message = "Tailscale WebDAV requires OxiCloud.";
         }
         {
           assertion = cfg.nfs -> cfg.nfsClients != [ ];
@@ -115,14 +110,9 @@ in
         }
       ];
       desu.storage.serviceUnits = storageUnits;
+      services.postgresql.dataDir = lib.mkIf (cfg.postgresqlRoot != null) cfg.postgresqlRoot;
       desu.edge.proxies = lib.mkMerge [
         (lib.mkIf cfg.zipline { "i.desu.re".port = 3000; })
-        (lib.mkIf cfg.oxicloud {
-          "files.desu.re" = {
-            port = 8086;
-            extraConfig = ''header Cache-Control "no-store"'';
-          };
-        })
         (lib.mkIf cfg.authentik {
           "auth.desu.re" = {
             port = 9000;
@@ -145,12 +135,17 @@ in
           CORE_TRUST_PROXY = "true";
           CORE_TRUSTED_PROXIES = "127.0.0.1";
           DATASOURCE_TYPE = "local";
-          DATASOURCE_LOCAL_DIRECTORY = "${cfg.storageRoot}/zipline/uploads";
-          CORE_TEMP_DIRECTORY = "${cfg.storageRoot}/zipline/tmp";
+          DATASOURCE_LOCAL_DIRECTORY = "${cfg.ziplineRoot}/uploads";
+          CORE_TEMP_DIRECTORY = "${cfg.ziplineRoot}/tmp";
           CHUNKS_ENABLED = "true";
           CHUNKS_SIZE = "64mb";
           CHUNKS_MAX = "95mb";
-          FILES_MAX_FILE_SIZE = "100mb";
+          # Bigger files arrive in CHUNKS_SIZE pieces (Cloudflare caps a request
+          # body at 100 MB). Matches zipline_max in home/files/zipline-upload.sh.
+          # Finishing a chunked upload briefly needs about twice the file's size
+          # free on the pool (ziplineRoot), so this stays near half of it; raise
+          # it as drives are added.
+          FILES_MAX_FILE_SIZE = "500gb";
           FEATURES_USER_REGISTRATION = "false";
           FEATURES_OAUTH_REGISTRATION = "true";
           FEATURES_METRICS_ADMIN_ONLY = "true";
@@ -178,97 +173,17 @@ in
         # connect to the host PostgreSQL socket reliably across the namespace.
         PrivateUsers = lib.mkForce false;
         ReadWritePaths = [
-          "${cfg.storageRoot}/zipline"
+          "${cfg.ziplineRoot}"
           "/var/lib/zipline"
         ];
       };
-      systemd.tmpfiles.rules = [
-        "d ${cfg.storageRoot}/zipline 0700 zipline zipline -"
-        "d ${cfg.storageRoot}/zipline/uploads 0700 zipline zipline -"
-        "d ${cfg.storageRoot}/zipline/tmp 0700 zipline zipline -"
-      ];
-    })
-    (lib.mkIf cfg.oxicloud {
-      services.postgresql.dataDir = lib.mkIf (cfg.postgresqlRoot != null) cfg.postgresqlRoot;
-      users.users.oxicloud = {
-        isSystemUser = true;
-        group = "oxicloud";
-      };
-      users.groups.oxicloud = { };
-      services.postgresql = {
-        enable = true;
-        ensureDatabases = [ "oxicloud" ];
-        ensureUsers = [
-          {
-            name = "oxicloud";
-            ensureDBOwnership = true;
-          }
-        ];
-      };
-      systemd.services.oxicloud = {
-        description = "OxiCloud private file hosting";
-        wantedBy = [ "multi-user.target" ];
-        requires = [ "postgresql.service" ];
-        after = [
-          "postgresql.service"
-          "network-online.target"
-        ];
-        wants = [ "network-online.target" ];
-        environment = {
-          OXICLOUD_SERVER_HOST = "127.0.0.1";
-          OXICLOUD_SERVER_PORT = "8086";
-          OXICLOUD_BASE_URL = "https://files.desu.re";
-          OXICLOUD_DB_CONNECTION_STRING = "postgres:///oxicloud?host=/run/postgresql";
-          OXICLOUD_STORAGE_ENTRIES = "local_main";
-          OXICLOUD_STORAGE_local_main_BACKEND = "local";
-          OXICLOUD_STORAGE_local_main_ROOT_DIR = "${cfg.storageRoot}/oxicloud/blobs";
-          OXICLOUD_TEMP_DIR = "${cfg.storageRoot}/oxicloud/tmp";
-          OXICLOUD_ENABLE_USER_STORAGE_QUOTAS = "true";
-          OXICLOUD_DEFAULT_USER_QUOTA_BYTES = toString cfg.defaultQuotaBytes;
-          OXICLOUD_AUTH_METHODS = "oidc";
-          OXICLOUD_OIDC_ENABLED = "true";
-          OXICLOUD_OIDC_ISSUER_URL = "${oidc "oxicloud"}/";
-          OXICLOUD_OIDC_CLIENT_ID = "oxicloud";
-          OXICLOUD_OIDC_REDIRECT_URI = "https://files.desu.re/api/auth/oidc/callback";
-          OXICLOUD_OIDC_FRONTEND_URL = "https://files.desu.re";
-          OXICLOUD_OIDC_PROVIDER_NAME = "Discord via Authentik";
-          OXICLOUD_OIDC_AUTO_PROVISION = "true";
-          OXICLOUD_OIDC_AUTO_LINK_EMAIL_MATCH = "false";
-          # Authentik group, created by services/authentik/apps.yaml.
-          OXICLOUD_OIDC_ADMIN_GROUPS = "oxicloud-admins";
-          OXICLOUD_ALLOW_EXTERNAL_USERS = "false";
-          OXICLOUD_TRUST_PROXY_CIDR = "127.0.0.1/32";
-        };
-        serviceConfig = {
-          User = "oxicloud";
-          Group = "oxicloud";
-          EnvironmentFile = cfg.oxicloudEnvironmentFile;
-          ExecStart = "${appPkgs.oxicloud}/bin/oxicloud";
-          StateDirectory = "oxicloud";
-          WorkingDirectory = "/var/lib/oxicloud";
-          ReadWritePaths = [
-            "${cfg.storageRoot}/oxicloud"
-            "/var/lib/oxicloud"
-          ];
-          Restart = "on-failure";
-          RestartSec = 10;
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          UMask = "0077";
-        };
-      };
-      systemd.tmpfiles.rules = [
-        "d ${cfg.storageRoot}/oxicloud 0700 oxicloud oxicloud -"
-        "d ${cfg.storageRoot}/oxicloud/blobs 0700 oxicloud oxicloud -"
-        "d ${cfg.storageRoot}/oxicloud/tmp 0700 oxicloud oxicloud -"
+      # Never start on the bare mount point: without the pool, uploads would land
+      # on the root disk and vanish behind the mount later. The directories are
+      # made at start, on the mounted filesystem, not by tmpfiles at boot
+      # (which can run before the pool is unlocked).
+      systemd.services.zipline.unitConfig.RequiresMountsFor = [ cfg.ziplineRoot ];
+      systemd.services.zipline.serviceConfig.ExecStartPre = lib.mkBefore [
+        "+${pkgs.coreutils}/bin/install -d -o zipline -g zipline -m 0700 ${cfg.ziplineRoot} ${cfg.ziplineRoot}/uploads ${cfg.ziplineRoot}/tmp"
       ];
     })
     (lib.mkIf cfg.authentik {
@@ -386,22 +301,6 @@ in
         "d ${cfg.storageRoot}/authentik/certs 0700 ${authentikId} ${authentikId} -"
         "d ${cfg.storageRoot}/authentik/blueprints 0700 ${authentikId} ${authentikId} -"
       ];
-    })
-    (lib.mkIf cfg.webdavTailscale {
-      # `tailscale serve` terminates TLS on the tailnet and forwards to this
-      # loopback-only proxy; the tailnet address and ACL never enter the repo.
-      systemd.services.oxicloud-tailscale = {
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          ExecStart = "${pkgs.caddy}/bin/caddy reverse-proxy --listen 127.0.0.1:8443 --to 127.0.0.1:8086";
-          DynamicUser = true;
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          Restart = "on-failure";
-        };
-      };
     })
     (lib.mkIf cfg.nfs {
 

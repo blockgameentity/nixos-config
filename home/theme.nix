@@ -131,24 +131,7 @@ in
       split-divider-color = p.border;
       unfocused-split-opacity = "0.85";
       window-padding-color = "background";
-      palette = [
-        "0=${p.surface}"
-        "1=${p.error}"
-        "2=${p.ok}"
-        "3=${p.warn}"
-        "4=${p.info}"
-        "5=${t.keyword}"
-        "6=${t.attribute}"
-        "7=${p.fg}"
-        "8=${p.borderStrong}"
-        "9=${p.error}"
-        "10=${p.ok}"
-        "11=${p.warn}"
-        "12=${p.info}"
-        "13=${t.keyword}"
-        "14=${t.attribute}"
-        "15=${p.fgBright}"
-      ];
+      palette = lib.imap0 (i: c: "${toString i}=${c}") p.ansi;
     };
   };
 

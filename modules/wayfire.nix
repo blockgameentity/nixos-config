@@ -28,6 +28,8 @@ let
   wayfire = pkgs.callPackage ../packages/wayfire.nix { };
   ironbarPackage = ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
   strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  palette = import ../palette.nix;
+  ly = style: color: "0x${style}${lib.toUpper (lib.removePrefix "#" color)}";
 
   # This fork carries the Wayfire workspaces backend and the focused module.
 
@@ -102,8 +104,10 @@ in
     # the adw-gtk3-dark theme. Home-manager wraps its libexec binary on PATH as
     # `polkit-gnome-agent`, which is what the [autostart] line starts.
     polkit_gnome
-    swaybg # wallpaper.sh
-    jq # wallpaper.sh and slideshow.sh parse wlr-randr output with it
+    awww # wallpaper daemon with fade transitions; slideshow.sh drives it
+    lutgen # recolors wallpapers to the Renai palette (slideshow.sh)
+    imagemagick # slideshow.sh's blurred lock-screen copies (lock.sh)
+    jq # slideshow.sh parses wlr-randr output, screenshot.sh Zipline's reply
     ironbarPackage
     # ironbar's menu widget draws each category with a full-colour
     # `applications-<category>` icon, which adwaita-icon-theme dropped in 3.x/46.
@@ -195,12 +199,13 @@ in
     # Day-month date and 24-hour time, as LC_TIME=da_DK gives the session.
     settings = {
       clock = "%a %d-%m %H:%M";
-      # Match the session before it starts: neutral near-black and Renai rose.
-      bg = "0x000C0C0C";
-      fg = "0x00D4D4D4";
-      border_fg = "0x00FF4D6D";
-      error_bg = "0x000C0C0C";
-      error_fg = "0x01FF6B6B";
+      # Match the session before it starts, from palette.nix. Ly colors are
+      # 0xSSRRGGBB, where the SS style byte 01 means bold.
+      bg = ly "00" palette.bg;
+      fg = ly "00" palette.fg;
+      border_fg = ly "00" palette.accent;
+      error_bg = ly "00" palette.bg;
+      error_fg = ly "01" palette.error;
       box_title = "renai";
     };
   };

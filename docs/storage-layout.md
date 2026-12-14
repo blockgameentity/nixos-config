@@ -18,7 +18,7 @@ Use one LUKS2 container per data partition, then one multi-device Btrfs filesyst
 unlocked containers, with **RAID1 for data and metadata**. The default `single` system profile is
 appropriate: small system block groups benefit little from another copy, while data and metadata
 retain two copies. The root boot pool stays separate. Use `/srv/storage` for application data and
-`/srv/nfs` for a separate, ordinary NFS export; never export OxiCloud's internal `.blobs` tree.
+`/srv/nfs` for a separate, ordinary NFS export.
 
 Btrfs RAID1 places two copies of each allocated block group on different physical devices. It does
 not make identical whole-disk mirrors. For byte sizes `s`, the optimistic upper bound is:
@@ -86,7 +86,7 @@ desu.storage = {
     { name = "pool-a"; device = "/dev/disk/by-id/ata-REAL_ID-part2"; }
     { name = "pool-b"; device = "/dev/disk/by-id/nvme-REAL_ID-part3"; }
   ];
-  serviceUnits = [ "oxicloud.service" "zipline.service" ];
+  serviceUnits = [ "zipline.service" ];
 };
 ```
 

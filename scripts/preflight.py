@@ -48,7 +48,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--secrets', type=Path, default=Path('/var/lib/secrets'))
     parser.add_argument('--skip-git', action='store_true')
-    parser.add_argument('--hosting', choices=('none', 'zipline', 'oxicloud', 'authentik', 'all'), default='none',
+    parser.add_argument('--hosting', choices=('none', 'zipline', 'authentik', 'all'), default='none',
                         help='also require runtime secrets for explicitly enabled new services')
     args = parser.parse_args()
 
@@ -61,7 +61,6 @@ def main():
         checks.secret(relative)
     hosting_files = {
         'zipline': ['zipline.env'],
-        'oxicloud': ['oxicloud.env'],
         'authentik': ['authentik.env', 'discord-allowlist'],
     }
     selected = [] if args.hosting == 'none' else list(hosting_files) if args.hosting == 'all' else [args.hosting]

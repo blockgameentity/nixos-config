@@ -9,8 +9,8 @@
     # Only the fixed Nextest package is taken from this later revision. Both host
     # channels otherwise stay independent (RUSTSEC-2026-0412).
     nixpkgs-nextest.url = "github:NixOS/nixpkgs/ec6f7c48c75737d92c604970d30250b2611fd2a1";
-    # Server-only application packages. Stable Zipline is marked insecure and
-    # stable OxiCloud predates required auth/storage fixes; the OS stays stable.
+    # Server-only application packages. Stable Zipline is marked insecure; the OS
+    # stays stable.
     nixpkgs-apps.url = "github:NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33";
     # Crane is only here so ironbar builds against one pinned copy (follows).
     crane.url = "github:ipetkov/crane/32daa78aa882b7a43c508d1d5a5ad18a7968d731"; # v0.24.0
@@ -53,6 +53,12 @@
     # Application flakes keep their own service contract; the server does not
     # duplicate container/env/volume definitions. They build against unstable
     # regardless of which channel the host that imports their module runs.
+    # ame, the live wallpaper (docs/ame.md, home/ame.nix): its own repo and
+    # flake, built against this nixpkgs.
+    ame = {
+      url = "github:blockgameentity/ame";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     ttml = {
       url = "github:blockgameentity/ttml-fixer";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -110,6 +116,7 @@
       crane,
       fenix,
       ironbar,
+      ame,
       nix-darwin,
       nixos-wsl,
       home-manager,
@@ -166,6 +173,7 @@
           specialArgs = {
             inherit
               ttml
+              ame
               spar
               cheesetool
               chaotic
@@ -250,6 +258,8 @@
           windows-apps = callPackage ./packages/windows-apps { inherit crane fenix; };
           # `mutq`, the cargo-mutants queue (docs/mutq.md); home/mutq.nix wraps it.
           mutq = callPackage ./packages/mutq { };
+          # `ame`, the live wallpaper (input `ame`, docs/ame.md); home/ame.nix.
+          ame = ame.packages.x86_64-linux.default;
         };
 
       # The workstations and the Mac (`nix develop .#stable` there too).
@@ -369,6 +379,8 @@
           # Windows target. The exe itself builds as packages.windows-apps.
           windows-apps-unit = self.packages.x86_64-linux.windows-apps.tests.unit;
           windows-apps-clippy = self.packages.x86_64-linux.windows-apps.tests.clippy;
+          # ame: real frames rendered on lavapipe (CPU Vulkan), from its flake.
+          ame-frames = ame.checks.x86_64-linux.frames;
           nextest-security =
             let
               nextest = nixpkgs-nextest.legacyPackages.x86_64-linux.cargo-nextest;

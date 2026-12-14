@@ -15,15 +15,19 @@ tokens expire after 7 days). This supersedes `docs/storage-layout.md` where they
 | Area | Where | Holds | Copies |
 | --- | --- | --- | --- |
 | System | NVMe | OS, containers, CI, PostgreSQL | 1 (database dumps go to the Vault) |
-| **Vault** | NVMe, `/srv/storage` | Everything that can't be recreated: Authentik, OxiCloud's store (every account and share), Zipline, Forgejo, Overleaf's MongoDB, the cheesetool reseed key, database dumps | **2**: encrypted restic copy to Google AI Pro every night (planned) |
+| **Vault** | NVMe, `/srv/storage` | Everything that can't be recreated: Authentik, Zipline's database (in PostgreSQL), Forgejo, Overleaf's MongoDB, the cheesetool reseed key, database dumps | **2**: encrypted restic copy to Google AI Pro every night (planned) |
 | **Bulk** | `/srv/bulk`: mergerfs over the HDD (LUKS2 + Btrfs, `/mnt/bulk/hdd`), later Google AI Ultra (rclone crypt) as a second branch | Media, archives, anything replaceable | 1 |
+| **Zipline** | `/srv/zipline`: subvolume `@zipline` on the same HDD pool | Every upload, up to 500 GB a file | 1, until the pool has two drives and is converted to RAID1 |
 
 - Only the Vault has a second copy. A failed HDD loses only what was on the HDD.
-- The Vault must stay smaller than the Pro account's free space; OxiCloud quotas keep it there.
+- The HDD pool grows: `scripts/pool-add-drive.sh` adds a drive to the live Btrfs
+  filesystem (then one line in `desu.bulk.extraDevices`), and both /srv/bulk and
+  /srv/zipline get the space. With two or more drives, convert data to RAID1
+  (`btrfs balance start -dconvert=raid1,soft /mnt/bulk/hdd`) to survive a dead drive.
+- The Vault must stay smaller than the Pro account's free space.
 - Bulk fills the HDD until 50 GB is left, then new files go to the next branch
   (`category.create=ff`, `minfreespace=50G`).
-- OxiCloud uses one storage backend at a time (it can migrate between them, not split), so it
-  stays on the Vault. Bulk is plain files: reach it with Tailscale SSH/SFTP
+- OxiCloud was dropped (2026-12-13); Zipline handles uploads and shares. Bulk is plain files: reach it with Tailscale SSH/SFTP
   (`sshfs desu@desu:/srv/bulk`, or an rclone `sftp` remote).
 - Encryption: LUKS2 on the HDD (key `/var/lib/secrets/bulk-hdd.key`, header backup in the
   operator's secrets folder), rclone crypt (contents and names) on Ultra, restic's own encryption
@@ -43,6 +47,3 @@ HDD never blocks booting.
   locally with a stand-in remote. `rclone serve s3` keeps object metadata only in memory, so after
   it restarts s3backer reads fail with I/O errors, compressed blocks come back undecodable and
   crash recovery refuses to mount.
-- **Google Drive as OxiCloud's store**: OxiCloud stores content-defined chunks of about 256 KiB
-  (`blob_handler.rs`), so 20 TB would be roughly 80 million Drive files. Drive creates about two
-  files per second per account.

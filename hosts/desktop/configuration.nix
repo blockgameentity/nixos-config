@@ -19,6 +19,12 @@
   ];
 
   networking.hostName = "desktop";
+  # desu's NFS share at /mnt/desu (automounted, soft): the wallpaper slideshow
+  # reads its wallpapers/ folder.
+  desu.nfsClient = {
+    enable = true;
+    server = "desu.taile365fb.ts.net";
+  };
 
   # Rootless podman, for scripts/publish-image.sh (builds the TTML and SPAR images and
   # pushes them to the private GHCR) and for the ExamWatcher `ew dev` stack. Not used

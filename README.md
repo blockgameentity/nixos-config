@@ -55,7 +55,7 @@ docs/                      see the table below
 | --- | --- |
 | `docs/storage-plan.md` | **Current** server storage plan: NVMe, Vault (2 copies), Bulk pool (1 copy) |
 | `docs/storage-layout.md`, `docs/storage-migration.md`, `docs/sata-expansion.md`, `docs/storage-recovery.md` | Earlier all-RAID1 design, inventory, controller and recovery procedures (superseded where `storage-plan.md` differs) |
-| `docs/file-hosting.md` | Disabled Zipline/OxiCloud/Authentik/WebDAV/NFS services and external setup |
+| `docs/file-hosting.md` | Zipline, Authentik and NFS services and external setup |
 | `docs/secrets.md` | Storage, reuse and rotation policy for every secret; the one-passphrase decision |
 | `docs/fluxer.md` | Vendored Fluxer bundle: provenance, digests, env keys, upgrade and restore order |
 | `docs/overleaf-upgrade.md` | Mongo 6.0 to 7.0 and Redis 6.2 to 7.4: dump-first rule, no downgrade |

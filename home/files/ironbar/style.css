@@ -11,21 +11,12 @@
  * recoloured from `color`; tray icons are desaturated until hovered so
  * third-party colours do not clash with the rest. Launcher icons keep their
  * colours - they are app identity.
+ *
+ * Colors: home/wayfire.nix appends a :root block of color variables generated
+ * from palette.nix, so this file only refers to them through var().
  */
 
 :root {
-    --bg:          rgba(12, 12, 12, 0.82);   /* #0c0c0c, bar glass */
-    --bg-popup:    rgba(34, 34, 34, 0.97);   /* popups: readable w/o blur */
-    --pill:        rgba(255, 77, 109, 0.06);
-    --pill-hover:  rgba(255, 77, 109, 0.12);
-    --pill-border: rgba(212, 212, 212, 0.08);
-    --fg:          #d4d4d4;
-    --fg-dim:      #8f8f8f;
-    --accent:      #ff4d6d;                  /* Renai rose */
-    --accent-2:    #6aa8ff;                  /* Renai blue */
-    --warn:        #e8c547;
-    --urgent:      #ff6b6b;
-
     --radius:      9px;
     --gap:         6px;
 }
@@ -99,14 +90,14 @@ box, label, button, calendar {
 }
 
 #bar button:active, popover button:active {
-    background-color: rgba(255, 77, 109, 0.20);
+    background-color: var(--press);
 }
 
 /* ---------- menu ---------- */
 
 #bar .menu label {
     font-size: 16px;
-    color: #ff4d6d; /* Renai accent */
+    color: var(--accent);
 }
 
 /* ---------- launcher ---------- */
@@ -206,7 +197,7 @@ box, label, button, calendar {
     margin: 3px 2px 0 0;
     border-radius: 6px;
     background-color: var(--accent);
-    color: #0c0c0c;
+    color: var(--on-accent);
 }
 
 /* ---------- power ---------- */
@@ -226,7 +217,7 @@ popover contents {
     border: 1px solid var(--pill-border);
     border-radius: 12px;
     padding: 0;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 8px 24px var(--shadow);
 }
 
 popover > arrow {
@@ -246,7 +237,7 @@ scale trough {
     min-height: 4px;
     min-width: 4px;
     border-radius: 2px;
-    background-color: rgba(212, 212, 212, 0.15);
+    background-color: var(--track);
 }
 
 scale highlight {
@@ -315,7 +306,7 @@ scale slider {
 
 .popup-clock .calendar .today {
     background-color: var(--accent);
-    color: #0c0c0c;
+    color: var(--on-accent);
     border-radius: 5px;
 }
 
@@ -375,7 +366,7 @@ scale slider {
 }
 
 .popup-power-menu .power-btn.danger:hover {
-    background-color: rgba(255, 107, 107, 0.25);
+    background-color: var(--danger-hover);
 }
 
 .popup-power-menu .power-btn label {

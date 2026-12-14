@@ -234,7 +234,7 @@ may not apply to a newer tag unbent.
 | `packages/wayfire.nix` | wayfire **0.11.0**, built from upstream with PR #3171 applied |
 | `patches/wayfire-3171-transformed-outputs.patch` | upstream fix for defect 1 |
 | `home/files/wayfire/wayfire.ini` | the working config, from the CachyOS install (deviations listed below) |
-| `home/files/wayfire/scripts/` | `outputs.sh` (DSC staging), `clipboard.sh`, `wallpaper.sh`, `slideshow.sh` |
+| `home/files/wayfire/scripts/` | `outputs.sh` (DSC staging), `clipboard.sh`, `slideshow.sh` (awww + lutgen), `screenshot.sh` (incl. Zipline upload) |
 | `home/files/ironbar/config.toml`, `style.css` | the bar, including the per-monitor autohide block |
 | `home/wayfire.nix` | writes the above into `~/.config` |
 | `modules/wayfire.nix` | compositor package, display manager, portals, session tooling |
@@ -266,8 +266,11 @@ Only what could not survive the move:
 - Nothing else. Output sections, keybinds, blur, workspace layout and the ironbar config are as
   they were.
 
-Not committed: `wayfire-scripts/wallpaper.png` (8.3 MiB) and `wallpapers/` (13 MiB) — they are
-selection state, not config. Point `wallpaper.sh` at a real path after the first boot.
+The background is the live wallpaper `ame` ([ame.md](ame.md)) by default, or the image slideshow
+with `desu.wallpaper.engine = "slideshow"` (home/ame.nix); never both.
+
+Not committed: wallpapers. They are selection state, not config, and live in `wallpapers/` on
+desu's NFS share (`/mnt/desu/wallpapers`); `slideshow.sh` recolors them to Renai and caches them.
 
 `home/files/wayfire/wayfire.ini` is installed as a read-only symlink into the Nix store. That is
 deliberate (the repo is the source of truth) and means saving settings from `wcm` will not persist —
@@ -326,9 +329,9 @@ runtime checklist above. Per item:
    (`wayfire-shadows`, `focus-request`) would restore everything this config asks for.
 4. **`wayfire.ini` is read-only.** It is a symlink into the store, so `wcm` saves will not persist.
    Edit the repo instead; switch to `home.activation` copy semantics if in-place editing is wanted.
-5. **Wallpapers.** `wayfire.png` and `wallpapers/` are deliberately not in the repo (21 MiB of
-   selection state). Drop them in `~/.local/share/wayfire/` after the first boot — `wallpaper.sh` and
-   `slideshow.sh` look there first.
+5. **Wallpapers.** Not in the repo. Drop images into `/mnt/desu/wallpapers` (desu's NFS share);
+   `slideshow.sh` recolors each to Renai once, caches it in `~/.cache/renai-wallpapers`, and keeps
+   cycling the cache while the share is unreachable.
 
 ## References
 
