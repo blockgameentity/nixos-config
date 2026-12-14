@@ -1,12 +1,8 @@
 # `sudo hub-setup` on desu: every secret the hub's services need, made once
 # (running it again only fills in what is missing), and the handoff the other
-# machines collect with `hub join`. Nothing here is ever printed except the
-# two things a person has to type somewhere: the ntfy password (the phone
-# app) and, once, where Vaultwarden's invitation went.
+# machines collect with `hub join`. Nothing here is ever printed except,
+# once, where Vaultwarden's invitation went.
 #
-#   ntfy          /var/lib/secrets/ntfy.env (the account + publishing token),
-#                 ~desu/.config/hub/ntfy.token (hub serve publishes with it),
-#                 /var/lib/secrets/ntfy-password (the phone's login)
 #   Grafana       /var/lib/secrets/grafana-secret-key
 #   Vaultwarden   /var/lib/secrets/vaultwarden.env (ADMIN_TOKEN hash) and
 #                 vaultwarden-admin (its plain form); `--invite EMAIL` invites
@@ -77,25 +73,6 @@ let
       as_user() { runuser -u ${user} -- env HOME=${home} "$@"; }
       up() { curl -fsS -o /dev/null --max-time 3 "$1" 2>/dev/null; }
       step() { printf '\n== %s\n' "$*"; }
-
-      step ntfy
-      if [ ! -s $secrets/ntfy.env ]; then
-        pw=$(rnd 24)
-        # shellcheck disable=SC2016 # a literal $2a$ prefix: ntfy wants it
-        hash=$(mkpasswd -m bcrypt -R 10 "$pw" | sed 's/^\$2b\$/$2a$/')
-        token="tk_$(rnd 29)"
-        printf "NTFY_AUTH_USERS='desu:%s:admin'\nNTFY_AUTH_TOKENS='desu:%s:hub-serve'\n" "$hash" "$token" > $secrets/ntfy.env
-        printf '%s\n' "$pw" > $secrets/ntfy-password
-        install -d -m 0700 -o ${user} -g users ${home}/.config ${home}/.config/hub
-        printf '%s\n' "$token" > ${home}/.config/hub/ntfy.token
-        chown ${user}:users ${home}/.config/hub/ntfy.token
-        chmod 0600 ${home}/.config/hub/ntfy.token
-        echo "made the ntfy account. Phone: ntfy app, server https://ntfy.desu.re, user desu,"
-        echo "password: $pw  (also in $secrets/ntfy-password); subscribe to alerts and hub"
-      else
-        echo "ntfy: already set up (password in $secrets/ntfy-password)"
-      fi
-      systemctl try-restart ntfy-sh.service || true
 
       step Grafana
       [ -s $secrets/grafana-secret-key ] || { openssl rand -hex 32 > $secrets/grafana-secret-key; echo "made the secret key"; }

@@ -24,15 +24,14 @@ hub build -- --release # cargo build with every machine's cores (sccache-dist)
 hub logs laptop -f -u attic-upload   # any machine's journal, kept on desu
 hub clip copy / paste  # one clipboard for all machines (Super+Alt+C / V)
 hub send FILE --to laptop            # Taildrop; without --to: a link on i.desu.re
-hub notify "done"      # a push to the phone (ntfy.desu.re, topic hub)
 hub join               # once per machine: its secrets from desu
 hub trusted-boot       # Secure Boot + TPM unlock, one step per run
 ```
 
 ## What every machine does (modules/hub-fleet.nix)
 
-- A failed system unit is pushed to ntfy (topic `alerts`) with its last log
-  lines, at most once per unit per half hour; so is a failing disk (smartd).
+- A failed unit or a failing disk shows on status.desu.re and in its journal;
+  nothing is pushed anywhere.
 - Its journal goes to desu (systemd-journal-upload), so `hub logs` works for
   a machine that is off or broken.
 - Prometheus on desu scrapes its node and smartctl exporters: graphs and
@@ -45,8 +44,7 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
   woken through hub serve; elsewhere `--builders @/etc/nix/hub-machines`.
 - atuin syncs the shell history through desu (Ctrl-R).
 
-Machines never hold the ntfy token: they post to `hub serve` on desu
-(tailnet port 7480), which adds it. Secrets come from `sudo hub-setup` on desu
+Secrets come from `sudo hub-setup` on desu
 (modules/hub-setup.nix) and reach the other machines with `hub join`.
 
 ## The queue across machines

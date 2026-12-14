@@ -12,9 +12,6 @@
 # outpost passes on, so there is no second login and no password. Everyone it
 # lets in sees the dashboards (Viewer); the dashboards come from this
 # repository, not from clicking.
-#
-# ntfy is the other half: Grafana shows how things are going, ntfy tells you
-# when something broke.
 {
   config,
   lib,

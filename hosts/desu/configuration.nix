@@ -14,7 +14,6 @@
     ../../modules/bulk-cloud.nix
     ../../modules/hosting.nix
     ../../modules/nix-cache.nix
-    ../../modules/ntfy.nix
     ../../modules/monitoring.nix
     ../../modules/disks.nix
     ../../modules/vaultwarden.nix

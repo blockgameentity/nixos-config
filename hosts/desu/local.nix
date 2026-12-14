@@ -61,8 +61,14 @@
   # Identity first (Discord -> Authentik -> OIDC for Zipline). Until the
   # data disks are migrated, /srv/storage is a plain directory on the root NVMe;
   # move it to the pool and drop requireStoragePool = false once that exists.
-  # ntfy.desu.re: alerts and hub notices on the phone (modules/ntfy.nix).
-  desu.ntfy.enable = true;
+  # Left over from ntfy (removed 2026-12-14): its data and secrets. Drop once deployed.
+  systemd.tmpfiles.rules = [
+    "R /var/lib/ntfy-sh"
+    "R /var/lib/private/ntfy-sh"
+    "r /var/lib/secrets/ntfy.env"
+    "r /var/lib/secrets/ntfy-password"
+    "r /home/desu/.config/hub/ntfy.token"
+  ];
   # status.desu.re: sites up or down, uptime, machines, disks and every
   # machine's graphs, behind Authentik (modules/monitoring.nix).
   desu.monitoring.enable = true;

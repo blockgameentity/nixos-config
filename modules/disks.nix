@@ -1,6 +1,6 @@
 # Disks on desu: quiet HDDs. Every machine's disk health is on status.desu.re
-# (the smartctl exporters, modules/monitoring.nix); failures themselves are
-# pushed by smartd on that machine (ntfy, `alerts`).
+# (the smartctl exporters, modules/monitoring.nix); smartd on each machine
+# runs the self-tests and logs problems to the journal.
 #
 # - The spinning disks (the WD 1 TB and the Seagate 4 TB of /srv/bulk) spin
 #   down after 30 idle minutes. smartd leaves a sleeping disk asleep. The first

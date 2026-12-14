@@ -12,7 +12,7 @@ in
   hub = "desu";
   # Ports on desu, tailnet only (modules/hub-fleet.nix opens them on tailscale0).
   ports = {
-    serve = 7480; # hub serve: wake, the shared clipboard, ntfy publishing
+    serve = 7480; # hub serve: wake, the shared clipboard
     smartctl = 9633; # Prometheus smartctl exporter (every machine with disks)
     journal = 19532; # systemd-journal-remote: every machine's logs
     scheduler = 10600; # sccache-dist scheduler
@@ -22,7 +22,6 @@ in
   };
   services = {
     serve = "http://${desu}:7480";
-    notify = "http://${desu}:7480/notify"; # hub serve adds the ntfy token
     flake = "github:blockgameentity/nixos-config";
     flake_dir = "/etc/nixos";
     cache = desu;
