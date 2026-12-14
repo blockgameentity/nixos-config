@@ -27,6 +27,8 @@ in
     flake_dir = "/etc/nixos";
     cache = desu;
     build_scheduler = "http://${desu}:10600";
+    # Image pushes (scripts/publish-image.sh), around Cloudflare (modules/forgejo.nix).
+    registry = "${desu}:5000";
   };
   nodes = {
     desu = {

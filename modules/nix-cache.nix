@@ -306,11 +306,12 @@ in
           mk "$admin" admin --pull '*' --push '*' --delete '*' --create-cache '*' \
             --configure-cache '*' --configure-cache-retention '*' --destroy-cache '*'
           mk ${fillToken} nix-cache-fill --pull desu --push desu
-          hand=/home/${config.desu.primaryUser}/attic-handoff
-          install -d -m 0700 -o ${config.desu.primaryUser} -g users "$hand"
+          # Collected by `hub join` on each workstation (modules/hub-setup.nix).
+          hand=/home/${config.desu.primaryUser}/hub-handoff
           for host in desktop laptop; do
-            mk "$hand/$host.token" "$host" --pull workstations --push workstations --pull desu
-            chown ${config.desu.primaryUser}:users "$hand/$host.token"
+            install -d -m 0700 -o ${config.desu.primaryUser} -g users "$hand" "$hand/$host"
+            mk "$hand/$host/attic.token" "$host" --pull workstations --push workstations --pull desu
+            chown ${config.desu.primaryUser}:users "$hand/$host/attic.token"
           done
           export HOME; HOME=$(mktemp -d); trap 'rm -rf "$HOME"' EXIT
           attic login --set-default local ${local} "$(cat "$admin")" >/dev/null
@@ -323,7 +324,7 @@ in
           echo
           echo "public keys:"
           for c in desu workstations; do attic cache info local:$c 2>&1 | grep 'Public Key' || true; done
-          echo "workstation tokens: $hand/{desktop,laptop}.token"
+          echo "workstation tokens: $hand/{desktop,laptop}/attic.token (run 'hub join' there)"
         '';
       })
     ];

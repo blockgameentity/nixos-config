@@ -15,6 +15,11 @@
     ../../modules/hosting.nix
     ../../modules/status.nix
     ../../modules/nix-cache.nix
+    ../../modules/ntfy.nix
+    ../../modules/monitoring.nix
+    ../../modules/disks.nix
+    ../../modules/vaultwarden.nix
+    ../../modules/hub-setup.nix
     ../../modules/memory.nix
     ../../modules/maintenance.nix
     ttml.nixosModules.default

@@ -30,6 +30,9 @@
   boot.loader.efi.canTouchEfiVariables = true;
   desu.btrfs.enable = true;
   desu.memory.swapSizeMiB = 16384;
+  # hub build: an sccache-dist build server, woken for builds (modules/hub-fleet.nix).
+  # It also builds Nix for the others: modules/hub-builder.nix, from base.nix.
+  desu.hubFleet.buildServer = true;
 
   # Reached over Tailscale SSH, like desu. `tailscale up --ssh` once after the
   # install (it prints a login URL). Until that works, OpenSSH on the LAN with

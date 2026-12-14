@@ -7,6 +7,7 @@
   lib,
   pkgs,
   lig,
+  options,
   ...
 }:
 {
@@ -56,6 +57,12 @@
   programs.fzf = {
     enable = true;
     enableFishIntegration = true;
+  }
+  # Ctrl-R belongs to atuin (below); fzf keeps Ctrl-T and Alt-C. Only newer
+  # Home Manager (the unstable hosts) has the option; the stable one's fzf
+  # yields Ctrl-R to atuin anyway, since atuin is sourced later.
+  // lib.optionalAttrs (options.programs.fzf ? historyWidget) {
+    historyWidget.command = "";
   };
 
   # Lig: IDE-style terminal autocomplete popup (works in Ghostty, SSH, etc.).

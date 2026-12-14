@@ -12,6 +12,7 @@ in {
   # (home/darwin.nix).
   imports = [
     ./gui-theme.nix
+    ./firefox.nix # policies and extensions (Linux workstations)
     ./ghostty.nix
     ./zed.nix
     ./claude-code.nix

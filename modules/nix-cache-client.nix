@@ -7,11 +7,11 @@
 #   (attic watch-store), so the other machine downloads it instead of
 #   building it again. Paths cache.nixos.org has are skipped by the server.
 #
-# Once per machine, after desu ran `sudo nix-cache-setup`:
-#   sudo nix-cache-join
-# which collects this machine's token from desu (~/attic-handoff/<host>.token,
-# deleted there afterwards) into /var/lib/secrets. Until then the private cache
-# is skipped (no token) and the upload service does not start.
+# Once per machine, after desu ran `sudo nix-cache-setup` (or `sudo hub-setup`):
+#   hub join
+# which collects this machine's token from desu (~/hub-handoff/<host>/attic.token)
+# into /var/lib/secrets, along with the rest of its secrets. Until then the
+# private cache is skipped (no token) and the upload service does not start.
 {
   config,
   lib,
@@ -23,7 +23,6 @@ let
   server = "http://${cfg.server}:8099";
   tokenFile = "/var/lib/secrets/attic-push.token";
   netrcFile = "/var/lib/secrets/attic-netrc";
-  host = config.networking.hostName;
 in
 {
   options.desu.nixCacheClient = {
@@ -81,36 +80,6 @@ in
       '';
     };
 
-    environment.systemPackages = [
-      pkgs.attic-client
-      (pkgs.writeShellApplication {
-        name = "nix-cache-join";
-        runtimeInputs = [
-          pkgs.coreutils
-          config.services.tailscale.package
-          config.systemd.package
-          pkgs.sudo
-        ];
-        text = ''
-          [ "$(id -u)" = 0 ] || { echo "run it with sudo" >&2; exit 1; }
-          user=''${SUDO_USER:-${config.desu.primaryUser}}
-          tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
-          # As the invoking user: Tailscale SSH knows them, not root.
-          # The redirect is meant to stay root's: the token lands in a root-only file.
-          # shellcheck disable=SC2024
-          if ! sudo -u "$user" tailscale ssh desu@${lib.head (lib.splitString "." cfg.server)} "cat ~/attic-handoff/${host}.token" > "$tmp" || [ ! -s "$tmp" ]; then
-            echo "no token for ${host} on desu (~/attic-handoff/${host}.token): run 'sudo nix-cache-setup' there first" >&2
-            exit 1
-          fi
-          install -d -m 0700 /var/lib/secrets
-          install -m 0600 "$tmp" ${tokenFile}
-          (umask 077; printf 'machine %s\npassword %s\n' ${cfg.server} "$(cat "$tmp")" > ${netrcFile})
-          sudo -u "$user" tailscale ssh desu@${lib.head (lib.splitString "." cfg.server)} "rm -f ~/attic-handoff/${host}.token; rmdir ~/attic-handoff 2>/dev/null; true"
-          systemctl restart attic-upload.service
-          systemctl --no-pager --lines=3 status attic-upload.service || true
-          echo "joined: substitutes from both caches, uploads new builds to workstations"
-        '';
-      })
-    ];
+    environment.systemPackages = [ pkgs.attic-client ];
   };
 }

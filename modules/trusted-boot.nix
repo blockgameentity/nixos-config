@@ -8,7 +8,8 @@
 # so the kernels need no signature of their own and nothing can be edited at
 # boot. The initrd tries the TPM before asking for the passphrase.
 #
-# Staged half: `sudo trusted-boot`, run once per step; it works out where the
+# Staged half: `hub trusted-boot` (github.com/blockgameentity/hub; it asks for
+# sudo itself), run once per step; it works out where the
 # machine is:
 #   1. keys exist but are not in the firmware -> reboot into the firmware,
 #      reset Secure Boot to Setup Mode (delete/clear the keys), boot NixOS,
@@ -22,44 +23,6 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.desu.trustedBoot;
-  device = config.boot.initrd.luks.devices.cryptroot.device;
-  trusted-boot = pkgs.writeShellApplication {
-    name = "trusted-boot";
-    runtimeInputs = [ pkgs.sbctl pkgs.jq pkgs.cryptsetup config.systemd.package ];
-    text = ''
-      if [ "$(id -u)" != 0 ]; then echo "run it with sudo" >&2; exit 1; fi
-      if [ ! -d /var/lib/sbctl/keys ]; then
-        echo "No Secure Boot keys yet: switch to the configuration first (the bootloader install makes them)." >&2
-        exit 1
-      fi
-      st=$(sbctl status --json)
-      setup=$(jq -r .setup_mode <<<"$st")
-      sb=$(jq -r .secure_boot <<<"$st")
-      if [ "$sb" != true ]; then
-        if [ "$setup" = true ]; then
-          echo "Setup Mode: enrolling our keys with Microsoft's and the firmware's built-in ones."
-          sbctl enroll-keys --microsoft --firmware-builtin
-          sbctl verify || true
-          echo
-          echo "Done. Reboot into the firmware and turn Secure Boot on, then run 'sudo trusted-boot' again."
-        else
-          echo "Secure Boot is off and the firmware is not in Setup Mode."
-          echo "Reboot into the firmware (systemctl reboot --firmware-setup), reset Secure Boot"
-          echo "to Setup Mode (clear/delete the platform keys), boot NixOS and run this again."
-        fi
-        exit 0
-      fi
-      echo "Secure Boot is on."
-      if systemd-cryptenroll ${device} 2>/dev/null | grep -q tpm2; then
-        echo "The disk key is already sealed to the TPM. To redo it:"
-        echo "  sudo systemd-cryptenroll --wipe-slot=tpm2 ${device}; sudo trusted-boot"
-        exit 0
-      fi
-      echo "Sealing the disk key to the TPM (PCR 7${lib.optionalString cfg.tpmPin ", with a PIN"}). It asks for the current passphrase."
-      systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 ${lib.optionalString cfg.tpmPin "--tpm2-with-pin=yes"} ${device}
-      echo "Done: next boot unlocks ${if cfg.tpmPin then "with the PIN" else "on its own"}. The passphrase still works."
-    '';
-  };
 in {
   options.desu.trustedBoot = {
     enable = lib.mkEnableOption "Secure Boot (Limine + sbctl) and TPM2 unlock of cryptroot";
@@ -83,6 +46,7 @@ in {
     boot.initrd.luks.devices.cryptroot.crypttabExtraOpts = [ "tpm2-device=auto" ];
     boot.initrd.systemd.tpm2.enable = true;
     security.tpm2.enable = true;
-    environment.systemPackages = [ pkgs.sbctl trusted-boot ];
+    # `hub trusted-boot` (the staged half) calls sbctl and systemd-cryptenroll.
+    environment.systemPackages = [ pkgs.sbctl ];
   };
 }

@@ -17,6 +17,13 @@ let
   palette = import ../palette.nix;
 in
 {
+  # Every machine is part of the fleet (docs/hub.md): failure alerts, logs on
+  # desu, metrics, disk health, hub build and Nix builds on the worker.
+  imports = [
+    ./hub-fleet.nix
+    ./hub-builder.nix
+  ];
+
   options.desu.primaryUser = lib.mkOption {
     type = lib.types.str;
     default = "desu";

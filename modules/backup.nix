@@ -52,6 +52,10 @@ in {
         "/srv/spar"
         "/var/lib/ttml-fixer"
         "/var/lib/forgejo"
+        # Vaultwarden: its data, and the consistent SQLite copy it makes each
+        # night (modules/vaultwarden.nix).
+        "/var/lib/vaultwarden"
+        "/var/backup/vaultwarden"
         # Fluxer's databases live in Docker volumes. The bundle in services/fluxer is
         # upstream's, so the project name `fluxer` still yields these prefixes; verify the
         # exact names with `docker volume ls` on the migrated host before trusting them.

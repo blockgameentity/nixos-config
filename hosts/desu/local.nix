@@ -47,6 +47,17 @@
   # move it to the pool and drop requireStoragePool = false once that exists.
   # status.desu.re: Gatus behind the Authentik login (modules/status.nix).
   desu.status.enable = true;
+  # ntfy.desu.re: alerts and hub notices on the phone (modules/ntfy.nix).
+  desu.ntfy.enable = true;
+  # grafana.desu.re: every machine's graphs, behind Authentik (modules/monitoring.nix).
+  desu.monitoring.enable = true;
+  # scrutiny.desu.re: every machine's disks; the HDDs spin down (modules/disks.nix).
+  desu.disks.enable = true;
+  # vault.desu.re: Vaultwarden (modules/vaultwarden.nix).
+  desu.vaultwarden.enable = true;
+  # hub build: this machine compiles for the others too (modules/hub-fleet.nix).
+  desu.hubFleet.buildServer = true;
+  # The secrets of all of the above: `sudo hub-setup` (modules/hub-setup.nix).
   # nix.desu.re: the binary cache (modules/nix-cache.nix; once: sudo nix-cache-setup).
   desu.nixCache.enable = true;
   desu.hosting = {

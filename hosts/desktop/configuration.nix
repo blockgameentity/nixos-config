@@ -86,16 +86,26 @@
   };
   boot.loader.efi.canTouchEfiVariables = true;
   # nix.desu.re: substitute from both caches, upload builds to the private
-  # one (modules/nix-cache-client.nix; once: sudo nix-cache-join).
+  # one (modules/nix-cache-client.nix; once: hub join).
   desu.nixCacheClient.enable = true;
   # desu's /srv/bulk (all the bulk disks as one folder) at /srv/bulk here,
   # over NFS (modules/bulk-client.nix).
-  # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `sudo trusted-boot`).
+  # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `hub trusted-boot`).
   # No PIN: it stays at home, and Limine's enrolled config allows no boot-time
   # edits. Windows (chainloaded above) is Microsoft-signed, and Microsoft's keys
   # stay in the firmware. If Windows uses BitLocker with the TPM, have its
   # recovery key at hand: new Secure Boot keys change what it was sealed to.
   desu.trustedBoot.enable = true;
+  # hub build: the 14700K compiles for the other machines too, at low
+  # priority (modules/hub-fleet.nix; its token comes with `hub join`).
+  desu.hubFleet.buildServer = true;
+  # `hub wake desktop` from anywhere: desu sends the magic packet to this NIC
+  # (its MAC is in modules/hub-nodes.nix). The BIOS must allow waking from
+  # PCIe/LAN as well (ErP/deep sleep off).
+  networking.interfaces.enp3s0.wakeOnLan = {
+    enable = true;
+    policy = [ "magic" ];
+  };
   # btrfs housekeeping for the subvolume layout in hardware-configuration.nix.
   desu.btrfs.enable = true;
   # zswap + one swap file on / (modules/memory.nix). Generous: this machine

@@ -92,5 +92,7 @@ in
 
   # Every host in this repo keeps the same stateVersion; change it only for a
   # deliberate release upgrade.
+  # No disks of its own to watch (WSL's virtual disk), and no SMART behind it.
+  desu.hubFleet.disks = false;
   system.stateVersion = "26.05";
 }

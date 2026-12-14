@@ -142,11 +142,14 @@
   };
   boot.loader.efi.canTouchEfiVariables = true;
   # nix.desu.re: substitute from both caches, upload builds to the private
-  # one (modules/nix-cache-client.nix; once: sudo nix-cache-join).
+  # one (modules/nix-cache-client.nix; once: hub join).
   desu.nixCacheClient.enable = true;
+  # Nix builds go to the worker by default, woken for them (modules/hub-builder.nix;
+  # inert until the worker is installed). Its key comes with `hub join`.
+  desu.hubBuilder.useWorker = true;
   # desu's /srv/bulk (all the bulk disks as one folder) at /srv/bulk here,
   # over NFS (modules/bulk-client.nix).
-  # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `sudo trusted-boot`).
+  # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `hub trusted-boot`).
   # With a PIN: hibernating on every suspend (above) is there so a stolen laptop
   # needs more than the lock screen; a TPM that unlocked by itself would undo
   # that. A short PIN is enough: the TPM locks out guessing.
