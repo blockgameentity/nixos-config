@@ -14,6 +14,7 @@
     ../../modules/btrfs.nix
     ../../modules/memory.nix
     ../../modules/nfs-clients.nix
+    ../../modules/bulk-client.nix
     ../../modules/trusted-boot.nix
     ../../modules/nix-cache-client.nix
   ];
@@ -143,6 +144,8 @@
   # nix.desu.re: substitute from both caches, upload builds to the private
   # one (modules/nix-cache-client.nix; once: sudo nix-cache-join).
   desu.nixCacheClient.enable = true;
+  # desu's /srv/bulk (all the bulk disks as one folder) at /srv/bulk here,
+  # over NFS (modules/bulk-client.nix).
   # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `sudo trusted-boot`).
   # With a PIN: hibernating on every suspend (above) is there so a stolen laptop
   # needs more than the lock screen; a TPM that unlocked by itself would undo

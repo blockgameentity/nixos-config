@@ -7,6 +7,13 @@
 #   @zipline  Zipline's uploads (desu.hosting.ziplineRoot), via `mounts`
 # One copy of everything: with several drives, losing one loses the files that
 # had data on it, until the pool is converted to RAID1 (see the script).
+#
+# `branches`: whole disks that keep their own filesystem (and the files already
+# on them) and join /srv/bulk as more mergerfs branches. Each mounts at
+# /mnt/bulk/<name>. A disk that dies takes only its own files with it.
+#
+# `share`: /srv/bulk over NFSv4 to the tailnet addresses listed, mounted at
+# the same path on the workstations (modules/bulk-client.nix).
 # scripts/bulk-setup.sh created the disk; this module only unlocks and mounts,
 # and never formats anything.
 {
@@ -18,6 +25,7 @@
 let
   cfg = config.desu.bulk;
   hddMount = "/mnt/bulk/hdd";
+  branchMounts = lib.mapAttrsToList (name: _: "/mnt/bulk/${name}") cfg.branches;
   # The first member keeps the name it was created with; later ones count up.
   mapperName = i: if i == 0 then "bulk-hdd" else "bulk-${toString (i + 1)}";
   subvolumeMount = subvol: {
@@ -57,6 +65,22 @@ in
       default = "/var/lib/secrets/bulk-hdd.key";
       description = "Root-only key file that unlocks the HDD.";
     };
+    branches = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.strMatching "/dev/disk/by-(uuid|id)/[^/]+");
+      default = { };
+      example = { cold = "/dev/disk/by-uuid/..."; };
+      description = ''
+        Disks with their own Btrfs filesystem that join /srv/bulk as they are
+        (name -> device). Mounted read-write at /mnt/bulk/<name>; never formatted.
+      '';
+    };
+    share = {
+      clients = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Tailnet addresses that may mount /srv/bulk over NFSv4.";
+      };
+    };
     owner = lib.mkOption {
       type = lib.types.str;
       default = "desu";
@@ -76,23 +100,62 @@ in
     );
     fileSystems = lib.mapAttrs (_: subvolumeMount) cfg.mounts // {
       ${hddMount} = subvolumeMount "@bulk";
-      # ff with minfreespace: new files land on the first branch until it is
-      # nearly full, then on the next one (Ultra, once it is added).
+    }
+    // lib.mapAttrs' (
+      name: device:
+      lib.nameValuePair "/mnt/bulk/${name}" {
+        inherit device;
+        fsType = "btrfs";
+        options = [
+          "noatime"
+          "compress=zstd:3"
+          "nofail"
+        ];
+      }
+    ) cfg.branches
+    // {
+      # epmfs: a new file goes to a disk that already has its folder (a
+      # folder's files stay together), the one with the most free space; a new
+      # top-level folder goes to the emptiest disk. Every branch must be
+      # mounted first: an unmounted one would be an empty directory on the
+      # system disk, and files would land there.
       "/srv/bulk" = {
-        device = hddMount;
+        device = lib.concatStringsSep ":" ([ hddMount ] ++ branchMounts);
         fsType = "fuse.mergerfs";
         options = [
-          "category.create=ff"
+          "category.create=epmfs"
           "minfreespace=50G"
           "moveonenospc=true"
           "fsname=bulk"
           "allow_other"
           "nofail"
-          "x-systemd.requires-mounts-for=${hddMount}"
-        ];
+          # Stable inode numbers, for NFS clients.
+          "noforget"
+          "inodecalc=path-hash"
+        ]
+        ++ map (m: "x-systemd.requires-mounts-for=${m}") ([ hddMount ] ++ branchMounts);
       };
     };
     system.fsPackages = [ pkgs.mergerfs ];
+
+    # /srv/bulk over NFSv4, to the listed tailnet addresses only. Not without
+    # the pool: an unmounted /srv/bulk would export the system disk's empty
+    # directory.
+    services.nfs.server = lib.mkIf (cfg.share.clients != [ ]) {
+      enable = true;
+      exports = ''
+        /srv/bulk ${
+          lib.concatMapStringsSep " " (
+            c: "${c}(rw,sync,no_subtree_check,fsid=1,root_squash)"
+          ) cfg.share.clients
+        }
+      '';
+    };
+    services.nfs.settings.nfsd.vers3 = lib.mkIf (cfg.share.clients != [ ]) false;
+    systemd.services.nfs-server.unitConfig.RequiresMountsFor = lib.mkIf (cfg.share.clients != [ ]) [
+      "/srv/bulk"
+    ];
+    networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf (cfg.share.clients != [ ]) [ 2049 ];
     environment.systemPackages = [ pkgs.mergerfs ];
     # Scrub (modules/btrfs.nix) already covers every Btrfs filesystem in
     # fileSystems; the HDD gets no fstrim, which is harmless.
