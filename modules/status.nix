@@ -9,12 +9,17 @@
 let
   cfg = config.desu.status;
   port = 8085;
-  # Sites behind a login answer 302 to a stranger; anything under 500 is up.
+  # Sites behind a login answer 302 to a stranger; anything under 500 is up,
+  # provided there was an answer: a failed DNS lookup or connection has status 0.
   sites = lib.filterAttrs (host: _: host != cfg.host) config.desu.edge.proxies;
   check = group: name: url: {
     inherit name group url;
     interval = "1m";
-    conditions = [ "[STATUS] < 500" "[RESPONSE_TIME] < 5000" ];
+    conditions = [
+      "[CONNECTED] == true"
+      "[STATUS] < 500"
+      "[RESPONSE_TIME] < 5000"
+    ];
   };
 in
 {
