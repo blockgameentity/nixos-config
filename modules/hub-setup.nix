@@ -71,7 +71,9 @@ let
       install -d -m 0710 -g caddy "$secrets"
       hand=${home}/hub-handoff
       install -d -m 0700 -o ${user} -g users "$hand" "$hand/all" "$hand/desktop" "$hand/laptop" "$hand/worker"
-      rnd() { tr -dc 'a-z0-9' </dev/urandom | head -c "$1"; }
+      # Lowercase hex of a fixed length: no pipe for pipefail to trip on
+      # (tr | head dies of SIGPIPE).
+      rnd() { local s; s=$(openssl rand -hex "$1"); printf '%s' "''${s:0:$1}"; }
       as_user() { runuser -u ${user} -- env HOME=${home} "$@"; }
       up() { curl -fsS -o /dev/null --max-time 3 "$1" 2>/dev/null; }
       step() { printf '\n== %s\n' "$*"; }
