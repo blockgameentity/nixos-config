@@ -14,7 +14,8 @@ page is how this flake uses it.
   default `"ame"`); `"slideshow"` goes back to images (`slideshow.sh`).
   `home/wayfire.nix` points Wayfire's background at whichever is chosen.
 - **Config.** `home/ame.nix` writes `~/.config/ame/config.toml`: fps 24, the
-  palette from `palette.nix` (the accent is the moon and the roses), and the
+  palette from `palette.nix` (the accent is the moon and the roses; blush,
+  the tokens' `constant`, is the night sun, which `sun = true` turns on), and the
   desk: each monitor's position, size and physical size in mm, which is what
   makes the panorama line up across DP-3, DP-2 and HDMI-A-2.
 - **Laptop.** On the PRIME laptop the config sets `gpu = "integrated"` and

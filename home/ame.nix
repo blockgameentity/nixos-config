@@ -39,6 +39,8 @@ in
       seed = 1;
       gpu = if prime then "integrated" else "auto";
       vulkan_drivers = if prime then "*radeon*" else "";
+      # The real sun drawn into the night, in blush (palette constant).
+      sun = true;
       palette = {
         inherit (palette)
           bg
