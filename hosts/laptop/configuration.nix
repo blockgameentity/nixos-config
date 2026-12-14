@@ -147,6 +147,11 @@
   # Nix builds go to the worker by default, woken for them (modules/hub-builder.nix;
   # inert until the worker is installed). Its key comes with `hub join`.
   desu.hubBuilder.useWorker = true;
+  # The laptop joins the sccache-dist swarm (`hub build`, cargo through sccache on
+  # any machine) while it is on and plugged in, at the lowest priority, so its
+  # cores help without getting in the way. Its token comes with `hub join`.
+  desu.hubFleet.buildServer = true;
+  systemd.services.sccache-dist-server.unitConfig.ConditionACPower = true;
   # desu's /srv/bulk (all the bulk disks as one folder) at /srv/bulk here,
   # over NFS (modules/bulk-client.nix).
   # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `hub trusted-boot`).

@@ -50,7 +50,8 @@ in
       broadcast = "192.168.1.255";
     };
     # Woken from anywhere with `hub wake desktop` (enp3s0, Wake-on-LAN in
-    # hosts/desktop; the BIOS must allow waking from PCIe/LAN as well).
+    # hosts/desktop; the BIOS must allow waking from PCIe/LAN as well), and by
+    # `hub build` when it is off, so it joins the build swarm.
     desktop = {
       ssh = "desu@desktop-1";
       kind = "desktop";
@@ -58,9 +59,11 @@ in
       mac = "7c:57:58:fd:7c:0f";
       broadcast = "192.168.1.255";
     };
+    # Builds with the others while it is on (no Wake-on-LAN: it is never woken).
     laptop = {
       ssh = "desu@laptop";
       kind = "laptop";
+      builds = true;
     };
   };
 }
