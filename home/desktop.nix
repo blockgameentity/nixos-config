@@ -38,6 +38,11 @@ let
       rm $out/bin/ALCOM
       cat > $out/bin/ALCOM <<EOF
       #!${pkgs.runtimeShell}
+      # Launchers start apps with the user manager's soft open-file limit
+      # (1024), and copying a project opens more files than that at once
+      # ("Too many open files", os error 24). Raise it to the hard limit; the
+      # editor ALCOM starts inherits it.
+      ulimit -Sn "\$(ulimit -Hn)" 2>/dev/null || true
       run=(${unityhub.fhsEnv}/bin/unityhub-fhs-env ${alcom}/bin/ALCOM "\$@")
       if ${pkgs.systemd}/bin/systemctl --user show-environment >/dev/null 2>&1; then
         # An explicit name: launchers such as walker start this script with

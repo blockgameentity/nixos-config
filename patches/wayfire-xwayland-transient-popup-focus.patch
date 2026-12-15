@@ -1,0 +1,165 @@
+--- a/src/view/xwayland/xwayland-unmanaged-view.hpp
++++ b/src/view/xwayland/xwayland-unmanaged-view.hpp
+@@ -6,6 +6,7 @@
+ #include "wayfire/output.hpp"
+ #include "wayfire/unstable/translation-node.hpp"
+ #include "wayfire/util.hpp"
++#include "wayfire/toplevel-view.hpp"
+ #include "wayfire/view.hpp"
+ #include "xwayland-view-base.hpp"
+ #include <wayfire/render-manager.hpp>
+@@ -19,13 +20,57 @@
+ 
+ namespace wf
+ {
++/**
++ * Implemented by unmanaged XWayland views: told when the view gains or loses
++ * the Wayland keyboard focus, so that it can move the X11 input focus too.
++ */
++class xwayland_x_focus_handler_t
++{
++  public:
++    virtual void handle_x_focus(bool focused) = 0;
++    virtual ~xwayland_x_focus_handler_t() = default;
++};
++
++class xwayland_unmanaged_keyboard_interaction_t : public wlr_view_keyboard_interaction_t
++{
++    std::weak_ptr<view_interface_t> view;
++
++    void notify(bool focused)
++    {
++        auto ptr = view.lock();
++        if (auto handler = dynamic_cast<xwayland_x_focus_handler_t*>(ptr.get()))
++        {
++            handler->handle_x_focus(focused);
++        }
++    }
++
++  public:
++    xwayland_unmanaged_keyboard_interaction_t(wayfire_view view) :
++        wlr_view_keyboard_interaction_t(view)
++    {
++        this->view = view->weak_from_this();
++    }
++
++    void handle_keyboard_enter(wf::seat_t *seat) override
++    {
++        wlr_view_keyboard_interaction_t::handle_keyboard_enter(seat);
++        notify(true);
++    }
++
++    void handle_keyboard_leave(wf::seat_t *seat) override
++    {
++        wlr_view_keyboard_interaction_t::handle_keyboard_leave(seat);
++        notify(false);
++    }
++};
++
+ class xwayland_unmanaged_view_node_t : public wf::scene::translation_node_t, public view_node_tag_t
+ {
+   public:
+     xwayland_unmanaged_view_node_t(wayfire_view view) : view_node_tag_t(view)
+     {
+         _view = view->weak_from_this();
+-        this->kb_interaction = std::make_unique<wlr_view_keyboard_interaction_t>(view);
++        this->kb_interaction = std::make_unique<xwayland_unmanaged_keyboard_interaction_t>(view);
+     }
+ 
+     wf::keyboard_focus_node_t keyboard_refocus(wf::output_t *output) override
+@@ -77,12 +122,78 @@
+ };
+ }
+ 
+-class wayfire_unmanaged_xwayland_view : public wayfire_xwayland_view_internal_base
++class wayfire_unmanaged_xwayland_view : public wayfire_xwayland_view_internal_base,
++    public wf::xwayland_x_focus_handler_t
+ {
+   protected:
+     wf::wl_listener_wrapper on_set_geometry;
+ 
+     /**
++     * Whether this view holds the X11 input focus because it got the Wayland
++     * keyboard focus.
++     *
++     * Wayfire also treats transient windows that are not override-redirect as
++     * unmanaged when they are neither dialogs nor NORMAL/UTILITY windows, for
++     * example Unity's POPUP_MENU search popups (Add Component). An X11 window
++     * manager gives such a window the input focus. wlroots only does that in
++     * wlr_xwayland_surface_activate(), which Wayfire calls for toplevel views
++     * only. So the popup had the Wayland keyboard focus while the X server kept
++     * delivering keys to its parent window, and typing into it did nothing.
++     * Override-redirect windows are left alone: wlroots never focuses them.
++     */
++    bool has_x_focus = false;
++
++    void release_x_focus()
++    {
++        if (!has_x_focus || !xw)
++        {
++            return;
++        }
++
++        has_x_focus = false;
++        // Return the X focus to the parent if Wayfire still has it activated
++        // (it does, with workarounds/keep_last_toplevel_activated, when the
++        // popup closes or the parent is clicked); otherwise drop it.
++        wlr_xwayland_surface *parent = xw->parent;
++        wayfire_toplevel_view parent_view = nullptr;
++        if (parent && parent->surface)
++        {
++            parent_view = wf::toplevel_cast(wf::wl_surface_to_wayfire_view(parent->surface->resource));
++        }
++
++        if (parent_view && parent_view->activated)
++        {
++            wlr_xwayland_surface_activate(parent, true);
++        } else
++        {
++            wlr_xwayland_surface_activate(xw, false);
++        }
++    }
++
++  public:
++    void handle_x_focus(bool focused) override
++    {
++        if (!xw || xw->override_redirect)
++        {
++            return;
++        }
++
++        if (focused)
++        {
++            if (xw->surface && is_mapped())
++            {
++                wlr_xwayland_surface_activate(xw, true);
++                has_x_focus = true;
++            }
++        } else
++        {
++            release_x_focus();
++        }
++    }
++
++  protected:
++
++    /**
+      * The bounding box of the view the last time it was rendered.
+      *
+      * This is used to damage the view when it is resized, because when a
+@@ -197,12 +308,15 @@
+     void handle_unmap_request() override
+     {
+         LOGC(XWL, "Unmapping unmanaged xwayland surface ", self());
++        // Before the refocus that follows: by then the surface is gone.
++        release_x_focus();
+         emit_view_pre_unmap();
+         do_unmap();
+     }
+ 
+     void destroy() override
+     {
++        release_x_focus();
+         on_set_geometry.disconnect();
+         wayfire_xwayland_view_internal_base::destroy();
+     }

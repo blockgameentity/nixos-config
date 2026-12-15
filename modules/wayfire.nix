@@ -25,7 +25,13 @@ let
   #
   # When #492535 lands: delete pkgs/wayfire from blockgameentity/pkgs, use pkgs.wayfire, and check
   # whether the patch is still needed (it targets 0.11.0 source).
-  wayfire = pkgs.desu.wayfire; # github.com/blockgameentity/pkgs, pkgs/wayfire
+  #
+  # patches/wayfire-xwayland-transient-popup-focus.patch: X11 popups that are not
+  # override-redirect (Unity's Add Component search) get the X input focus too,
+  # not only the Wayland one, so typing into them works. See docs/wayfire.md.
+  wayfire = pkgs.desu.wayfire.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ../patches/wayfire-xwayland-transient-popup-focus.patch ];
+  }); # github.com/blockgameentity/pkgs, pkgs/wayfire
   ironbarPackage = ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
   strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
   palette = import ../palette.nix;

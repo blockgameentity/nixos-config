@@ -22,7 +22,7 @@ graphical glitches on the portrait monitor. All three turned out to be diagnosab
 were "Wayfire is bad at this" — they were a stale plugin list, a duplicated portal service, and one
 upstream bug that was already fixed in git but in no release.
 
-## The five defects
+## The six defects
 
 ### 1. Distorted windows on the portrait monitor
 
@@ -157,6 +157,34 @@ destroys the output at all.
 first thing to look for in the log. It was **not** observed here — `coredumpctl` had no wayfire
 entries, though its history on the old install only went back a day.
 
+### 6. Unity: typing into the Add Component search does nothing
+
+**Symptom**: in the Unity 6.0 editor (X11 only, so XWayland), Add Component opens its popup, but
+typing in the search field does nothing. Alt-tabbing away and back is the usual way out.
+
+**Cause**: the popup is not override-redirect. It is an ordinary window of type
+`_NET_WM_WINDOW_TYPE_POPUP_MENU` with `WM_TRANSIENT_FOR` set to the main editor window. Wayfire's
+`is_unmanaged()` (`src/view/xwayland.cpp`) treats a transient window that is neither a dialog nor
+NORMAL/UTILITY as unmanaged (the comment cites Android Studio dialogs). The unmanaged view takes the
+*Wayland* keyboard focus, but wlroots only moves the *X11* input focus in
+`wlr_xwayland_surface_activate()`, and Wayfire calls that for toplevel views only. So `GetInputFocus`
+kept reporting the main window while the popup was open, and the X server delivered every key there.
+An X11 window manager would have focused the popup itself. Unity relies on that and never calls
+`XSetInputFocus` on it.
+
+**Evidence** (2026-12-15): Wayfire IPC showed `view-focused` for `AddComponentWindow` (type `x-or`),
+while `xdotool getwindowfocus` stayed on the main window. Calling `xdotool windowfocus` on the popup
+as it mapped made typing work, and wlroots kept that focus (same pid, so `xwm_handle_focus_in` let it
+stand).
+
+**Fix**: `patches/wayfire-xwayland-transient-popup-focus.patch` (applied in `modules/wayfire.nix`).
+When an unmanaged XWayland view that is *not* override-redirect gains keyboard focus, the patch
+activates it in wlroots. When it loses focus or unmaps, the X focus goes back to its
+`WM_TRANSIENT_FOR` parent if Wayfire still has that parent activated (it does, with
+`keep_last_toplevel_activated`). Otherwise the patch releases the X focus. Real override-redirect
+windows are untouched: wlroots never focuses them.
+
+
 ## The stale-plugin-list lesson
 
 Almost every option value in the old `wayfire.ini` was a stock default. What had drifted was the
@@ -233,6 +261,7 @@ may not apply to a newer tag unbent.
 | `docs/wayfire.md` | this file |
 | blockgameentity/pkgs `pkgs/wayfire` | wayfire **0.11.0**, built from upstream with PR #3171 applied |
 | `pkgs/wayfire/wayfire-3171-transformed-outputs.patch` (blockgameentity/pkgs) | upstream fix for defect 1 |
+| `patches/wayfire-xwayland-transient-popup-focus.patch` | fix for defect 6 (X focus for transient popups) |
 | `home/files/wayfire/wayfire.ini` | the working config, from the CachyOS install (deviations listed below) |
 | `home/files/wayfire/scripts/` | `outputs.sh` (DSC staging), `clipboard.sh`, `slideshow.sh` (awww + lutgen), `screenshot.sh` (incl. Zipline upload) |
 | `home/files/ironbar/config.toml`, `style.css` | the bar, including the per-monitor autohide block |
