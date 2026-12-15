@@ -88,6 +88,10 @@
       # Not fatal: if scx_loader is down the kernel scheduler runs, which is fine.
       busctl call org.scx.Loader /org/scx/Loader org.scx.Loader \
         SwitchScheduler su scx_bpfland "$mode" || echo "scx_loader not reachable"
+      # The sccache-dist build server follows the charger: its ConditionACPower
+      # is only checked when it starts, so plugging in later never started it.
+      if [ "$online" = 1 ]; then verb=start; else verb=stop; fi
+      systemctl "$verb" --no-block sccache-dist-server.service || true
     '';
   };
   # udev must not block on D-Bus calls, so it only queues the unit.
@@ -155,6 +159,8 @@
   # cores help without getting in the way. Its token comes with `hub join`.
   desu.hubFleet.buildServer = true;
   systemd.services.sccache-dist-server.unitConfig.ConditionACPower = true;
+  # ConditionACPower is only checked when the unit starts (at boot), so
+  # power-source-sync (above) also starts and stops it with the charger.
   # desu's /srv/bulk (all the bulk disks as one folder) at /srv/bulk here,
   # over NFS (modules/bulk-client.nix).
   # Secure Boot + TPM2 unlock (modules/trusted-boot.nix; then `hub trusted-boot`).
