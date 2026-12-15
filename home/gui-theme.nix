@@ -400,8 +400,8 @@ in
   '';
 
   # Strata deliberately ignores desktop GTK CSS. Its documented native theme
-  # format carries the interface and code-preview palette; the optional CSS is
-  # limited to chrome geometry and uses Strata's own semantic tokens.
+  # format carries the interface and code-preview palette; overrides.toml
+  # tweaks individual look tokens on top of it.
   xdg.configFile."strata/themes/renai.toml".text = ''
     name = "Renai"
     background = "${p.bg}"
@@ -419,27 +419,15 @@ in
     syntax_type = "${t.type}"
     syntax_preprocessor = "${t.attribute}"
   '';
-  xdg.configFile."strata/style.css".text = ''
-    .sidebar-shell {
-      border-right: 1px solid alpha(@strata_border, 0.55);
-      background: @strata_surface;
-    }
-    .sidebar-shell .sidebar-scroll,
-    .sidebar-shell .sidebar-scroll viewport,
-    .sidebar-shell .sidebar { background: transparent; }
-    .window-controls button {
-      min-width: 24px; min-height: 24px;
-      border-radius: 6px; color: @strata_dim_text;
-    }
-    .window-controls button:hover {
-      background: @strata_highlight; color: @strata_text;
-    }
-    .window-controls button.close:hover {
-      background: @strata_accent; color: @strata_bg;
-    }
-    scrollbar slider { background: @strata_border; border-radius: 8px; }
-    scrollbar slider:hover { background: @strata_accent; }
-    selection { background: @strata_accent; color: @strata_bg; }
+  # Strata 1.3 replaced style.css with token overrides. There are no tokens for
+  # the sidebar background or the window controls; text selection already
+  # follows the accent through the theme.
+  xdg.configFile."strata/overrides.toml".text = ''
+    sidebar.divider.color = "alpha(${p.border}, 0.55)"
+
+    [scroll.thumb]
+    color = "${p.border}"
+    radius = 8
   '';
 
   # settings.toml stays writable for view state, bookmarks and shortcuts. Only
