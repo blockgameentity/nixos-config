@@ -107,6 +107,31 @@ in
 
         # --- hub send: Taildrop needs the user as Tailscale's operator
         services.tailscale.extraSetFlags = [ "--operator=${config.desu.primaryUser}" ];
+
+        # --- SSH host keys: every node's, pinned (keys/hosts/NODE.pub), for
+        # Tailscale SSH on 22 and the Nix builders' OpenSSH on 2222 (one key
+        # per machine: Tailscale SSH serves /etc/ssh's host key where there is
+        # one). ssh accepts a host when any known_hosts file has its key, so a
+        # stale line in ~/.ssh/known_hosts (desu's from before Tailscale SSH)
+        # no longer stops `hub join` with "REMOTE HOST IDENTIFICATION HAS
+        # CHANGED". A node without a file here is left to accept-new.
+        programs.ssh.knownHosts = lib.mapAttrs' (
+          name: node:
+          let
+            host = lib.last (lib.splitString "@" node.ssh);
+            fqdn = "${host}.${fleet.tailnet}";
+          in
+          lib.nameValuePair "fleet-${name}" {
+            hostNames = lib.unique [
+              name
+              host
+              fqdn
+              "[${host}]:2222"
+              "[${fqdn}]:2222"
+            ];
+            publicKeyFile = ../keys/hosts/${name}.pub;
+          }
+        ) (lib.filterAttrs (name: _: builtins.pathExists ../keys/hosts/${name}.pub) fleet.nodes);
       }
 
       # --- disks

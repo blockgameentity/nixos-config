@@ -45,6 +45,11 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
   desu, the desktop and the worker build for each other, weighed by what
   each has free (One build over every machine, below).
 - atuin syncs the shell history through desu (Ctrl-R).
+- Every machine's SSH host key is pinned in /etc/ssh/ssh_known_hosts
+  (keys/hosts/NODE.pub, for Tailscale SSH and the builders' port 2222), so a
+  stale line in ~/.ssh/known_hosts no longer fails with "REMOTE HOST
+  IDENTIFICATION HAS CHANGED". A machine that gets a new host key needs its
+  file in keys/hosts updated (`ssh-keyscan -t ed25519 NODE`).
 
 Secrets come from `sudo hub-setup` on desu
 (modules/hub-setup.nix) and reach the other machines with `hub join`.
