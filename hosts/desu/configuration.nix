@@ -72,7 +72,7 @@
   # Logins come through Tailscale SSH. OpenSSH runs only for Nix builds from
   # the other machines: port 2222, tailnet only, the nix-ssh user alone
   # (modules/hub-builder.nix).
-  # linger: the user manager (and the mutq queue in it) runs from boot, not
+  # linger: the user manager runs from boot, not
   # only while somebody is logged in.
   users.users.desu = { isNormalUser = true; extraGroups = [ "wheel" ]; linger = true; };
   # local.nix supplies a local console/sudo password hash, not an SSH password.
@@ -89,21 +89,15 @@
   # behind, and Claude Code cannot update itself from the read-only store.
   # Log in once with `claude` (it prints a URL; paste the code back).
   #
-  # This host is the hub (home/hub.nix, docs/hub.md): it keeps the mutq queue
-  # (pueue as a user service, kept running without a login by linger above)
-  # and hands jobs to the worker.
   home-manager.users.${config.desu.primaryUser} = {
     imports = [ ../../home/claude-code.nix ];
     desu.hub.role = "hub";
-    desu.mutq = {
-      # Repos that need a container toolchain or services (docs/mutq.md).
-      profiles = import ./mutq/examwatcher.nix;
-      claudePackage =
+    home.packages = [
         (import nixpkgs-unstable {
           inherit (pkgs.stdenv.hostPlatform) system;
           config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
-        }).claude-code;
-    };
+        }).claude-code
+    ];
     programs.tmux = {
       enable = true;
       mouse = true;
@@ -112,11 +106,7 @@
       terminal = "tmux-256color";
     };
   };
-  # Everything under user-<uid>.slice (interactive logins, and the user manager
-  # that runs the mutq queue) gets a fifth of the default CPU and IO weight.
-  # This only matters under contention: an idle box still gives a mutation run
-  # every core, but the services and CI runners win when both want them. No
-  # hard memory cap: the swap file (desu.memory) absorbs spikes.
+  # Give interactive logins and user services lower weight than system services.
   systemd.slices."user-" = {
     overrideStrategy = "asDropin";
     sliceConfig = {

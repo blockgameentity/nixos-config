@@ -200,7 +200,7 @@ in
             CacheDirectory = "sccache-dist";
             Restart = "always";
             RestartSec = 30;
-            # Lowest priority on the machine: a distributed compile (mutq's,
+            # Lowest priority on the machine: a distributed compile (Desmonika's,
             # mostly) only gets CPU and disk nothing else wants, so Nix builds,
             # deploys, CI and services never wait on it.
             Nice = 19;

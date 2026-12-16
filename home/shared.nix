@@ -16,8 +16,6 @@
   imports = [
     ./rust.nix
     ./theme.nix
-    # hub: one command for all machines; `mutq add OWNER/REPO` queues a
-    # cargo-mutants pass on the server.
     ./hub.nix
     lig.homeModules.default
     ren.homeModules.default

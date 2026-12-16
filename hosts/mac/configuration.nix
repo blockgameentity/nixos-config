@@ -1,5 +1,5 @@
 { config, lib, pkgs, ... }:
-# The Apple Silicon CI host: one disposable Tart VM per job (ci/mac.py, ci/README.md).
+# The Apple Silicon CI host: one disposable Tart VM per job (Desmonika, ci/README.md).
 # Private repositories only; public ones use GitHub-hosted macOS runners.
 let
   cfg = config.services.disposableMacRunner;
@@ -72,7 +72,7 @@ in {
     launchd.daemons.ci-runner = lib.mkIf cfg.enable {
       path = [ softnetDir pkgs.tart pkgs.python3 "/usr/bin" "/bin" "/usr/sbin" "/sbin" ];
       serviceConfig = {
-        ProgramArguments = [ "${pkgs.python3}/bin/python3" "${../../ci}/mac.py" (toString settings) ];
+        ProgramArguments = [ "${lib.getExe pkgs.desmonika}" "tart" (toString settings) ];
         UserName = "ci";
         RunAtLoad = true;
         KeepAlive = true;

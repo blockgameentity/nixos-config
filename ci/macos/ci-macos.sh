@@ -61,7 +61,7 @@ case "${1:-}" in
     fi
     rm -f "$QMP"
     # The devices of reims-vgpu's reims-ctl for an x86-64 VM on vmware-svga, and the
-    # pools' (ci/controller.py, macos_command), plus input and a screen to drive it.
+    # pools' (ci/qemu-macos.json), plus input and a screen to drive it.
     exec qemu-system-x86_64 -name macos-golden \
       -machine q35,sata=off -accel kvm -m 8192 \
       -cpu Skylake-Client-noTSX-IBRS,kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on,+ssse3,+sse4.2,+popcnt,+avx,+aes,+xsave,+xsaveopt,check \

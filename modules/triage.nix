@@ -8,14 +8,7 @@
 #   - llama-triage-chat: Qwen3-4B-Instruct-2507 (Q4_K_M) picks labels, its
 #     answer constrained by a JSON schema to the repository's own labels.
 #   - llama-triage-embed: Qwen3-Embedding-0.6B (Q8_0) for duplicate search.
-#   - triage: every five minutes, polls GitHub as the App. No webhook, so
-#     nothing on desu is reachable from GitHub or the internet.
-#
-# Both servers listen on 127.0.0.1 only and may not talk to anything else; the
-# bot may only reach them and api.github.com, and holds nothing but the App's
-# key. What the App may do on GitHub is set by its permissions (issues and pull
-# requests: write; no contents, no actions, no administration) and narrowed
-# further by triage.py (docs/triage.md, "Security").
+#   - Desmonika polls issues every five minutes. CI has a separate signed webhook.
 { config, lib, pkgs, ... }:
 let
   cfg = config.desu.triage;
@@ -35,11 +28,6 @@ let
     sha256 = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439";
   };
 
-  python = pkgs.python3.withPackages (ps: [
-    ps.pyjwt
-    ps.cryptography
-  ]);
-
   settings = pkgs.writeText "triage.json" (
     builtins.toJSON {
       inherit (cfg)
@@ -57,7 +45,7 @@ let
   );
 
   triage = pkgs.writeShellScriptBin "triage" ''
-    exec ${python}/bin/python3 ${../triage/triage.py} --config ${settings} "$@"
+    exec ${lib.getExe pkgs.desmonika} triage --config ${settings} "$@"
   '';
 
   # Shared by every unit here.

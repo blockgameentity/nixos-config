@@ -1,8 +1,4 @@
-# A hub worker (docs/hub.md): runs the queue jobs the hub hands it, and
-# sleeps when there are none. `hub idle` (every 5 minutes) suspends the machine
-# once nothing has run for `idleMinutes`: no queue job, no Nix build, nobody
-# logged in, low load. The hub wakes it with Wake-on-LAN when it has work
-# (`hub queue balance`, `hub wake worker`).
+# A fleet builder sleeps when idle and wakes on demand.
 {
   config,
   lib,

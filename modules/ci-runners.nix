@@ -22,6 +22,26 @@ let
   });
   allSlots = if cfg.pools == { } then legacySlots else slots;
   json = pkgs.formats.json { };
+  runnerConfig = pool: json.generate "runner-${pool.name}.json" {
+          inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
+          inherit (cfg) minimumFreeGiB;
+          onDemand = cfg.queueCredentials != null;
+          inherit (cfg) snapshots;
+          inherit (pool) guest;
+          qemuArgs = builtins.fromJSON (builtins.readFile (if pool.guest == "macos" then ../ci/qemu-macos.json else ../ci/qemu-linux.json));
+          image = if pool.guest == "macos" then "${cfg.macos.imageDir}/disk.qcow2" else cfg.image;
+          macos = if pool.guest != "macos" then null else {
+            ovmfCode = "${cfg.macos.imageDir}/OVMF_CODE.fd";
+            ovmfVars = "${cfg.macos.imageDir}/vars.fd";
+            opencore = "${cfg.macos.imageDir}/OpenCore.qcow2";
+            runner = "${cfg.macos.runner}";
+            resumeScript = "${../ci/macos/resume.sh}";
+            jobScript = "${../ci/macos/run.sh}";
+          };
+          name = "desu-ci-${pool.name}";
+          qemu = "${pkgs.qemu_kvm}/bin/qemu-system-x86_64";
+          qemuImg = "${pkgs.qemu_kvm}/bin/qemu-img";
+        };
   blocked = [ "0.0.0.0/8" "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.0.0.0/24" "192.0.2.0/24" "192.168.0.0/16" "198.18.0.0/15" "198.51.100.0/24" "203.0.113.0/24" "224.0.0.0/4" "240.0.0.0/4" ] ++ cfg.blockedIPv4;
   rules = pkgs.writeText "ci-firewall.nft" ''
     table inet ci_isolation {
@@ -134,6 +154,12 @@ in {
       example = "/var/lib/secrets/ci-blocked-ipv4";
       description = "Runtime file, one IPv4 CIDR per line (# comments allowed), loaded into the guest deny set at start. The service fails closed if it is missing or empty.";
     };
+    snapshots = lib.mkEnableOption "validated pre-registration QEMU restore points";
+    queueCredentials = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Path to a gh hosts.yml with Actions read access. Enables on-demand VMs.";
+    };
     # Legacy single-pool resource settings remain available for imported users.
     count = lib.mkOption { type = lib.types.ints.between 1 2; default = 1; };
     labels = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "self-hosted" "Linux" "X64" "ci-public-x64" ]; };
@@ -178,7 +204,58 @@ in {
     boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
     users.groups.ci-vm = { };
     users.users.ci-vm = { isSystemUser = true; group = "ci-vm"; extraGroups = [ "kvm" ]; };
-    systemd.services = { ci-network = {
+    systemd.tmpfiles.rules = lib.optional (cfg.queueCredentials != null)
+      "d /run/ci-claims 0700 ci-vm ci-vm 1d";
+    systemd.timers.ci-snapshots = lib.mkIf cfg.snapshots {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnBootSec = "2min"; OnUnitInactiveSec = "15min"; };
+    };
+    systemd.services = lib.optionalAttrs cfg.snapshots {
+      ci-snapshots = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          User = "ci-vm";
+          Group = "ci-vm";
+          SupplementaryGroups = [ "kvm" ];
+          StateDirectory = "ci-snapshots";
+          StateDirectoryMode = "0700";
+          ExecStart = "${lib.getExe pkgs.desmonika} snapshots ${lib.concatMapStringsSep " " (pool: toString (runnerConfig pool)) allSlots}";
+          TimeoutStartSec = "30min";
+          PrivateNetwork = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          NoNewPrivileges = true;
+          Nice = 15;
+          CPUWeight = 10;
+          IOWeight = 10;
+        };
+      };
+    } // lib.optionalAttrs (cfg.queueCredentials != null) {
+      ci-demand = {
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        path = [ pkgs.gh pkgs.coreutils ];
+        serviceConfig = {
+          DynamicUser = true;
+          RuntimeDirectory = "ci-demand";
+          LoadCredential = "hosts.yml:${cfg.queueCredentials}";
+          Environment = [ "GH_PROMPT_DISABLED=1" "GH_NO_UPDATE_NOTIFIER=1" ];
+          ExecStart = "${lib.getExe pkgs.desmonika} demand ${json.generate "ci-demand.json" (map (pool: {
+            inherit (pool) repository organization runnerGroup labels;
+            name = "desu-ci-${pool.name}";
+          }) allSlots)}";
+          Restart = "always";
+          RestartSec = 60;
+          ProtectHome = true;
+          ProtectSystem = "strict";
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+        };
+      };
+    } // { ci-network = {
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" "firewall.service" "docker.service" ];
       path = with pkgs; [ iproute2 nftables iptables ];
@@ -222,24 +299,10 @@ in {
         StateDirectory = "ci-runner-${pool.name}";
         StateDirectoryMode = "0700";
         LoadCredential = "github-token:${pool.tokenFile}";
-        ExecStart = "${pkgs.python3}/bin/python ${../ci/controller.py} ${json.generate "runner-${pool.name}.json" {
-          inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
-          inherit (cfg) minimumFreeGiB;
-          inherit (pool) guest;
-          image = if pool.guest == "macos" then "${cfg.macos.imageDir}/disk.qcow2" else cfg.image;
-          macos = if pool.guest != "macos" then null else {
-            ovmfCode = "${cfg.macos.imageDir}/OVMF_CODE.fd";
-            ovmfVars = "${cfg.macos.imageDir}/vars.fd";
-            opencore = "${cfg.macos.imageDir}/OpenCore.qcow2";
-            runner = "${cfg.macos.runner}";
-            jobScript = "${../ci/macos/run.sh}";
-          };
-          name = "desu-ci-${pool.name}";
-          qemu = "${pkgs.qemu_kvm}/bin/qemu-system-x86_64";
-          qemuImg = "${pkgs.qemu_kvm}/bin/qemu-img";
-        }}";
+        ExecStart = "${lib.getExe pkgs.desmonika} runner ${runnerConfig pool}";
         Restart = "always";
-        RestartSec = 60;
+        RestartSec = if cfg.queueCredentials != null then 10 else 60;
+        ReadWritePaths = lib.optional (cfg.queueCredentials != null) "/run/ci-claims";
         TimeoutStopSec = 60;
         KillMode = "control-group";
         Nice = 10;

@@ -94,6 +94,22 @@
         "type": "github"
       }
     },
+    "desmonika": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797443919,
+        "narHash": "sha256-YVnbj85X0eLfuVmJPxzIkohqE3/ijhqv1OnYVKvh4TE=",
+        "owner": "blockgameentity",
+        "repo": "desmonika",
+        "rev": "5559fa365d62cff095ae7238cd8bc3f69c8645ef",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "desmonika",
+        "type": "github"
+      }
+    },
     "desu-pkgs": {
       "inputs": {
         "ame": [
@@ -316,6 +332,22 @@
         "owner": "blockgameentity",
         "repo": "hub",
         "rev": "0c61e870dab363156fdcc11e92103a6c5463f501",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "hub",
+        "type": "github"
+      }
+    },
+    "hub-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797440792,
+        "narHash": "sha256-ZQiV0CKyTuhOQrGAV2wUhL7aZ+sBFZ3XNO5lmRoTlYI=",
+        "owner": "blockgameentity",
+        "repo": "hub",
+        "rev": "7ecc0bcd779120292e0b685069d88696f67b11d9",
         "type": "github"
       },
       "original": {
@@ -680,12 +712,14 @@
         "chaotic": "chaotic",
         "cheesetool": "cheesetool",
         "crane": "crane",
+        "desmonika": "desmonika",
         "desu-pkgs": "desu-pkgs",
         "disko": "disko",
         "fenix": "fenix",
         "flake-compat": "flake-compat",
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
+        "hub-src": "hub-src",
         "ironbar": "ironbar",
         "lectica": "lectica",
         "lig": "lig",

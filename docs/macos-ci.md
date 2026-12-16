@@ -15,7 +15,7 @@ reims-vgpu's kernel requirement is only for its GPU.
 
 ## How a job runs
 
-`ci/controller.py` (`macos_command`, `macos_job_disk`):
+[Desmonika](https://github.com/blockgameentity/desmonika/blob/main/src/vm.rs) prepares each VM in three steps.
 
 1. A qcow2 overlay of `/var/lib/ci-macos/image/disk.qcow2` and a copy of its NVRAM
    (`vars.fd`, which names the startup disk).
@@ -74,10 +74,8 @@ ci-macos ssh 'sudo softwareupdate -i "Command Line Tools for Xcode-…" --agree-
 #    sign out / wipe any Apple ID caches or keychains before shutting down.
 ci-macos ssh 'sudo shutdown -h now'
 
-# 5. Publish it to the pools (new VMs take the new image; restart idle pools so
-#    already-booted idle VMs pick it up immediately).
+# 5. Publish it. The next queued job boots from the new image.
 ci-macos publish
-systemctl restart ci-runner-lectica-macos ci-runner-examwatcher-macos
 ```
 
 To update macOS or the tools later, boot the golden VM again (step 4), change it over

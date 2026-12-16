@@ -1,9 +1,41 @@
 # Deployment-specific values. Never put secret VALUES in this file.
-{ ... }: {
+{ pkgs, ... }: {
+  imports = [ ../../modules/desmonika.nix ];
+  desu.edge.proxies."ci.desu.re" = {
+    port = 9276;
+    extraConfig = ''
+      @invalidHook not path /webhook
+      respond @invalidHook 404
+      request_body {
+        max_size 2MB
+      }
+    '';
+  };
+  systemd.services.ci-webhook = {
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      DynamicUser = true;
+      RuntimeDirectory = "ci-webhook";
+      LoadCredential = "secret:/var/lib/secrets/ci-webhook";
+      ExecStart = "${pkgs.desmonika}/bin/desmonika webhook";
+      Restart = "always";
+      RestartSec = 5;
+      ProtectHome = true;
+      ProtectSystem = "strict";
+      PrivateTmp = true;
+      NoNewPrivileges = true;
+      RestrictAddressFamilies = [ "AF_INET" ];
+      IPAddressDeny = "any";
+      IPAddressAllow = "localhost";
+      MemoryMax = "128M";
+    };
+  };
   services.disposableRunners = {
     # These pools are trust = "private" (the default): the controller refuses jobs if a
     # repository is public or an organization group allows public repositories. A
     # public repository gets its own trust = "public" pool instead (ci/README.md).
+    snapshots = true;
+    queueCredentials = "/home/desu/.config/gh/hosts.yml";
     pools = {
       desu-renai = {
         organization = "desu-renai";

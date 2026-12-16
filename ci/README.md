@@ -1,9 +1,33 @@
 # Disposable runners — implementation
 
+## On-demand startup on desu
+
+With `services.disposableRunners.queueCredentials` set, `ci-demand.service`
+uses a systemd credential copy of the configured GitHub CLI hosts.yml. It needs
+Actions read access to each repository and visibility into the organizations.
+Restart ci-demand after rotating the credential. Prefer a dedicated read-only
+login when available. The poller only issues GETs. No polling token enters a guest.
+
+Once per minute it checks queued and in-progress runs, including their queued
+matrix jobs. Each scan costs two requests per repository plus organization lists,
+job lists and pagination. Monitor the account's API quota as coverage grows.
+Only active private repositories are discovered in organizations. Explicit
+repository pools retain their configured trust policy.
+
+Each controller waits for a matching job ID in `/run/ci-demand/jobs.json`.
+A per-job lock in `/run/ci-claims` prevents duplicate boots across slots.
+GitHub decides which matching job actually gets the runner. A stale queue
+cannot trigger a boot. A guest still online and idle after five minutes is
+retired. Busy guests retain the normal lifetime limit. Without queueCredentials
+the legacy always-on behavior remains.
+
+Check `journalctl -u ci-demand` for scan errors and `journalctl -u 'ci-runner-*'`
+for claims. Active controller services are normal even with zero QEMU guests.
+
 ## Linux
 
 `modules/ci-runners.nix` creates one isolated single-job KVM controller per named
-pool. `ci/controller.py` obtains a JIT registration, starts a fresh qcow2 guest,
+pool. `desmonika runner` obtains a JIT registration, starts a fresh qcow2 guest,
 then removes its disk and registration. The host-only management token is supplied
 through a systemd credential; only the short-lived JIT credential enters the guest.
 
@@ -98,7 +122,7 @@ is the pool's position in alphabetical order of pool names.
 
 ## Mac
 
-`darwinConfigurations.ci-mac` (`services.disposableMacRunner`, `ci/mac.py`) gives each
+`darwinConfigurations.ci-mac` (`services.disposableMacRunner`, `desmonika tart`) gives each
 job its own Tart VM: an APFS clone of a digest-pinned Cirrus Labs macOS image, booted
 headless and deleted with its registration afterwards, so nothing a job does outlives
 it. The guest is networked through Softnet, which lets it reach only globally routable
@@ -121,3 +145,37 @@ on a job disk of its own, behind the same tap and nftables isolation as the Linu
 guests. It serves public repositories with the same admission checks as a public
 Linux pool (`lectica-macos`). It builds only; there is no GPU. Building and updating
 the image: [docs/macos-ci.md](../docs/macos-ci.md).
+
+## Desmonika webhook on desu
+
+GitHub sends JSON workflow_job events to https://ci.desu.re/webhook through
+Cloudflare and Caddy. The loopback-only ci-webhook service verifies the raw
+body against X-Hub-Signature-256 using /var/lib/secrets/ci-webhook. Rotate
+the secret in GitHub and on the host together, then restart ci-webhook.
+The receiver has no GitHub API token, App key or VM privileges.
+
+A verified queued, in_progress or completed delivery updates a hashed
+repository marker in /run/ci-webhook. The queue reader prioritizes a fresh
+GitHub query for that repository only if it is in its own inventory. Payloads
+cannot supply runner commands, job IDs or credentials to a VM. The normal
+one-minute scan covers missed deliveries and repositories without an approved
+App installation. Check both services with journalctl -u ci-webhook -u ci-demand.
+
+## Restore points
+
+With `services.disposableRunners.snapshots`, ci-snapshots.service boots one
+network-isolated template per distinct image and machine configuration.
+It saves the stopped guest before registration, restores a temporary copy and
+requires a guest acknowledgement. The macOS probe also compiles Intel and
+arm64 binaries, checks the arm64 architecture and runs the Intel binary.
+Only passing templates are published under /var/lib/ci-snapshots.
+
+Each job uses a new disk overlay, VM generation ID, clock update, random seed
+and one-time registration. The controller still checks admission before
+restore. Missing or broken templates fall back to a normal boot. The timer
+checks every 15 minutes. Image, kernel, QEMU or bootstrap changes invalidate
+old templates. A template occupies disk space while idle, with no live QEMU.
+Inspect `journalctl -u ci-snapshots` and the runner journal for fallback messages.
+A probe measures the handoff, not GitHub runner registration time.
+
+Default-branch push events wake the separate [mutation scheduler](../docs/triage.md).

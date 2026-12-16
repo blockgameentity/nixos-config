@@ -1,5 +1,5 @@
 # Every machine, as hub sees it (github.com/blockgameentity/hub, home/hub.nix):
-# which one keeps the queue, which ones run its jobs, which sleep and how to
+# which one coordinates builds, which sleep and how to
 # wake them, and where the shared services are on the tailnet. Each machine's
 # copy of hub reads this, with its own name added. Also read by the NixOS
 # modules that need the same facts (modules/hub-fleet.nix).
@@ -34,7 +34,7 @@ in
   #   speed        compile throughput per CPU thread with every thread busy,
   #                against the desktop's: zstd's lib/*.c with gcc -O2, measured
   #                2026-12-14 (desktop 0.85 files/s/thread, desu 0.66; the worker
-  #                0.09 under a queue job, about 0.3 when idle, as published
+  #                0.09 under a build, about 0.3 when idle, as published
   #                figures for its A8-7410 agree)
   #   ceiling      the share of its threads the fleet's builds may fill
   #   threads      what it offers while asleep, before it has reported
@@ -42,7 +42,6 @@ in
     desu = {
       ssh = "desu@desu";
       kind = "server";
-      queue.group = "mutq";
       builds = true;
       nix_builder = true;
       threads = 12;
@@ -51,13 +50,12 @@ in
       # the others never take more than 80% of it (a CPU quota on both).
       ceiling = 0.8;
     };
-    # The old DDR3 box (hosts/worker): runs queue jobs, suspends when idle,
-    # woken by the hub (hub wake, hub queue balance, hub build, Nix builds).
+    # The old DDR3 box (hosts/worker): runs builds, suspends when idle,
+    # woken by the hub (hub wake, hub build, Nix builds).
     # mac: its wired NIC, from the install.
     worker = {
       ssh = "desu@worker";
       kind = "worker";
-      queue.group = "mutq-worker";
       sleeps = true;
       builds = true;
       nix_builder = true;

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Every boot, as root (LaunchDaemon re.desu.ci.job). A CI clone gets a job disk: a
-# tar archive written by the host's controller (ci/controller.py, macos_job_disk),
+# tar archive written by the host's controller (Desmonika src/vm.rs),
 # whose first member is "desu-ci-job/". This unpacks it and runs its run.sh
 # (ci/macos/run.sh), so the job's steps live in the repository, not in the image.
 # The golden image boots without one, so this does nothing there.

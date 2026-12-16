@@ -89,6 +89,8 @@
     # The packages maintained outside nixpkgs (alcom, ame, hub, limusic, vrcx-0,
     # wayfire 0.11): github.com/blockgameentity/pkgs, cached at nix.desu.re.
     # Its overlay puts them under pkgs.desu on every host (desuPkgsOverlay).
+    desmonika = { url = "github:blockgameentity/desmonika"; flake = false; };
+    hub-src = { url = "github:blockgameentity/hub"; flake = false; };
     desu-pkgs = {
       url = "github:blockgameentity/pkgs";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -162,6 +164,8 @@
       yapfast,
       lectica,
       desu-pkgs,
+      desmonika,
+      hub-src,
       disko,
       nix-index-database,
       tsgo,
@@ -188,7 +192,11 @@
       # fails with "path ... is not valid" on any machine that lacks it (CI).
       invokeai = (import flake-compat { src = { outPath = ./packages/invokeai; }; }).defaultNix;
       # pkgs.desu.<name> everywhere, Home Manager included (useGlobalPkgs).
-      desuPkgsOverlay = { nixpkgs.overlays = [ desu-pkgs.overlays.default ]; };
+      fleetOverlay = final: prev: {
+        desmonika = final.callPackage (desmonika + "/package.nix") { };
+        desu = prev.desu // { hub = final.callPackage (hub-src + "/package.nix") { }; };
+      };
+      desuPkgsOverlay = { nixpkgs.overlays = [ desu-pkgs.overlays.default fleetOverlay ]; };
       # A channel pairs a nixpkgs with the Home Manager that supports it.
       channels = {
         unstable = {
@@ -385,7 +393,10 @@
       };
       # The corp MacBook Air: a workstation, not the CI runner above (docs/macos.md).
       darwinConfigurations.macbook = mkDarwin { hostName = "macbook"; };
-      nixosModules.disposable-runners = import ./modules/ci-runners.nix;
+      nixosModules.disposable-runners = {
+        imports = [ ./modules/ci-runners.nix ];
+        nixpkgs.overlays = [ (final: _: { desmonika = final.callPackage (desmonika + "/package.nix") { }; }) ];
+      };
       nixosConfigurations.desu = mkHost {
         hostName = "desu";
         # Long-lived server: stable channel. Laptop/desktop stay on the default
@@ -494,24 +505,7 @@
                 python3 -m unittest -v test_run
                 touch $out
               '';
-          triage-tests =
-            pkgs.runCommand "triage-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-              cp -r ${./triage} t
-              cd t
-              python3 -m unittest -v test_triage
-              touch $out
-            '';
-          runner-tests =
-            pkgs.runCommand "runner-tests"
-              {
-                nativeBuildInputs = [ pkgs.python3 ];
-              }
-              ''
-                cp -r ${./ci} ci
-                cd ci
-                python3 -m unittest -v test_controller test_mac
-                touch $out
-              '';
+          desmonika-tests = pkgs.callPackage (desmonika + "/package.nix") { };
           hosting-eval =
             let
               system = nixpkgs-stable.lib.nixosSystem {

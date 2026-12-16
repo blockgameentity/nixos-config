@@ -45,6 +45,7 @@ in {
     path = [ pkgs.iproute2 ];
     script = ''
       address=$(cat /sys/firmware/qemu_fw_cfg/by_name/opt/address/raw)
+      if [ "$address" = snapshot ]; then exit 0; fi
       ip link set eth0 up
       ip address add "$address.2/30" dev eth0
       ip route add default via "$address.1"
@@ -55,7 +56,7 @@ in {
     wantedBy = [ "multi-user.target" ];
     requires = [ "ci-network.service" "docker.service" ];
     after = [ "ci-network.service" "docker.service" ];
-    path = with pkgs; [ bash coreutils git docker curl gzip gnutar ];
+    path = with pkgs; [ bash coreutils git docker curl gzip gnutar gnugrep iproute2 ];
     environment = {
       HOME = "/var/lib/ci-job";
       RUNNER_ROOT = "/var/lib/ci-job";
@@ -68,7 +69,30 @@ in {
       ExecStopPost = "${pkgs.systemd}/bin/systemctl --no-block poweroff";
     };
     script = ''
-      jit=$(cat /sys/firmware/qemu_fw_cfg/by_name/opt/runner/raw)
+      if [ "$(cat /sys/firmware/qemu_fw_cfg/by_name/opt/address/raw)" = snapshot ]; then
+        # The template has no network address or credentials. Direct I/O bypasses
+        # the template's cached sectors when the new job disk appears on resume.
+        signal() { printf '%s' "$1" | dd of=/dev/vdb bs=512 count=1 conv=sync,notrunc,fsync status=none; }
+        signal READY
+        until dd if=/dev/vdb bs=512 skip=1 count=1 iflag=direct status=none | grep -aq '^DESUJOB'; do
+          sleep .1
+        done
+        dd if=/dev/vdb bs=512 skip=2 count=128 iflag=direct status=none | tar xf - -C /run
+        cd /run/desu-job
+        cat seed >/dev/urandom
+        date -u -s "@$(cat epoch)"
+        address=$(cat address)
+        ip link set eth0 up
+        ip address add "$address.2/30" dev eth0
+        ip route add default via "$address.1"
+        jit=$(cat jit)
+        cd /var/lib/ci-job
+        rm -rf /run/desu-job
+        signal ACK
+        if [ "$jit" = DESU_PROBE ]; then sleep 3; exit 0; fi
+      else
+        jit=$(cat /sys/firmware/qemu_fw_cfg/by_name/opt/runner/raw)
+      fi
       exec ${githubRunner}/bin/Runner.Listener run --jitconfig "$jit"
     '';
   };

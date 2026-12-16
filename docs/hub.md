@@ -3,19 +3,17 @@
 [hub](https://github.com/blockgameentity/hub) is one command on every
 machine. It knows them all (`modules/hub-nodes.nix`) and which one it is
 running on (`home/hub.nix` writes `$HUB_CONFIG`). Commands that need the
-hub's state (the queue, waking machines) run on desu; from anywhere else they
+hub's state (such as waking machines) run on desu; from anywhere else they
 are forwarded over Tailscale SSH.
 
 | Machine | Role | |
 | --- | --- | --- |
-| desu | hub | Always on. Keeps the queue (pueue); the services, CI, the cache. |
-| worker | worker | The old DDR3 box. Runs queue jobs; asleep when there are none. |
+| desu | hub | Always on. Runs services, CI and the cache. |
+| worker | worker | The old DDR3 box. Contributes builds and sleeps when idle. |
 | desktop, laptop | client | Forward to the hub. |
 
 ```
 hub nodes              # who is up, asleep or off, and what each is running
-hub queue status       # = mutq status, per node
-mutq add OWNER/REPO    # = hub queue add; --on worker pins it there
 hub wake worker        # Wake-on-LAN from desu, then wait until it answers
 hub wake desktop       # the desktop too (enp3s0; BIOS wake-from-LAN on)
 hub deploy [NODE]      # build the pushed commit there, switch, roll back if it drops off the tailnet
@@ -39,7 +37,7 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
   disk health on status.desu.re.
 - desu, the worker, the desktop and the laptop (plugged in) run sccache-dist
   build servers; `hub build` wakes the worker and a switched-off desktop. The
-  scheduler is on desu. Builders, like mutq jobs, run at the lowest priority
+  scheduler is on desu. Builders run at the lowest priority
   (SCHED_IDLE, nice 19, idle IO): they only get what nothing else wants.
 - Nix builds go to whichever machines have room (modules/hub-builder.nix):
   desu, the desktop and the worker build for each other, weighed by what
@@ -54,20 +52,10 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
 Secrets come from `sudo hub-setup` on desu
 (modules/hub-setup.nix) and reach the other machines with `hub join`.
 
-## The queue across machines
-
-pueue on desu has one group per machine that runs jobs: `mutq` (desu) and
-`mutq-worker`. New jobs go into desu's. Every 3 minutes `hub queue balance`
-(a user timer on desu) gives each machine with a free slot and an empty line
-one job from the back of the busiest line. A sleeping worker is woken first
-and only served once it answers. A job in the worker's group runs there over
-SSH; its output streams into pueue on desu, so `log` and `follow` work as
-usual. If the worker never answers, the job goes back into desu's line.
-
 ## Sleep and wake
 
 On the worker, `hub idle` runs every 5 minutes (`modules/hub-worker.nix`) and
-suspends the machine after 30 minutes with no queue job, no Nix build, nobody
+suspends the machine after 30 minutes with no Nix build, nobody
 logged in and a load under 0.8. desu wakes it with a magic packet to its MAC
 (`modules/hub-nodes.nix`); the BIOS must have Wake-on-LAN enabled, and
 `desu.hubWorker.wakeInterface` turns it on in Linux.
@@ -101,7 +89,7 @@ It measures twice, because the two kinds of build have different places in
 line:
 
 - **Nix builds come first.** They run at normal priority, so idle-priority
-  work (sccache-dist compiles, queue jobs on desu) gives way to them and
+  work (sccache-dist compiles) gives way to them and
   counts as free. Everything else counts as busy: services, CI, games, and
   other Nix builds.
 - **sccache-dist compiles take what nothing else wants** (SCHED_IDLE, nice
