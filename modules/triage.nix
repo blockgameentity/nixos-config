@@ -99,12 +99,19 @@ let
   llamaServer = name: port: args: {
     description = "llama.cpp server for the triage bot (${name})";
     wantedBy = [ "multi-user.target" ];
-    after = [ "systemd-udev-settle.service" ];
+    # The driver loads late in the boot. Without it llama.cpp falls back to the
+    # CPU and stays there, so a start that sees no GPU fails and is retried
+    # (a new start also looks up the DeviceAllow nodes again).
+    after = [ "nvidia-persistenced.service" ];
+    wants = [ "nvidia-persistenced.service" ];
     environment = {
       HOME = "/var/cache/llama-triage-${name}";
       XDG_CACHE_HOME = "/var/cache/llama-triage-${name}";
     };
     serviceConfig = hardening // {
+      ExecStartPre = pkgs.writeShellScript "llama-triage-gpu" ''
+        ${llama}/bin/llama-server --list-devices 2>/dev/null | ${pkgs.gnugrep}/bin/grep -q Vulkan0
+      '';
       ExecStart = lib.escapeShellArgs (
         [
           "${llama}/bin/llama-server"
@@ -273,8 +280,10 @@ in
       "4096"
       "--batch-size"
       "4096"
+      # Last-token pooling can split an input over several of these; 4096 would
+      # reserve 2.7 GB of VRAM for compute and not fit next to the chat model.
       "--ubatch-size"
-      "4096"
+      "512"
     ];
 
     systemd.services.triage = {
