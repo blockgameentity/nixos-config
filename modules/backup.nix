@@ -50,6 +50,7 @@ in {
         "/var/lib/secrets"
         "/srv/overleaf"
         "/srv/spar"
+        "/srv/bifrost"
         "/var/lib/ttml-fixer"
         "/var/lib/forgejo"
         # Vaultwarden: its data, and the consistent SQLite copy it makes each
