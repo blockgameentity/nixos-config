@@ -77,6 +77,8 @@ in
     # allowed by name in modules/darwin.nix.
     claude-code
     antigravity-cli # `agy`
+    codex
+    t3code
     # libsecret/seahorse: the macOS Keychain. libreoffice and its dictionaries:
     # Microsoft Office.
     filezilla

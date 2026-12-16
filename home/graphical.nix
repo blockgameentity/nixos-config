@@ -79,6 +79,8 @@ in {
   home.packages = with pkgs; [
     claude-code # `claude`; unfree, allowed by name in modules/graphical.nix
     antigravity-cli # `agy`, Google Antigravity terminal agent; unfree, allowed by name in modules/graphical.nix
+    codex # OpenAI's terminal coding agent
+    t3code # web GUI for coding agents (Codex, Claude Code)
     libsecret # secret-tool: store/look up gnome-keyring entries from a shell
     seahorse # keyring frontend: create, unlock and inspect keyrings
     libreoffice # school
