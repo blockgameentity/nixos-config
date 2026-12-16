@@ -267,7 +267,7 @@
           modules ? [ ],
         }:
         nix-darwin.lib.darwinSystem {
-          specialArgs = { inherit lig ren nixpkgs-nextest; };
+          specialArgs = { inherit lig ren renai nixpkgs-nextest; };
           modules = [
             ./modules/darwin.nix
             home-manager.darwinModules.home-manager

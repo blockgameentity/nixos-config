@@ -10,6 +10,7 @@
   nixpkgs-nextest,
   lig,
   ren,
+  renai,
   ame,
   ...
 }:
@@ -136,7 +137,7 @@ in
     home-manager = {
       useGlobalPkgs = true;
       useUserPackages = true;
-      extraSpecialArgs = { inherit nixpkgs-nextest lig ren ame; };
+      extraSpecialArgs = { inherit nixpkgs-nextest lig ren renai ame; };
       # A pre-existing ~/.config/... file is moved aside instead of failing the
       # activation; delete the *.hm-backup copies once a host looks right.
       backupFileExtension = "hm-backup";

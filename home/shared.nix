@@ -8,6 +8,7 @@
   pkgs,
   lig,
   ren,
+  renai,
   options,
   ...
 }:
@@ -229,6 +230,9 @@
   };
 
   home.packages = with pkgs; [
+    # renai (github.com/desu-renai/renai, private): the flake input alone
+    # installs nothing.
+    renai.packages.${pkgs.stdenv.hostPlatform.system}.default
     pfetch-rs # replaces catnap
     eza
     dust
