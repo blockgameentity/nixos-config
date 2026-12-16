@@ -38,6 +38,17 @@
     maxGenerations = 10;
   };
   boot.loader.efi.canTouchEfiVariables = true;
+  # Come back without anyone walking to the machine. A kernel oops (2026-12-16:
+  # a NULL call in the scheduler froze it until the power button) reboots after
+  # 10 s; the crash log is kept in /var/lib/systemd/pstore. A freeze that never
+  # gets as far as an oops is reset by the chipset's watchdog (iTCO), which
+  # systemd must feed. intel_oc_wdt would otherwise claim /dev/watchdog0 first.
+  boot.kernel.sysctl = {
+    "kernel.panic" = 10;
+    "kernel.panic_on_oops" = 1;
+  };
+  systemd.settings.Manager.RuntimeWatchdogSec = "60s";
+  boot.blacklistedKernelModules = [ "intel_oc_wdt" ];
   # btrfs housekeeping for the subvolume layout in hardware-configuration.nix:
   # monthly scrub over every btrfs filesystem, weekly fstrim, and the boot
   # ordering flags for /nix and /var/log.
