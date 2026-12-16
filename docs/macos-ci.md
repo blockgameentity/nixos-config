@@ -68,11 +68,16 @@ systemd-run --unit=ci-macos-golden ci-macos vm
 ci-macos ssh 'sudo touch /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress;
   softwareupdate -l'                           # find "Command Line Tools for Xcode-…"
 ci-macos ssh 'sudo softwareupdate -i "Command Line Tools for Xcode-…" --agree-to-license'
+#    Full Xcode (required by xcodebuild, e.g. cidre): download Xcode_26.6_Universal.xip
+#    (the last release supporting x86-64; Xcode 27+ is arm64-only), expand into
+#    /Applications/Xcode.app, select it, accept the license, run -runFirstLaunch, and
+#    sign out / wipe any Apple ID caches or keychains before shutting down.
 ci-macos ssh 'sudo shutdown -h now'
 
-# 5. Publish it to the pools (new jobs take the new image; running ones keep theirs).
+# 5. Publish it to the pools (new VMs take the new image; restart idle pools so
+#    already-booted idle VMs pick it up immediately).
 ci-macos publish
-systemctl start ci-runner-lectica-macos        # waits for the image until then
+systemctl restart ci-runner-lectica-macos ci-runner-examwatcher-macos
 ```
 
 To update macOS or the tools later, boot the golden VM again (step 4), change it over
@@ -85,6 +90,7 @@ rebuilt while they run from the published copy.
 runs-on: [self-hosted, macOS, X64, ci-lectica-macos-x64]
 ```
 
-The image has the Xcode Command Line Tools (clang, the macOS SDK, git, lipo), and no
-Rust, Homebrew or full Xcode: workflows install their own toolchain, as on the Linux
-pools. Jobs start empty, with no cache between them.
+The image has the Xcode Command Line Tools and full Xcode 26.6 Universal
+(`/Applications/Xcode.app`, macOS 26.5 SDK, `xcodebuild`, `clang`, `swift`, `git`,
+`lipo`), and no Rust or Homebrew: workflows install their own toolchain, as on the
+Linux pools. Jobs start empty, with no cache between them.
