@@ -17,7 +17,7 @@
     # Project dev shells use complete, matching stable/nightly toolchains. The
     # global profile deliberately remains on Nixpkgs' stable Rust packages.
     fenix = {
-      url = "github:nix-community/fenix/ede7beb86fc1342d2d268cff54ca39b382058e11";
+      url = "github:nix-community/fenix/4f75733024c4aa9361214f87d2cb573a8ec14d09";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     ironbar = {
