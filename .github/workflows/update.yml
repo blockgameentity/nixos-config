@@ -51,7 +51,21 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/ExamWatcher=${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN || github.token }}
+      # Private Cargo git dependencies (renai depends on ExamWatcher/scap) are
+      # fetched by `builtins.fetchGit`, which runs git and ignores Nix's
+      # access-tokens, so git itself gets the token.
+      - name: Let git fetch private ExamWatcher repositories
+        env:
+          TOKEN: ${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::No NIX_ACCESS_TOKEN_EXAMWATCHER secret: hosts with renai will not evaluate."
+            exit 0
+          fi
+          git config --global \
+            url."https://x-access-token:${TOKEN}@github.com/ExamWatcher/".insteadOf \
+            https://github.com/ExamWatcher/
       - name: Update every input (one at a time, so one failure skips only itself)
         id: inputs
         run: |
@@ -127,7 +141,21 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/ExamWatcher=${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN || github.token }}
+      # Private Cargo git dependencies (renai depends on ExamWatcher/scap) are
+      # fetched by `builtins.fetchGit`, which runs git and ignores Nix's
+      # access-tokens, so git itself gets the token.
+      - name: Let git fetch private ExamWatcher repositories
+        env:
+          TOKEN: ${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::No NIX_ACCESS_TOKEN_EXAMWATCHER secret: hosts with renai will not evaluate."
+            exit 0
+          fi
+          git config --global \
+            url."https://x-access-token:${TOKEN}@github.com/ExamWatcher/".insteadOf \
+            https://github.com/ExamWatcher/
       - name: Bump ${{ matrix.name }}
         id: pin
         run: scripts/update-pin.sh "${{ matrix.name }}"
@@ -183,7 +211,21 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/ExamWatcher=${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN || github.token }}
+      # Private Cargo git dependencies (renai depends on ExamWatcher/scap) are
+      # fetched by `builtins.fetchGit`, which runs git and ignores Nix's
+      # access-tokens, so git itself gets the token.
+      - name: Let git fetch private ExamWatcher repositories
+        env:
+          TOKEN: ${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::No NIX_ACCESS_TOKEN_EXAMWATCHER secret: hosts with renai will not evaluate."
+            exit 0
+          fi
+          git config --global \
+            url."https://x-access-token:${TOKEN}@github.com/ExamWatcher/".insteadOf \
+            https://github.com/ExamWatcher/
       - name: Move to InvokeAI's newest release, if there is one
         id: bump
         run: |
@@ -244,7 +286,21 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }}
+            access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/ExamWatcher=${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN || github.token }}
+      # Private Cargo git dependencies (renai depends on ExamWatcher/scap) are
+      # fetched by `builtins.fetchGit`, which runs git and ignores Nix's
+      # access-tokens, so git itself gets the token.
+      - name: Let git fetch private ExamWatcher repositories
+        env:
+          TOKEN: ${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::No NIX_ACCESS_TOKEN_EXAMWATCHER secret: hosts with renai will not evaluate."
+            exit 0
+          fi
+          git config --global \
+            url."https://x-access-token:${TOKEN}@github.com/ExamWatcher/".insteadOf \
+            https://github.com/ExamWatcher/
       - name: Re-pin ${{ matrix.name }}
         id: image
         run: nix shell nixpkgs#skopeo nixpkgs#jq --command scripts/update-image.sh "${{ matrix.name }}"
