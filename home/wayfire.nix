@@ -214,4 +214,24 @@ in
       run install -m 0600 ${manifest} ${config.xdg.configHome}/strata/actions/${id}/action.toml
     '') strataActions)
   );
+
+  # desu's NFS shares pinned in Strata's sidebar (it keeps pins in GTK's
+  # bookmarks file). Strata rewrites that file when a pin is added, removed or
+  # renamed, so it cannot be a store link: a share this host mounts is added
+  # when missing, and every other line is left as Strata wrote it.
+  home.activation.strataServerPins = lib.hm.dag.entryAfter ["writeBoundary"] (
+    let
+      shares = lib.filter (s: osConfig.fileSystems ? ${s.path}) [
+        { path = "/srv/bulk"; label = "Bulk"; } # modules/bulk-client.nix
+        { path = "/mnt/desu"; label = "desu"; } # modules/nfs-clients.nix
+      ];
+    in ''
+      f=${config.xdg.configHome}/gtk-3.0/bookmarks
+      run install -d -m 0755 ${config.xdg.configHome}/gtk-3.0
+    '' + lib.concatMapStrings (s: ''
+      if ! grep -qsE '^file://${s.path}( |$)' "$f"; then
+        run ${pkgs.bash}/bin/sh -c 'printf "%s\n" "$2" >> "$1"' _ "$f" "file://${s.path} ${s.label}"
+      fi
+    '') shares
+  );
 }
