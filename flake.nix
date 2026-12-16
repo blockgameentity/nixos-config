@@ -492,6 +492,13 @@
                 python3 -m unittest -v test_run
                 touch $out
               '';
+          triage-tests =
+            pkgs.runCommand "triage-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              cp -r ${./triage} t
+              cd t
+              python3 -m unittest -v test_triage
+              touch $out
+            '';
           runner-tests =
             pkgs.runCommand "runner-tests"
               {

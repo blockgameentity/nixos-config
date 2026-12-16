@@ -20,6 +20,7 @@
     ../../modules/hub-setup.nix
     ../../modules/memory.nix
     ../../modules/maintenance.nix
+    ../../modules/triage.nix
     ttml.nixosModules.default
     spar.nixosModules.default
     cheesetool.nixosModules.reseed
@@ -44,6 +45,8 @@
   # zswap + a swap file on / (modules/memory.nix). Sized for CI builds: a
   # compile that would otherwise be OOM-killed spills instead.
   desu.memory.swapSizeMiB = 32768;
+  # The triage bot (GitHub App) on the GTX 1060: modules/triage.nix, docs/triage.md.
+  desu.triage.enable = true;
   # Tailscale is enabled by modules/base.nix; the server adds its headless
   # enrollment key and --ssh (that is the only SSH path - no OpenSSH daemon).
   services.tailscale = {
