@@ -1,0 +1,167 @@
+diff --git a/src/dist/cache.rs b/src/dist/cache.rs
+index 9152287..5243d42 100644
+--- a/src/dist/cache.rs
++++ b/src/dist/cache.rs
+@@ -26,6 +26,11 @@ mod client {
+ 
+     use super::{TcCache, path_key};
+ 
++    /// Which package a compiler's files were made into. The number goes up when
++    /// packaging itself changes: a package made the old way is made again instead
++    /// of being sent for as long as the compiler stays the same.
++    const WEAK_MAP_FILE: &str = "weak_map-2.json";
++
+     #[derive(Clone, Debug)]
+     pub struct CustomToolchain {
+         archive: PathBuf,
+@@ -78,7 +83,7 @@ mod client {
+                 toolchain_creation_dir.display()
+             ))?;
+ 
+-            let weak_map_path = cache_dir.join("weak_map.json");
++            let weak_map_path = cache_dir.join(WEAK_MAP_FILE);
+             if !weak_map_path.exists() {
+                 fs::File::create(&weak_map_path)
+                     .and_then(|mut f| f.write_all(b"{}"))
+@@ -294,7 +299,7 @@ mod client {
+         fn record_weak(&self, weak_key: String, key: String) -> Result<()> {
+             let mut weak_map = self.weak_map.lock().unwrap();
+             weak_map.insert(weak_key, key);
+-            let weak_map_path = self.cache_dir.join("weak_map.json");
++            let weak_map_path = self.cache_dir.join(WEAK_MAP_FILE);
+             fs::File::create(weak_map_path)
+                 .map_err(Error::from)
+                 .and_then(|f| serde_json::to_writer(f, &*weak_map).map_err(Error::from))
+diff --git a/src/dist/pkg.rs b/src/dist/pkg.rs
+index 8bc1744..51b27ef 100644
+--- a/src/dist/pkg.rs
++++ b/src/dist/pkg.rs
+@@ -98,7 +98,14 @@ mod toolchain_imp {
+         }
+ 
+         pub fn add_executable_and_deps(&mut self, executable: PathBuf) -> Result<()> {
++            // The program's own loader finds its libraries on the build server, so it
++            // has to find them here too: the `ldd` on PATH can belong to another libc
++            // (Nix, Guix, a toolchain with its own sysroot) and then names that one's
++            // libraries, which the program never looks for. A library names no loader;
++            // the one that loads it is the program's.
++            let loader = program_interpreter(&executable);
+             let mut remaining = vec![executable];
++            remaining.extend(loader.clone());
+             while let Some(obj_path) = remaining.pop() {
+                 assert!(obj_path.is_absolute());
+                 // If any parent directories are a symlink, resolve it first and record the link.
+@@ -110,9 +117,13 @@ mod toolchain_imp {
+                 if self.file_set.contains_key(&tar_path) {
+                     continue;
+                 }
+-                let ldd_libraries = find_ldd_libraries(&obj_path).with_context(|| {
+-                    format!("Failed to analyse {} with ldd", obj_path.display())
+-                })?;
++                let ldd_libraries = match &loader {
++                    // The loader needs nothing but itself.
++                    Some(loader) if *loader == obj_path => vec![],
++                    _ => find_ldd_libraries(&obj_path, loader.as_deref()).with_context(|| {
++                        format!("Failed to analyse {} with ldd", obj_path.display())
++                    })?,
++                };
+                 remaining.extend(ldd_libraries);
+                 self.file_set.insert(tar_path, obj_path);
+             }
+@@ -253,7 +264,29 @@ mod toolchain_imp {
+     // - static + non-PIE = ET_EXEC, ldd stderrs something like "\tnot a dynamic executable" or
+     //   "ldd: a.out: Not a valid dynamic program" and exits with code 1
+     //
+-    fn find_ldd_libraries(executable: &Path) -> Result<Vec<PathBuf>> {
++    fn find_ldd_libraries(executable: &Path, loader: Option<&Path>) -> Result<Vec<PathBuf>> {
++        // `ldd` is a script around `ld.so --list`; ask the right `ld.so` directly.
++        if let Some(loader) = loader {
++            match process::Command::new(loader)
++                .arg("--list")
++                .arg(executable)
++                .output()
++            {
++                Ok(output) if output.status.success() => {
++                    let stdout = str::from_utf8(&output.stdout)
++                        .with_context(|| format!("{} output not utf8", loader.display()))?;
++                    return Ok(parse_ldd_output(stdout));
++                }
++                Ok(output) => trace!(
++                    "{} --list {} failed, asking ldd: {:?}",
++                    loader.display(),
++                    executable.display(),
++                    String::from_utf8_lossy(&output.stderr)
++                ),
++                Err(e) => trace!("Could not run {}, asking ldd: {}", loader.display(), e),
++            }
++        }
++
+         let process::Output {
+             status,
+             stdout,
+@@ -297,6 +330,27 @@ mod toolchain_imp {
+         Ok(parse_ldd_output(stdout))
+     }
+ 
++    /// The dynamic loader an ELF program names in `PT_INTERP`. `None` for a
++    /// static program, a script, or anything else `ldd` has to judge.
++    fn program_interpreter(executable: &Path) -> Option<PathBuf> {
++        use object::Endianness;
++        use object::elf::FileHeader64;
++        use object::read::ReadCache;
++        use object::read::elf::{FileHeader, ProgramHeader};
++        use std::os::unix::ffi::OsStrExt;
++
++        let data = ReadCache::new(std::fs::File::open(executable).ok()?);
++        let header = FileHeader64::<Endianness>::parse(&data).ok()?;
++        let endian = header.endian().ok()?;
++        let loader = header
++            .program_headers(endian, &data)
++            .ok()?
++            .iter()
++            .find_map(|segment| segment.interpreter(endian, &data).ok().flatten())?;
++        let loader = PathBuf::from(std::ffi::OsStr::from_bytes(loader));
++        (loader.is_absolute() && loader.is_file()).then_some(loader)
++    }
++
+     // If it's a static PIE the output will be a line like "\tstatically linked", so be forgiving
+     // in the parsing here and treat parsing oddities as an empty list.
+     fn parse_ldd_output(stdout: &str) -> Vec<PathBuf> {
+@@ -350,6 +404,37 @@ mod toolchain_imp {
+         libs
+     }
+ 
++    #[test]
++    fn test_libraries_come_from_the_programs_own_loader() {
++        // This test binary: dynamically linked wherever the tests run on glibc.
++        let exe = std::env::current_exe().unwrap();
++        let Some(loader) = program_interpreter(&exe) else {
++            return;
++        };
++        let libs = find_ldd_libraries(&exe, Some(&loader)).unwrap();
++        let libc = libs
++            .iter()
++            .find(|lib| lib.file_name().is_some_and(|name| name == "libc.so.6"));
++        if let Some(libc) = libc {
++            // The loader and the libc it loads are one build.
++            assert_eq!(
++                libc.canonicalize().unwrap().parent(),
++                loader.canonicalize().unwrap().parent()
++            );
++        }
++
++        let mut package = ToolchainPackageBuilder::new();
++        package.add_executable_and_deps(exe).unwrap();
++        assert!(package.file_set.values().any(|real| *real == loader));
++    }
++
++    #[test]
++    fn test_a_script_names_no_loader() {
++        let mut script = tempfile::NamedTempFile::new().unwrap();
++        script.write_all(b"#!/bin/sh\necho hi\n").unwrap();
++        assert_eq!(program_interpreter(script.path()), None);
++    }
++
+     #[test]
+     fn test_ldd_parse() {
+         let ubuntu_ls_output = "\tlinux-vdso.so.1 =>  (0x00007fffcfffe000)

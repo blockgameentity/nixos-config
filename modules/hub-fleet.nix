@@ -45,11 +45,18 @@ let
         # locally instead of failing the build. Proc macros can read files the
         # client never sends (wayland-scanner's protocol XML) or run the client's
         # $CARGO (proc-macro-crate, in zbus), so a remote failure is not proof.
+        #
+        # Own loader: the client asked the `ldd` on PATH which libraries to pack
+        # with a compiler. A nightly from a dev shell is linked to that flake's
+        # glibc, `ldd` is the system's, so the package had the wrong libdl and
+        # every remote rustc died with "libdl.so.2: cannot open shared object
+        # file". It asks the compiler's own ld.so now (only the client changes).
         patches = (old.patches or [ ]) ++ [
           ../patches/sccache-dist-traversed-dirs.patch
           ../patches/sccache-dist-proc-macro-files.patch
           ../patches/sccache-dist-live-cpus.patch
           ../patches/sccache-dist-local-retry.patch
+          ../patches/sccache-dist-own-loader.patch
         ];
       });
 
