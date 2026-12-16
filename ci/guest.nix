@@ -34,10 +34,15 @@ in {
   networking.firewall.enable = true;
   services.openssh.enable = false;
   virtualisation.docker.enable = true;
+  # Jobs that build in containers with podman (desu-renai/renai's scripts/ci/leg.sh runs
+  # `podman run --userns=keep-id`, which Podman 5 also allows as root).
+  virtualisation.podman.enable = true;
   # Host-side (non-container) JS actions run the upstream node above.
   programs.nix-ld.enable = true;
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
-  environment.systemPackages = with pkgs; [ git bash coreutils curl cacert jq nix docker ];
+  # rustup: workflows install the toolchain their rust-toolchain.toml pins; its downloads
+  # run through nix-ld like the runner's node.
+  environment.systemPackages = with pkgs; [ git bash coreutils curl cacert jq nix docker podman rustup ];
   systemd.services.ci-network = {
     wantedBy = [ "multi-user.target" ];
     before = [ "ci-job.service" ];
@@ -56,7 +61,9 @@ in {
     wantedBy = [ "multi-user.target" ];
     requires = [ "ci-network.service" "docker.service" ];
     after = [ "ci-network.service" "docker.service" ];
-    path = with pkgs; [ bash coreutils git docker curl gzip gnutar gnugrep iproute2 ];
+    # The system profile last, so jobs find everything above (nix, rustup, ...) without
+    # putting /run/current-system/sw/bin on PATH themselves.
+    path = with pkgs; [ bash coreutils git docker podman curl gzip gnutar gnugrep iproute2 "/run/current-system/sw" ];
     environment = {
       HOME = "/var/lib/ci-job";
       RUNNER_ROOT = "/var/lib/ci-job";
