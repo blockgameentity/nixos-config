@@ -661,11 +661,11 @@
         "rust-overlay": "rust-overlay_3"
       },
       "locked": {
-        "lastModified": 1797244330,
-        "narHash": "sha256-Eyp8rsdHg+vWIUiAZPRH7/bDSQ81Bl/3l6hWOso2BBA=",
+        "lastModified": 1797389085,
+        "narHash": "sha256-K+5AxNkIiGWHojPghLXrdzUxrKJU06NpzmJyiDqmigc=",
         "owner": "desu-renai",
         "repo": "renai",
-        "rev": "9f764d90574703aeb3997022f03aa74c9770e607",
+        "rev": "ef8a13cae8a05397f7ee4c95bab4c8336ccf2a45",
         "type": "github"
       },
       "original": {
