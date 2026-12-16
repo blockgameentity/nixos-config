@@ -182,7 +182,11 @@
       # from its own packages/invokeai/flake.lock, and only when the desktop
       # forces it. Its nixpkgs is the one its CUDA/pnpm hashes were produced
       # against, so its closure stays independent of the system's.
-      invokeai = (import flake-compat { src = ./packages/invokeai; }).defaultNix;
+      # `src` is an attrset so flake-compat imports the tree in place: given a
+      # bare path it interpolates it ("${src}"), and `nix flake check --no-build`
+      # evaluates read-only, so that store path is never written and the import
+      # fails with "path ... is not valid" on any machine that lacks it (CI).
+      invokeai = (import flake-compat { src = { outPath = ./packages/invokeai; }; }).defaultNix;
       # pkgs.desu.<name> everywhere, Home Manager included (useGlobalPkgs).
       desuPkgsOverlay = { nixpkgs.overlays = [ desu-pkgs.overlays.default ]; };
       # A channel pairs a nixpkgs with the Home Manager that supports it.
