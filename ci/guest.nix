@@ -41,8 +41,8 @@ in {
   programs.nix-ld.enable = true;
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   # rustup: workflows install the toolchain their rust-toolchain.toml pins; its downloads
-  # run through nix-ld like the runner's node.
-  environment.systemPackages = with pkgs; [ git bash coreutils curl cacert jq nix docker podman rustup ];
+  # run through nix-ld like the runner's node. fd and ripgrep: renai's repository checks.
+  environment.systemPackages = with pkgs; [ git bash coreutils curl cacert jq nix docker podman rustup fd ripgrep ];
   systemd.services.ci-network = {
     wantedBy = [ "multi-user.target" ];
     before = [ "ci-job.service" ];
