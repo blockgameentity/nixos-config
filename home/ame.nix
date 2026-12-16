@@ -3,7 +3,6 @@
 {
   config,
   lib,
-  osConfig,
   pkgs,
   ame,
   ...
@@ -12,9 +11,6 @@ let
   cfg = config.desu.wallpaper;
   palette = import ../palette.nix;
   amePkg = ame.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  # On a PRIME offload laptop the loader must not even open the NVIDIA ICD,
-  # or enumerating it wakes the sleeping dGPU.
-  prime = osConfig.hardware.nvidia.prime.offload.enable or false;
 in
 {
   options.desu.wallpaper.engine = lib.mkOption {
@@ -37,8 +33,10 @@ in
       battery_scale = 0.5;
       intensity = 0.8;
       seed = 1;
-      gpu = if prime then "integrated" else "auto";
-      vulkan_drivers = if prime then "*radeon*" else "";
+      # Both machines run on their NVIDIA card alone (the laptop's MUX is set
+      # to discrete), so ame takes it and gets hardware ray tracing.
+      gpu = "auto";
+      vulkan_drivers = "";
       # The real sun drawn into the night, in blush (palette constant).
       sun = true;
       palette = {

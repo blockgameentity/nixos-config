@@ -171,28 +171,25 @@
   # (hardware-configuration.nix), and zswap compresses pages in front of it.
   desu.memory.swapFile = null;
 
-  # Hybrid graphics: the Radeon Vega iGPU (05:00.0, rev c6) drives the panel, the
-  # RTX 3060 Mobile Max-Q (01:00.0, rev a1) is used on demand via PRIME render
-  # offload (`nvidia-offload <program>`). Both bus IDs are from `lspci` on this
-  # machine; a wrong ID gives a black screen, not a build failure.
+  # Discrete only: the firmware's MUX is set to the RTX 3060 Mobile Max-Q
+  # (01:00.0), which drives the panel (2560x1600 at 165 Hz, wayfire.ini) and
+  # renders everything. The Radeon Vega iGPU (05:00.0) is switched off by the
+  # firmware and is no longer on the PCI bus, so there is no PRIME (offload or
+  # sync) and no bus IDs. Setting the MUX back to hybrid needs the PRIME
+  # offload block again (git history: amdgpuBusId "PCI:5:0:0", nvidiaBusId
+  # "PCI:1:0:0", powerManagement.finegrained).
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
     modesetting.enable = true;
+    # Saves VRAM across suspend and hibernation (every suspend here ends in
+    # hibernation). No finegrained RTD3: the card drives the panel so it is
+    # never idle, and the NixOS module only allows it together with offload.
     powerManagement.enable = true;
-    # RTD3: power the dGPU down to D3cold whenever nothing is using it (udev
-    # rules + NVreg_DynamicPowerManagement=0x02). Without it the idle 3060 stays
-    # powered for the whole session. Check on battery with
-    # `cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` -> suspended.
-    # If it stays "active", something holds the card open: `nvidia-smi` lists
-    # the process, or an external monitor is on a port wired to the dGPU.
-    powerManagement.finegrained = true;
     # Ampere (3060 Mobile) runs the open kernel modules.
     open = true;
     prime = {
-      offload.enable = true;
-      offload.enableOffloadCmd = true;
-      amdgpuBusId = "PCI:5:0:0";
-      nvidiaBusId = "PCI:1:0:0";
+      offload.enable = false;
+      sync.enable = false;
     };
   };
 

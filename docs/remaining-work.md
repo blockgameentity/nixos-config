@@ -21,7 +21,7 @@ Written against the current repository state: three NixOS hosts (server `desu`, 
 - **Desktop GPU**: RTX 4090 forced as the primary GPU (no PRIME offload or sync, NVIDIA vendor
   libraries via session variables).
 - **Laptop hardware**: AMD microcode, MT7921 wifi + MediaTek Bluetooth, libinput, upower,
-  power-profiles-daemon, fwupd; PRIME offload with the real bus IDs (`PCI:5:0:0`, `PCI:1:0:0`).
+  power-profiles-daemon, fwupd; RTX 3060 alone (MUX set to discrete, iGPU off, no PRIME), panel at 165 Hz.
 - **Remote access**: OpenSSH servers are disabled on the workstations; their clients remain.
   The server accepts only Tailscale SSH, subject to tailnet policy.
 - **CI gates**: `checks.config-eval` now evaluates all three hosts, plus the preflight and runner

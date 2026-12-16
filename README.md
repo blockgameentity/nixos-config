@@ -6,7 +6,7 @@ One flake, three NixOS machines and a Mac:
 | --- | --- | --- | --- |
 | `desu` | `nixos-26.05` (stable) | Always-on server: `chat.desu.re` (Fluxer), `overleaf.desu.re`, `ttml.desu.re`, the cheesetool reseed node, SPAR bot, disposable CI runners | Being migrated from an Arch + Docker Compose box (see [Migrating the old server](#migrating-the-old-server)). Not yet a tested production deployment. |
 | `desktop` | `nixos-unstable` | Workstation, dual boot with Windows, RTX 4090, Wayfire | Installed; this repository is its `/etc/nixos`. |
-| `laptop` | `nixos-unstable` | Workstation, LUKS + LVM, hibernation, PRIME offload | See `docs/remaining-work.md`. |
+| `laptop` | `nixos-unstable` | Workstation, LUKS + LVM, hibernation, discrete NVIDIA only (165 Hz) | See `docs/remaining-work.md`. |
 | `macbook` | nix-darwin, `nixos-unstable` | Corp-mandated MacBook Air (Apple Silicon): same shell/CLI profile, GUI apps as Homebrew casks | See [`docs/macos.md`](docs/macos.md). |
 
 Rules for this repository, because it is **public**:
@@ -600,12 +600,13 @@ swapon /dev/mapper/vg0-swap               # so nixos-generate-config sees it
 reveals which blocks are free to someone reading the raw device (not their contents); on a laptop
 that is the usual tradeoff.
 
-Measured on the actual machine: Ryzen (`AuthenticAMD` so AMD microcode), Radeon iGPU at `05:00.0`,
+Measured on the actual machine: Ryzen (`AuthenticAMD` so AMD microcode), Radeon iGPU at `05:00.0` (now
+off: the MUX is set to discrete only),
 RTX 3060 Mobile (`PCI:1:0:0`), MT7921 wifi, MediaTek Bluetooth, **13 GiB usable RAM** (so the 32 GiB
 swap LV clears the RAM + 2 GiB rule for hibernation). The ESP is recreated at 1 GiB by the `sgdisk`
 line above and relabelled `boot` by `mkfs.vfat -n boot`; nothing on this machine shares it. The
 laptop also enables NetworkManager (`mt7921e` wifi, `r8169` ethernet), Bluetooth, libinput, upower,
-power-profiles-daemon (not TLP: the two conflict), fwupd and PRIME offload.
+power-profiles-daemon (not TLP: the two conflict), fwupd and the NVIDIA driver on the 3060 alone.
 
 ### Why these boundaries
 

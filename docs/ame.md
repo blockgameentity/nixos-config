@@ -18,9 +18,9 @@ page is how this flake uses it.
   the tokens' `constant`, is the night sun, which `sun = true` turns on), and the
   desk: each monitor's position, size and physical size in mm, which is what
   makes the panorama line up across DP-3, DP-2 and HDMI-A-2.
-- **Laptop.** On the PRIME laptop the config sets `gpu = "integrated"` and
-  `vulkan_drivers = "*radeon*"`, so the dGPU stays asleep; the Vega has no
-  ray-tracing hardware and ame enables RADV's emulation itself.
+- **Laptop.** The laptop runs discrete only (MUX set to the RTX 3060, the
+  Vega iGPU off), so it uses the same `gpu = "auto"` as the desktop and ame
+  renders on the 3060 with hardware ray tracing.
 - **Keys.** Super+Shift+W: `ame ctl calm toggle`.
 - **Lock screen.** ame keeps `$XDG_RUNTIME_DIR/wayfire-wallpaper/<output>`
   pointing at a calm snapshot of each monitor, so `lock.sh` shows the sea.
