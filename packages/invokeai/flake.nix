@@ -34,7 +34,7 @@
 
     # The application itself. Pinned to a release tag; not a flake.
     invokeai-src = {
-      url = "github:invoke-ai/InvokeAI/v7.0.0-beta.2";
+      url = "github:invoke-ai/InvokeAI/v7.0.0";
       flake = false;
     };
   };
