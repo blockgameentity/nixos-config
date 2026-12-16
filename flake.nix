@@ -303,6 +303,8 @@
           # Windows install, where WSL itself is still missing,
           # `nix build .#windows-apps` here and copy result/bin/windows-apps.exe.
           windows-apps = callPackage ./packages/windows-apps { inherit crane fenix; };
+          # Makes the golden macOS CI image's OpenCore and installer (docs/macos-ci.md).
+          reims-util = callPackage ./packages/reims-util.nix { };
           # The packages in github.com/blockgameentity/pkgs (input desu-pkgs),
           # passed through: hub (docs/hub.md), ame (docs/ame.md), ...
           inherit (desu-pkgs.packages.x86_64-linux)

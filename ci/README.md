@@ -112,3 +112,12 @@ refuses unless the repository is private. Public repositories (ren) run their ma
 jobs on GitHub-hosted runners, which are free for public repositories and isolated by
 GitHub. Apple's licence allows macOS guests only on Apple hardware, two at a time; the
 controller runs one. The first job pulls the image (tens of GB); later ones clone it.
+
+### macOS on desu
+
+A pool with `guest = "macos"` runs macOS on desu itself, in QEMU/KVM: each job boots a
+clone of a golden x86-64 macOS image and gets its address, JIT credential and runner
+on a job disk of its own, behind the same tap and nftables isolation as the Linux
+guests. It serves public repositories with the same admission checks as a public
+Linux pool (`lectica-macos`). It builds only; there is no GPU. Building and updating
+the image: [docs/macos-ci.md](../docs/macos-ci.md).

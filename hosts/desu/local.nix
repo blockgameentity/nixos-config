@@ -43,8 +43,31 @@
         memoryMiB = 8192;
         ttlSeconds = 7200;
       };
-    }) [ "lectica-1" "lectica-2" "lectica-3" ]);
-    # Seven 8 GiB VMs (56 GiB) exceed the 46 GiB host only when every pool is busy at
+    }) [ "lectica-1" "lectica-2" "lectica-3" ]) // {
+      # Lectica's macOS builds: one clone of the golden macOS image per job
+      # (docs/macos-ci.md), label ci-lectica-macos-x64. Waits for the image.
+      lectica-macos = {
+        repository = "O-Blocken/lectica";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-lectica-token";
+        guest = "macos";
+        cpus = 6;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+      # ExamWatcher's private repositories (desktop's macOS CI), label
+      # ci-examwatcher-macos-x64; private like the examwatcher pool.
+      examwatcher-macos = {
+        organization = "ExamWatcher";
+        runnerGroup = "Self-hosted CI";
+        tokenFile = "/var/lib/secrets/ci-examwatcher-token";
+        guest = "macos";
+        cpus = 6;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+    };
+    # Nine 8 GiB VMs (72 GiB) exceed the 46 GiB host only when every pool is busy at
     # once; the 32 GiB swap file (desu.memory) absorbs that.
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
@@ -134,4 +157,6 @@
   desu.ttmlCookies = "/var/lib/secrets/youtube-cookies.txt";
   desu.images.ttml = "git.desu.re/registry/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
   desu.images.spar = "git.desu.re/registry/spar-bot@sha256:112572aae8761b908626decf0632611c8b875b33e7eb6c49edf364af25d4567a";
+  # Discord <-> Fluxer bridge (modules/bifrost.nix).
+  desu.bifrost.image = "docker.io/kartoffelchipss/bifrost@sha256:126bfbcf408ca8adbfcc3c7ee54d8d3fc41c66a647a85e56a631417e2dd094d2"; # tag latest (1.7.6)
 }

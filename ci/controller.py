@@ -1,11 +1,13 @@
 """One JIT runner per disposable VM. No GitHub management token enters the VM."""
 import argparse
+import io
 import json
 import os
 import re
 import shutil
 import signal
 import subprocess
+import tarfile
 import tempfile
 import urllib.error
 import urllib.request
@@ -138,6 +140,83 @@ def admit(cfg, token, api_call):
     return 1
 
 
+# macOS guests (docs/macos-ci.md): QEMU's stock devices, as reims-vgpu's reims-ctl gives an
+# x86-64 macOS VM on vmware-svga, booted by OpenCore on OVMF.
+MACOS_OSK = 'ourhardworkbythesewordsguardedpleasedontsteal(c)AppleComputerInc'
+MACOS_CPU = ('Skylake-Client-noTSX-IBRS,kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on,'
+             '+ssse3,+sse4.2,+popcnt,+avx,+aes,+xsave,+xsaveopt,check')
+JOB_DIR = 'desu-ci-job'
+
+
+def macos_job_disk(path, address, jit, runner, script):
+    """The job a macOS guest reads: a tar archive on a raw disk of its own.
+
+    macOS has no fw_cfg driver, so the golden image's job.sh instead looks for a disk
+    whose first member is desu-ci-job/, and runs its run.sh (ci/macos/run.sh), which
+    takes the address, the JIT configuration and the runner from it."""
+    with tarfile.open(path, 'w', format=tarfile.USTAR_FORMAT) as tar:
+        folder = tarfile.TarInfo(JOB_DIR)
+        folder.type = tarfile.DIRTYPE
+        folder.mode = 0o700
+        tar.addfile(folder)
+        for name, data in (('address', address.encode()), ('jit', jit.encode())):
+            info = tarfile.TarInfo(f'{JOB_DIR}/{name}')
+            info.size = len(data)
+            info.mode = 0o600
+            tar.addfile(info, io.BytesIO(data))
+        tar.add(runner, arcname=f'{JOB_DIR}/runner.tar.gz')
+        tar.add(script, arcname=f'{JOB_DIR}/run.sh')
+    # Whole MiB, so the guest's disk ends on a sector.
+    size = path.stat().st_size
+    with path.open('r+b') as disk:
+        disk.truncate(-(-size // 2**20) * 2**20)
+
+
+def macos_command(cfg, work):
+    m = cfg['macos']
+    cpus = cfg['cpus']
+    return [cfg['qemu'], '-nodefaults',
+            '-sandbox', 'on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny',
+            '-machine', 'q35,sata=off', '-accel', 'kvm', '-cpu', MACOS_CPU,
+            '-smp', f'{cpus},sockets=1,cores={cpus},threads=1', '-m', str(cfg['memoryMiB']),
+            '-display', 'none', '-serial', 'none', '-monitor', 'none', '-no-reboot',
+            '-global', 'ICH9-LPC.acpi-pci-hotplug-with-bridge-support=off',
+            '-global', 'ICH9-LPC.disable_s3=1',
+            '-device', 'pcie-root-port,bus=pcie.0,addr=0x1,slot=1',
+            '-device', f'isa-applesmc,osk={MACOS_OSK}',
+            '-drive', f"if=pflash,format=raw,readonly=on,file={m['ovmfCode']}",
+            '-drive', f"if=pflash,format=raw,file={work / 'vars.fd'}",
+            '-smbios', 'type=2',
+            '-device', 'ich9-ahci,id=sata,addr=0x2',
+            '-drive', f"id=opencore,if=none,format=qcow2,snapshot=on,file={m['opencore']}",
+            '-device', 'ide-hd,bus=sata.2,drive=opencore,bootindex=1',
+            '-drive', f"id=disk,if=none,format=qcow2,discard=unmap,file={work / 'disk.qcow2'}",
+            '-device', 'nvme,drive=disk,serial=desu-ci,addr=0xa',
+            # Writable: QEMU's SATA disks cannot be read-only. It is this job's own file, deleted
+            # with the overlay.
+            '-drive', f"id=job,if=none,format=raw,file={work / 'job.tar'}",
+            '-device', 'ide-hd,bus=sata.3,drive=job',
+            '-netdev', f"tap,id=net0,ifname={cfg['tap']},script=no,downscript=no",
+            '-device', 'virtio-net-pci,netdev=net0,addr=0x3',
+            '-vga', 'none', '-device', 'vmware-svga,addr=0x4']
+
+
+def linux_command(cfg, work, credential):
+    # -nodefaults: no default VGA, floppy, CD-ROM, parallel port or NIC; only the
+    # devices below exist. -sandbox: QEMU's seccomp filter, as libvirt enables
+    # it, so a guest that compromises QEMU cannot exec, fork, raise privileges
+    # or use obsolete syscalls.
+    return [cfg['qemu'], '-nodefaults',
+            '-sandbox', 'on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny',
+            '-enable-kvm', '-cpu', 'host', '-smp', str(cfg['cpus']),
+            '-m', str(cfg['memoryMiB']), '-display', 'none', '-serial', 'none',
+            '-monitor', 'none', '-no-reboot', '-nic',
+            f"tap,ifname={cfg['tap']},script=no,downscript=no,model=virtio-net-pci",
+            '-drive', f"file={work / 'disk.qcow2'},format=qcow2,if=virtio",
+            '-fw_cfg', f"name=opt/runner,file={credential}",
+            '-fw_cfg', f"name=opt/address,string={cfg['address']}"]
+
+
 def run_once(cfg, token, state, api_call=api, popen: Callable[..., Any] = subprocess.Popen):
     target = target_of(cfg)
     pending = state / "registration.json"
@@ -156,8 +235,14 @@ def run_once(cfg, token, state, api_call=api, popen: Callable[..., Any] = subpro
     work = Path(tempfile.mkdtemp(prefix="job-", dir=state))
     process = None
     try:
+        macos = cfg.get('guest', 'linux') == 'macos'
+        # A macOS overlay keeps its golden disk's size; the guest's APFS fills that disk.
+        size = [] if macos else [f"{cfg['diskGiB']}G"]
         subprocess.run([cfg['qemuImg'], 'create', '-q', '-f', 'qcow2', '-F', 'qcow2',
-                        '-b', cfg['image'], str(work / 'disk.qcow2'), f"{cfg['diskGiB']}G"], check=True)
+                        '-b', cfg['image'], str(work / 'disk.qcow2'), *size], check=True)
+        if macos:
+            # The golden image's NVRAM, which holds its startup disk.
+            shutil.copyfile(cfg['macos']['ovmfVars'], work / 'vars.fd')
         registration = api_call(token, target, 'POST', '/generate-jitconfig', {
             'name': f"{cfg['name']}-{uuid.uuid4().hex[:12]}",
             'runner_group_id': group_id,
@@ -169,19 +254,12 @@ def run_once(cfg, token, state, api_call=api, popen: Callable[..., Any] = subpro
         credential = work / 'jit'
         credential.write_text(registration['encoded_jit_config'])
         credential.chmod(0o600)
-        # -nodefaults: no default VGA, floppy, CD-ROM, parallel port or NIC; only the
-        # devices below exist. -sandbox: QEMU's seccomp filter, as libvirt enables
-        # it, so a guest that compromises QEMU cannot exec, fork, raise privileges
-        # or use obsolete syscalls.
-        cmd = [cfg['qemu'], '-nodefaults',
-               '-sandbox', 'on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny',
-               '-enable-kvm', '-cpu', 'host', '-smp', str(cfg['cpus']),
-               '-m', str(cfg['memoryMiB']), '-display', 'none', '-serial', 'none',
-               '-monitor', 'none', '-no-reboot', '-nic',
-               f"tap,ifname={cfg['tap']},script=no,downscript=no,model=virtio-net-pci",
-               '-drive', f"file={work / 'disk.qcow2'},format=qcow2,if=virtio",
-               '-fw_cfg', f"name=opt/runner,file={credential}",
-               '-fw_cfg', f"name=opt/address,string={cfg['address']}"]
+        if macos:
+            macos_job_disk(work / 'job.tar', cfg['address'], registration['encoded_jit_config'],
+                           cfg['macos']['runner'], cfg['macos']['jobScript'])
+            cmd = macos_command(cfg, work)
+        else:
+            cmd = linux_command(cfg, work, credential)
         process = popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             process.wait(timeout=cfg['ttlSeconds'])

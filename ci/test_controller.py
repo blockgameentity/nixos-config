@@ -1,5 +1,7 @@
+import io
 import json
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -236,3 +238,60 @@ class AdmissionTests(Fixture):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MacosTests(Fixture):
+    def setUp(self):
+        super().setUp()
+        runner = self.state.parent / f'{self.state.name}-runner.tar.gz'
+        runner.write_bytes(b'RUNNER')
+        self.addCleanup(runner.unlink)
+        script = self.state.parent / f'{self.state.name}-run.sh'
+        script.write_bytes(b'RUN')
+        self.addCleanup(script.unlink)
+        self.cfg.update({'guest': 'macos', 'macos': {
+            'ovmfCode': '/golden/OVMF_CODE.fd', 'ovmfVars': '/golden/vars.fd',
+            'opencore': '/golden/OpenCore.qcow2', 'runner': str(runner), 'jobScript': str(script)}})
+        self.disks = []
+
+    def run_job(self):
+        def copy(src, dst):
+            Path(dst).write_bytes(b'VARS')
+        def popen(cmd, **kwargs):
+            job = next(x for x in cmd if 'id=job' in x).split('file=')[1]
+            self.disks.append(Path(job).read_bytes())
+            return self.process
+        self.popen = Mock(side_effect=popen)
+        with patch('controller.subprocess.run') as run, patch('controller.shutil.copyfile', copy):
+            controller.run_once(self.cfg, 'HOST-TOKEN', self.state, self.api, self.popen)
+        return run
+
+    def test_job_disk_carries_the_job_and_nothing_stays(self):
+        run = self.run_job()
+        disk = self.disks[0]
+        self.assertEqual(disk[:12], b'desu-ci-job/')
+        self.assertEqual(len(disk) % 2**20, 0)
+        with tarfile.open(fileobj=io.BytesIO(disk)) as tar:
+            names = tar.getnames()
+            self.assertEqual(tar.extractfile('desu-ci-job/address').read(), b'10.203.1')
+            self.assertEqual(tar.extractfile('desu-ci-job/jit').read(), b'SHORT-LIVED-JIT')
+            self.assertEqual(tar.extractfile('desu-ci-job/runner.tar.gz').read(), b'RUNNER')
+            self.assertEqual(tar.extractfile('desu-ci-job/run.sh').read(), b'RUN')
+        self.assertEqual(names[0], 'desu-ci-job')
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assertEqual(self.calls[-1][1:3], ('DELETE', '/42'))
+        # The overlay keeps the golden disk's size.
+        self.assertFalse(run.call_args.args[0][-1].endswith('G'))
+
+    def test_guest_is_sandboxed_on_its_tap_with_its_own_job_disk(self):
+        self.run_job()
+        command = self.popen.call_args.args[0]
+        joined = ' '.join(command)
+        self.assertNotIn('HOST-TOKEN', joined)
+        self.assertNotIn('SHORT-LIVED-JIT', joined)
+        self.assertEqual(command[1], '-nodefaults')
+        self.assertIn('on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny', command)
+        self.assertIn('tap,id=net0,ifname=ci-tap1,script=no,downscript=no', command)
+        self.assertTrue(any(x.startswith('id=job,') and str(self.state) in x for x in command))
+        self.assertTrue(any(x.startswith('id=opencore,') and 'snapshot=on' in x for x in command))
+        self.assertFalse(any('hostfwd' in x or 'vnc' in x or 'qmp' in x for x in command))

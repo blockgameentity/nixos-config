@@ -14,6 +14,7 @@ let
     address = "10.203.1";
     organization = null;
     runnerGroup = null;
+    guest = "linux";
     trust = "private";
     allowedTcpPorts = [ 22 80 443 ];
     egressMBytesPerSecond = null;
@@ -56,6 +57,13 @@ let
   # A guest's upload bandwidth and connection rate, policed on the way out:
   # excess packets are dropped, so a hostile job can neither saturate the uplink
   # nor scan or flood from this address at line rate.
+  # The golden macOS image's tools (docs/macos-ci.md), on hosts with a macOS pool.
+  ciMacos = pkgs.writeShellApplication {
+    name = "ci-macos";
+    runtimeInputs = with pkgs; [ coreutils gnused openssh qemu_kvm socat ];
+    text = builtins.replaceStrings [ "@guest@" "@busybox@" ] [ "${../ci/macos/guest}" "${pkgs.busybox}/bin/busybox" ]
+      (builtins.readFile ../ci/macos/ci-macos.sh);
+  };
   limitRules = pool: lib.concatStringsSep "\n" (
     lib.optional (pool.egressMBytesPerSecond != null)
       ''iifname "${pool.tap}" limit rate over ${toString pool.egressMBytesPerSecond} mbytes/second burst ${toString (2 * pool.egressMBytesPerSecond)} mbytes drop''
@@ -95,7 +103,16 @@ let
       organization = lib.mkOption { type = lib.types.nullOr (lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9-]*"); default = null; };
       runnerGroup = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Required named organization runner group; its repository and workflow policies are authorization boundaries."; };
       tokenFile = lib.mkOption { type = lib.types.str; description = "Host-only token scoped to this repository (repository Administration: write) or organization (organization Self-hosted runners: write)."; };
-      labels = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "self-hosted" "Linux" "X64" "ci-${name}-x64" ]; };
+      guest = lib.mkOption {
+        type = lib.types.enum [ "linux" "macos" ];
+        default = "linux";
+        description = ''
+          The guest each job boots. "linux": the NixOS image (ci/guest.nix). "macos": a
+          clone of the golden macOS image under macos.imageDir (docs/macos-ci.md); the
+          service waits until that image exists.
+        '';
+      };
+      labels = lib.mkOption { type = lib.types.listOf lib.types.str; default = if config.guest == "macos" then [ "self-hosted" "macOS" "X64" "ci-${name}-x64" ] else [ "self-hosted" "Linux" "X64" "ci-${name}-x64" ]; };
       cpus = lib.mkOption { type = lib.types.ints.between 1 8; default = 4; };
       memoryMiB = lib.mkOption { type = lib.types.ints.between 1024 16384; default = 12288; };
       diskGiB = lib.mkOption { type = lib.types.ints.between 20 100; default = 80; };
@@ -125,6 +142,25 @@ in {
     diskGiB = lib.mkOption { type = lib.types.ints.between 20 100; default = 80; };
     ttlSeconds = lib.mkOption { type = lib.types.ints.between 300 14400; default = 3600; };
     minimumFreeGiB = lib.mkOption { type = lib.types.ints.positive; default = 150; };
+    macos = {
+      imageDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/var/lib/ci-macos/image";
+        description = ''
+          The published golden macOS image that macOS pools clone: disk.qcow2, vars.fd
+          (its NVRAM), OpenCore.qcow2 and OVMF_CODE.fd, readable by ci-vm and never
+          written while pools run (docs/macos-ci.md).
+        '';
+      };
+      runner = lib.mkOption {
+        type = lib.types.path;
+        default = pkgs.fetchurl {
+          url = "https://github.com/actions/runner/releases/download/v2.339.0/actions-runner-osx-x64-2.339.0.tar.gz";
+          hash = "sha256-xx/dO4VE2WaQYZmVMySTx14Qb4R4StviFa/B40fkZ2M=";
+        };
+        description = "The GitHub Actions runner a macOS job runs, sent on its job disk.";
+      };
+    };
   };
   config = lib.mkIf cfg.enable {
     assertions = [
@@ -137,6 +173,7 @@ in {
       assertion = pool.trust != "public" || pool.repository != null;
       message = "CI pool ${pool.name} is public: public pools serve exactly one repository, never an organization.";
     }) allSlots;
+    environment.systemPackages = lib.optional (lib.any (pool: pool.guest == "macos") allSlots) ciMacos;
     boot.kernelModules = [ "kvm-intel" "tun" ];
     boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
     users.groups.ci-vm = { };
@@ -174,6 +211,10 @@ in {
       bindsTo = [ "ci-network.service" ];
       after = [ "ci-network.service" "network-online.target" ];
       wants = [ "network-online.target" ];
+      # A macOS pool waits for its published golden image (docs/macos-ci.md).
+      unitConfig = lib.optionalAttrs (pool.guest == "macos") {
+        ConditionPathExists = "${cfg.macos.imageDir}/disk.qcow2";
+      };
       serviceConfig = {
         User = "ci-vm";
         Group = "ci-vm";
@@ -183,7 +224,16 @@ in {
         LoadCredential = "github-token:${pool.tokenFile}";
         ExecStart = "${pkgs.python3}/bin/python ${../ci/controller.py} ${json.generate "runner-${pool.name}.json" {
           inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
-          inherit (cfg) minimumFreeGiB image;
+          inherit (cfg) minimumFreeGiB;
+          inherit (pool) guest;
+          image = if pool.guest == "macos" then "${cfg.macos.imageDir}/disk.qcow2" else cfg.image;
+          macos = if pool.guest != "macos" then null else {
+            ovmfCode = "${cfg.macos.imageDir}/OVMF_CODE.fd";
+            ovmfVars = "${cfg.macos.imageDir}/vars.fd";
+            opencore = "${cfg.macos.imageDir}/OpenCore.qcow2";
+            runner = "${cfg.macos.runner}";
+            jobScript = "${../ci/macos/run.sh}";
+          };
           name = "desu-ci-${pool.name}";
           qemu = "${pkgs.qemu_kvm}/bin/qemu-system-x86_64";
           qemuImg = "${pkgs.qemu_kvm}/bin/qemu-img";
