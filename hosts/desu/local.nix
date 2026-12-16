@@ -86,14 +86,6 @@
     authentik = true;
     zipline = true;
     ziplineRoot = "/srv/zipline";
-    # The workstations' shared folder (mounted at /mnt/desu); its wallpapers/
-    # folder feeds their slideshow. Tailnet names: the desktop is "desktop-1"
-    # there, not "desktop".
-    nfs = true;
-    nfsClients = [
-      "desktop-1.taile365fb.ts.net"
-      "laptop.taile365fb.ts.net"
-    ];
   };
   # The 1 TB HDD, encrypted, at /srv/bulk (modules/bulk.nix, scripts/bulk-setup.sh).
   desu.bulk = {

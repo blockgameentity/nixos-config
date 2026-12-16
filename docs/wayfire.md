@@ -299,7 +299,7 @@ The background is the live wallpaper `ame` ([ame.md](ame.md)) by default, or the
 with `desu.wallpaper.engine = "slideshow"` (home/ame.nix); never both.
 
 Not committed: wallpapers. They are selection state, not config, and live in `wallpapers/` on
-desu's NFS share (`/mnt/desu/wallpapers`); `slideshow.sh` recolors them to Renai and caches them.
+desu's bulk pool (`/srv/bulk/wallpapers`); `slideshow.sh` recolors them to Renai and caches them.
 
 `home/files/wayfire/wayfire.ini` is installed as a read-only symlink into the Nix store. That is
 deliberate (the repo is the source of truth) and means saving settings from `wcm` will not persist —
@@ -358,9 +358,9 @@ runtime checklist above. Per item:
    (`wayfire-shadows`, `focus-request`) would restore everything this config asks for.
 4. **`wayfire.ini` is read-only.** It is a symlink into the store, so `wcm` saves will not persist.
    Edit the repo instead; switch to `home.activation` copy semantics if in-place editing is wanted.
-5. **Wallpapers.** Not in the repo. Drop images into `/mnt/desu/wallpapers` (desu's NFS share);
+5. **Wallpapers.** Not in the repo. Drop images into `/srv/bulk/wallpapers` (desu's bulk pool);
    `slideshow.sh` recolors each to Renai once, caches it in `~/.cache/renai-wallpapers`, and keeps
-   cycling the cache while the share is unreachable.
+   cycling the cache while the pool is unreachable.
 
 ## References
 

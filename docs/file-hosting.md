@@ -84,27 +84,6 @@ Create proxied DNS records for `i.desu.re` and `auth.desu.re` (delete the old `f
 TLS and retain the origin firewall. Do not cache authenticated responses or login callbacks. Verify the current request-body limit for the actual Cloudflare plan; the commonly
 documented 100 MiB Free/Pro ceiling is not assumed to be every plan's limit.
 
-## Tailscale and NFS
-
-The NFS export is an independent ordinary directory at `/srv/storage/nfs`. NFSv4.2 is restricted to tailscale0 and explicit `nfsClients`; all users are squashed to
-nobody, including root. AUTH_SYS trusts the tailnet endpoint's UID assertions, not per-user
-cryptographic identity. Do not treat this as multi-tenant security; use tailnet device ACLs and a
-dedicated trusted export. No Kerberos/NFS identity complexity is added silently.
-
-Example client (enabled deliberately on desktop/laptop):
-
-```nix
-fileSystems."/mnt/desu" = {
-  device = "desu.example.ts.net:/srv/storage/nfs";
-  fsType = "nfs4";
-  options = [ "vers=4.2" "noauto" "x-systemd.automount" "x-systemd.idle-timeout=10min"
-              "_netdev" "soft" "timeo=30" "retrans=3" ];
-};
-```
-
-Replace the hostname with the server's real tailnet name outside public operational records.
-`noauto`/automount avoids blocking workstation boot.
-
 ## Required live acceptance tests
 
 Test approved/unapproved Discord login and enrollment, existing-account login, alternate flows,

@@ -18,7 +18,5 @@
   desu.hosting = {
     zipline = true;
     authentik = true;
-    nfs = true;
-    nfsClients = [ "desktop.example.ts.net" ];
   };
 }

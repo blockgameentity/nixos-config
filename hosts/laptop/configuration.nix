@@ -13,20 +13,12 @@
     ../../modules/cachyos.nix
     ../../modules/btrfs.nix
     ../../modules/memory.nix
-    ../../modules/nfs-clients.nix
     ../../modules/bulk-client.nix
     ../../modules/trusted-boot.nix
     ../../modules/nix-cache-client.nix
   ];
 
   networking.hostName = "laptop";
-  # desu's NFS share at /mnt/desu (automounted, soft): the wallpaper slideshow
-  # reads its wallpapers/ folder.
-  desu.nfsClient = {
-    enable = true;
-    server = "desu.taile365fb.ts.net";
-  };
-
   # Single built-in LCD in landscape: RGB subpixel rendering sharpens text in
   # Firefox, Electron and Qt (GTK 4 renders grayscale regardless). If text
   # shows coloured edges, the panel is BGR: switch to "bgr".

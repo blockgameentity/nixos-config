@@ -22,8 +22,7 @@ let
     ++ lib.optionals cfg.authentik [
       "podman-authentik-server"
       "podman-authentik-worker"
-    ]
-    ++ lib.optional cfg.nfs "nfs-server";
+    ];
   # The Authentik image runs as UID/GID 1000 (its OCI config `User`), which
   # rootful Podman does not remap. Its bind mounts must be usable by that ID.
   authentikId = "1000";
@@ -67,7 +66,6 @@ in
       '';
     };
     authentik = lib.mkEnableOption "Authentik identity provider";
-    nfs = lib.mkEnableOption "private NFSv4.2 export";
     ziplineEnvironmentFile = secretType // {
       default = "/var/lib/secrets/zipline.env";
     };
@@ -84,15 +82,6 @@ in
       default = "ghcr.io/goauthentik/server@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398";
       description = "Authentik 2026.11.0 multi-architecture registry digest, verified with skopeo.";
     };
-    nfsClients = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      example = [
-        "desktop.example.ts.net"
-        "laptop.example.ts.net"
-      ];
-      description = "Explicit Tailscale client hostnames permitted by the export and tailnet ACL.";
-    };
   };
 
   config = lib.mkMerge [
@@ -100,13 +89,9 @@ in
       assertions = [
         {
           assertion =
-            (cfg.zipline || cfg.authentik || cfg.nfs)
+            (cfg.zipline || cfg.authentik)
             -> (config.desu.storage.enable || !cfg.requireStoragePool);
-          message = "Hosting and NFS require the encrypted storage pool to be explicitly enabled (or desu.hosting.requireStoragePool = false while storageRoot is on the root disk).";
-        }
-        {
-          assertion = cfg.nfs -> cfg.nfsClients != [ ];
-          message = "NFS requires explicit trusted Tailscale client hostnames.";
+          message = "Hosting requires the encrypted storage pool to be explicitly enabled (or desu.hosting.requireStoragePool = false while storageRoot is on the root disk).";
         }
       ];
       desu.storage.serviceUnits = storageUnits;
@@ -301,21 +286,6 @@ in
         "d ${cfg.storageRoot}/authentik/certs 0700 ${authentikId} ${authentikId} -"
         "d ${cfg.storageRoot}/authentik/blueprints 0700 ${authentikId} ${authentikId} -"
       ];
-    })
-    (lib.mkIf cfg.nfs {
-
-      services.nfs.server = {
-        enable = true;
-        exports = ''
-          ${cfg.storageRoot}/nfs ${
-            lib.concatMapStringsSep " " (
-              client: "${client}(rw,sync,root_squash,all_squash,anonuid=65534,anongid=65534,no_subtree_check)"
-            ) cfg.nfsClients
-          }
-        '';
-      };
-      networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 2049 ];
-      systemd.tmpfiles.rules = [ "d ${cfg.storageRoot}/nfs 0700 nobody nogroup -" ];
     })
   ];
 }

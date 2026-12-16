@@ -223,7 +223,6 @@ in
     let
       shares = lib.filter (s: osConfig.fileSystems ? ${s.path}) [
         { path = "/srv/bulk"; label = "Bulk"; } # modules/bulk-client.nix
-        { path = "/mnt/desu"; label = "desu"; } # modules/nfs-clients.nix
       ];
     in ''
       f=${config.xdg.configHome}/gtk-3.0/bookmarks

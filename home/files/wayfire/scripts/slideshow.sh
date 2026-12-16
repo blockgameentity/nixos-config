@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # slideshow.sh - wallpaper slideshow on every output, from the server, in Renai.
 #
-# Images come from $WALLPAPER_DIR: by default wallpapers/ in desu's NFS share
-# (/mnt/desu, modules/nfs-clients.nix), so an image dropped in there from any
-# machine that mounts the share joins the rotation. Any format lutgen reads
+# Images come from $WALLPAPER_DIR: by default wallpapers/ in desu's bulk pool
+# (/srv/bulk, modules/bulk-client.nix), so an image dropped in there from any
+# machine that mounts it joins the rotation. Any format lutgen reads
 # (png, jpg, webp, ...); order is a version sort of the file names, so 1.png,
 # 2.png, 10.png run in that order.
 #
@@ -35,7 +35,7 @@
 set -euo pipefail
 
 # --- config -----------------------------------------------------------------
-WALLPAPER_DIR="${WALLPAPER_DIR:-/mnt/desu/wallpapers}"
+WALLPAPER_DIR="${WALLPAPER_DIR:-/srv/bulk/wallpapers}"
 INTERVAL="${SLIDESHOW_INTERVAL:-1800}"   # seconds between changes (default 30m)
 # The palette lutgen maps onto: three neutrals (bg, border, fg) and the colors,
 # accents plus five syntax tokens. Only three greys, on purpose: with all of
