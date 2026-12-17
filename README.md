@@ -39,8 +39,8 @@ Rules for this repository, because it is **public**:
 flake.nix                  inputs, mkHost/mkDarwin, hosts, CI checks
 hosts/<name>/              one machine per directory (hosts/README.md: adding a host)
   desu/local.nix           deployment values for the server (digests, secret paths; no secrets)
-modules/                   base, btrfs, memory (every host); graphical, desktop, wayfire, cachyos (workstations)
-                           edge, apps, backup, ci-runners, maintenance (server); darwin (the Mac's baseline)
+modules/                   base, btrfs, memory, maintenance (every host); graphical, desktop, wayfire, cachyos (workstations)
+                           edge, apps, backup, ci-runners (server); darwin (the Mac's baseline)
 home/                      Home Manager profiles: shared, graphical, desktop, wayfire, darwin (+ files/ dotfiles)
 services/fluxer/           upstream Fluxer compose bundle, vendored verbatim
 packages/                  local packages: limusic, wayfire 0.11, invokeai (own flake)
@@ -203,7 +203,7 @@ Iroh endpoint with outbound connections only. The operator API/dashboard binds
 `127.0.0.1:8080` behind a bearer token (`/var/lib/secrets/cheesetool-reseed-token`); reach it with
 `ssh -L 8080:127.0.0.1:8080 desu` or Tailscale SSH. The migration starts a **fresh identity** and
 re-downloads the archive; the helper's pinned endpoint id must be updated after the first start
-(`docs/cheesetool-reseed.md`). The identity key is not in the backups.
+(`docs/cheesetool-reseed.md`). Only `iroh-endpoint.key` is backed up (not the ~350 GB archive).
 
 ### Images from the private GHCR
 
@@ -238,11 +238,14 @@ nix-darwin trusted-runner service.
 
 ### Backups and maintenance
 
-- `modules/backup.nix`: optional, disabled restic integration retained for compatibility. This
-  deployment deliberately does not install restic, schedule backups or require restic credentials.
-  Only the planned Vault gets a second copy (`docs/storage-plan.md`); NixOS
-  rollback does **not** roll back databases or container images.
-- `modules/maintenance.nix`: weekly store GC (30 days) and an opt-in flake auto-upgrade
+- `modules/backup.nix`: nightly encrypted restic backups on `desu` (`03:30`) to
+  `/srv/bulk/backups/desu`, using instant read-only btrfs snapshots (`@`, `@srv`, `@docker`) so
+  services only stop for the snapshot window, plus a `03:00` `pg_dumpall` dump and
+  `restic check --read-data-subset=5%`. Skips cleanly until `/var/lib/secrets/restic-password` is
+  created (`sudo bulk-cloud-setup`). NixOS rollback does **not** roll back databases or container
+  images.
+- `modules/maintenance.nix`: imported by `modules/base.nix` on every NixOS host for weekly store GC
+  (30 days) and store optimisation, plus an opt-in flake auto-upgrade
   (`desu.maintenance.autoUpgrade.enable`, off, no automatic reboot).
 
 ### Remote access
@@ -696,9 +699,9 @@ Limine loads kernels and initrds directly from `/boot` and keeps its menu in `/b
 `maxGenerations = 10` only bounds how many generations appear in the menu: there are no
 per-generation EFI binaries to pile up. `boot.loader.efi.canTouchEfiVariables` stays `true` so the
 installer writes the `Boot####` entry itself. The boot entry editor is left off: an editable command
-line allows `init=/bin/sh`, i.e. root without the disk password. Secure Boot is off everywhere; it
-would only be needed for Windows anticheats on the dual-boot desktop, and Limine's module has the
-`sbctl` path when that day comes.
+line allows `init=/bin/sh`, i.e. root without the disk password. `desktop` and `laptop` enable
+`desu.trustedBoot` (Secure Boot via `sbctl` + TPM2 LUKS unlock, enrolled with `hub trusted-boot`);
+Secure Boot stays off on `desu` and `worker`.
 
 Switching a machine that currently boots systemd-boot:
 
@@ -851,8 +854,8 @@ Run these on the server after install and again after a reboot:
   through the SSH tunnel with the token.
 - Containers return after a power-cut simulation: reboot (or `systemctl kill`) and confirm every
   unit above is back without logging in.
-- Storage: inspect `btrfs filesystem usage`, device errors, scrub results and SMART health. No
-  automatic backup timer or restore drill is expected under the deliberate no-restic policy.
+- Storage & backups: inspect `btrfs filesystem usage`, device errors, scrub results, SMART health,
+  and `systemctl status restic-backups-desu postgresqlBackup` (plus `restic-desu snapshots`).
 - Workstations: walk `docs/wayfire.md`'s checklist once on real hardware (session, ironbar, OLED mode
   staging, voice/screenshare, one Steam launch). On the desktop, after a Windows update confirm
   `Windows Boot Manager` is still in the boot order (`efibootmgr -o` to fix, never delete the entry).

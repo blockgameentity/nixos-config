@@ -235,6 +235,12 @@
     config.default_sched = "scx_bpfland";
   };
 
+  # Yield CPU and disk I/O during local or remote Nix builds so Wayfire, audio
+  # and interactive workloads stay responsive (modules/memory.nix adds the
+  # memory ceiling and OOMScoreAdjust on hosts with protectSession).
+  nix.daemonIOSchedClass = "idle";
+  systemd.services.nix-daemon.serviceConfig.Nice = 10;
+
   home-manager.users.${config.desu.primaryUser} = {
     # Yapfast (native Discord client) comes from its own flake input, which home
     # modules cannot see (no extraSpecialArgs), so its package is handed to

@@ -20,10 +20,11 @@ let
 in
 {
   # Every machine is part of the fleet (docs/hub.md): failure alerts, logs on
-  # desu, metrics, disk health, hub build and Nix builds on the worker.
+  # desu, metrics, disk health, hub build, Nix builds and weekly store GC.
   imports = [
     ./hub-fleet.nix
     ./hub-builder.nix
+    ./maintenance.nix
   ];
 
   options.desu.primaryUser = lib.mkOption {

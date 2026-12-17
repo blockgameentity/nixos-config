@@ -20,7 +20,6 @@
     ../../modules/vaultwarden.nix
     ../../modules/hub-setup.nix
     ../../modules/memory.nix
-    ../../modules/maintenance.nix
     ../../modules/triage.nix
     ttml.nixosModules.default
     spar.nixosModules.default

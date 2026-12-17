@@ -22,7 +22,7 @@ journalctl -u cheesetool-reseed | grep -i 'endpoint id'
 ```
 
 From then on the key is the identity; the module never regenerates it while the file
-exists. It is deliberately not in `modules/backup.nix`.
+exists. `modules/backup.nix` backs up only `iroh-endpoint.key` (not the ~350 GB archive).
 
 ## Operator API
 

@@ -1,11 +1,12 @@
 # What remains
 
-Written against the current repository state: three NixOS hosts (server `desu`, workstations
-`desktop` + `laptop`) on Limine with btrfs subvolumes, zswap, and LUKS on both workstations.
+Written against the current repository state: five NixOS hosts (server `desu`, workstations
+`desktop` + `laptop`, build worker `worker`, and `wsl`) with Limine, btrfs subvolumes, and zswap
+on bare metal, plus LUKS and Secure Boot/TPM2 (`desu.trustedBoot`) on both workstations.
 
 ## Done
 
-- **Bootloader**: Limine on all three hosts (`maxGenerations = 10`), systemd-boot removed. The
+- **Bootloader**: Limine on bare-metal NixOS hosts (`maxGenerations = 10`), systemd-boot removed. The
   migration/cleanup path for a machine that still boots systemd-boot is in the README.
 - **Disk layouts**: server `@ @nix @home @root @srv @cache @log @tmp @docker @lib`; desktop and
   laptop the same set without `@docker`/`@lib`. LUKS2 on both workstations, with LVM only on the
@@ -24,8 +25,14 @@ Written against the current repository state: three NixOS hosts (server `desu`, 
   power-profiles-daemon, fwupd; RTX 3060 alone (MUX set to discrete, iGPU off, no PRIME), panel at 165 Hz.
 - **Remote access**: OpenSSH servers are disabled on the workstations; their clients remain.
   The server accepts only Tailscale SSH, subject to tailnet policy.
-- **CI gates**: `checks.config-eval` now evaluates all three hosts, plus the preflight and runner
-  unit tests.
+- **CI gates**: `checks.config-eval` evaluates all five NixOS hosts (`desu`, `desktop`, `laptop`,
+  `worker`, `wsl`), plus the preflight, storage, and hosting eval/unit tests.
+- **Maintenance & backups**: `modules/maintenance.nix` runs weekly store GC and store optimisation on
+  every NixOS host via `modules/base.nix`. On `desu`, `modules/backup.nix` runs nightly encrypted
+  restic backups to `/srv/bulk/backups/desu` using read-only btrfs snapshots (for near-zero service
+  downtime), nightly `pg_dumpall` dumps, and `--read-data-subset=5%` verification.
+- **Trusted boot**: `modules/trusted-boot.nix` (Secure Boot via `sbctl` + TPM2 LUKS unlock) is
+  enabled on `desktop` and `laptop` (`hub trusted-boot`).
 - **Security scaffolding** (unchanged, still valid): nft policy with public HTTP/Cloudflare-only
   ingress, disposable KVM runners, `scripts/preflight.py` secret/permission checks, nix-darwin
   runner config.
@@ -35,11 +42,12 @@ Written against the current repository state: three NixOS hosts (server `desu`, 
 - TTML and SPAR image references are pinned in `hosts/desu/local.nix`; no placeholder remains.
 - Four CI pools use separate root-only tokens. Organization groups must explicitly exclude public
   repositories and untrusted fork workflows. Public `nixos-config` checks use GitHub-hosted runners.
-- Provision the files required by `scripts/preflight.py`, outside Git. No restic credentials or
-  automatic backup service are required by the deliberate storage policy.
-- Verify a fresh quiesced off-host Overleaf/SPAR backup immediately before the destructive install.
-  Fluxer starts fresh; do not restore its old database or volumes. Do not migrate the reseed identity
-  or write its old/new endpoint ID into this public repository.
+- Provision the files required by `scripts/preflight.py`, outside Git. Restic backups activate once
+  `/var/lib/secrets/restic-password` is provisioned (`sudo bulk-cloud-setup`); until then the timer
+  skips cleanly via `ConditionPathExists`.
+- Verify a fresh quiesced off-host Overleaf/SPAR backup immediately before any destructive reinstall.
+  Fluxer starts fresh; do not restore its old database or volumes. Never write the reseed endpoint ID
+  into this public repository.
 - Workstations have no SSH server; only the server accepts Tailscale SSH. Verify that from a second
   device before removing rescue access. The server's Intel/NVMe/Realtek hardware report matches the
   committed configuration; the final NixOS target still needs a post-partition hardware diff.
@@ -73,11 +81,8 @@ Written against the current repository state: three NixOS hosts (server `desu`, 
   imported by both workstations. nixpkgs still ships 0.10.1, so the pin and its upstream patch
   are local; `docs/wayfire.md` carries the defect list, the display-ownership model and the
   acceptance checklist. Plasma is no longer configured anywhere.
-- **Secure Boot**: off everywhere. Needed only for Windows anticheats on the dual-boot desktop;
-  Limine's module has the sbctl path when that day comes.
-- **Backups**: deliberately not operated. Optional restic code remains disabled and no deployment
-  check requires it. RAID1, NixOS generations and encrypted cloud overflow do not protect against
-  deletion, ransomware, total server loss or loss of encryption keys.
+- **Secure Boot on servers**: off on `desu` and `worker` (enabled on `desktop` and `laptop` via
+  `modules/trusted-boot.nix`).
 - **Server LUKS**: planned for the separate new data pool; the existing boot pool is unchanged
   until physical migration is approved. Interactive unlocking is required unless a later reviewed
   remote/TPM design is selected.

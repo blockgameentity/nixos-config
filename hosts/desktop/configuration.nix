@@ -91,6 +91,15 @@
   # hub build: the 14700K compiles for the other machines too, at low
   # priority (modules/hub-fleet.nix; its token comes with `hub join`).
   desu.hubFleet.buildServer = true;
+  # Keep this machine's own Nix builds local: the 28-thread 14700K (speed 1.0)
+  # is much faster than desu or the 4-core DDR3 worker (speed 0.3), and Nix's
+  # remote builder dispatch otherwise ships single derivations to the worker.
+  # Desktop still advertises capacity and serves Nix builds to the other hosts.
+  desu.hubBuilder.remote = false;
+  # CachyOS kernels set CONFIG_EFI_VARS_PSTORE_DEFAULT_DISABLE=y; re-enable
+  # EFI pstore so kernel oops/panic kmsg survives a hard reset and
+  # systemd-pstore archives it into /var/lib/systemd/pstore on the next boot.
+  boot.kernelParams = [ "efi_pstore.pstore_disable=0" ];
   # `hub wake desktop` from anywhere: desu sends the magic packet to this NIC
   # (its MAC is in modules/hub-nodes.nix). The BIOS must allow waking from
   # PCIe/LAN as well (ErP/deep sleep off).

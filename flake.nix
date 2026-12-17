@@ -447,6 +447,7 @@
             "desu"
             "desktop"
             "laptop"
+            "worker"
             "wsl"
           ];
           # Evaluate every host, not just the server: a laptop-only change used to

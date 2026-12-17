@@ -19,12 +19,8 @@ in
   imports = [
     # WSL2 boot/init integration: replaces the bootloader, initrd and kernel
     # with WSL's, writes /etc/wsl.conf and creates the default user.
+    # Weekly store GC comes from modules/base.nix (modules/maintenance.nix).
     nixos-wsl.nixosModules.default
-    # Weekly store GC: the WSL disk is a VHDX that grows but never shrinks on
-    # its own, so old generations cost real Windows disk space. The timer is
-    # persistent, so a run missed while the distro was stopped happens at the
-    # next start.
-    ../../modules/maintenance.nix
   ];
 
   networking.hostName = "wsl";

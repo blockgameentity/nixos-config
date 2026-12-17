@@ -81,7 +81,7 @@ jobs:
         continue-on-error: true
         run: |
           nix flake check --no-build
-          for host in desu desktop laptop; do
+          for host in desu desktop laptop worker wsl; do
             nix eval --raw ".#nixosConfigurations.$host.config.system.build.toplevel.drvPath" > /dev/null
           done
       - name: Summarise changed inputs
@@ -98,7 +98,7 @@ jobs:
             fi
             echo
             if [ "${{ steps.eval.outcome }}" = success ]; then
-              echo 'Evaluation: **passed** (flake check --no-build; desu, desktop, laptop).'
+              echo 'Evaluation: **passed** (flake check --no-build; desu, desktop, laptop, worker, wsl).'
             else
               echo 'Evaluation: **FAILED**; see the workflow run before merging.'
             fi
@@ -175,7 +175,7 @@ jobs:
         if: steps.pin.outputs.changed == 'true'
         continue-on-error: true
         run: |
-          for host in desu desktop laptop; do
+          for host in desu desktop laptop worker wsl; do
             nix eval --raw ".#nixosConfigurations.$host.config.system.build.toplevel.drvPath" > /dev/null
           done
           nix eval --raw .#devShells.x86_64-linux.stable.drvPath > /dev/null
@@ -192,7 +192,7 @@ jobs:
             `flake.nix` moved to the newest ${{ (matrix.name == 'strata' || matrix.name == 'crane') && 'release tag' || 'branch head' }}.
 
             Build: **${{ steps.build.outcome || 'not applicable' }}**.
-            Evaluation (desu, desktop, laptop, dev shell): **${{ steps.eval.outcome }}**.
+            Evaluation (desu, desktop, laptop, worker, wsl, dev shell): **${{ steps.eval.outcome }}**.
           labels: dependencies
 
   # packages/invokeai is its own flake with its own lock (its nixpkgs is the one

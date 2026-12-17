@@ -17,7 +17,6 @@
     ./disk.nix
     ../../modules/btrfs.nix
     ../../modules/memory.nix
-    ../../modules/maintenance.nix
     ../../modules/hub-worker.nix
   ];
   networking.hostName = "worker";

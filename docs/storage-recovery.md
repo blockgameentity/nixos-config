@@ -58,5 +58,6 @@ fallback uploads.
 
 RAID1 handles some single-device failures only. It does not protect against deletion, ransomware,
 controller corruption, catastrophic server loss, simultaneous disk failures or encryption-key loss.
-Encrypted Google Drive overflow is another primary storage location, not an independent backup.
-No recurring backup service is deployed by this configuration.
+Encrypted Google Drive overflow is another primary storage location, not an independent backup
+unless written through an encrypted backup tool (`modules/backup.nix` runs nightly encrypted restic
+snapshots to `/srv/bulk/backups/desu`, which `desu.bulk` syncs to cloud storage).
