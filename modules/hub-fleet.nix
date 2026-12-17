@@ -61,6 +61,14 @@ let
         # whose toolchain could not be packaged once (Nix's gcc/g++ wrappers
         # are shell scripts, so `ldd` finds no ELF) is compiled locally from
         # then on instead of failing to package on every C file. Client only.
+        # Fleet client guard: a project dev shell that ships its own nixpkgs
+        # sccache and exports `RUSTC_WRAPPER=sccache` overrides ~/.cargo/config.toml
+        # and still reads ~/.config/sccache/config, sending unpatched jobs to
+        # the scheduler where remote workers fail on `libc`'s `..` module paths
+        # (and without local-retry that fails the build). The fleet client now
+        # sends `X-Sccache-Fleet-Client: 1` on `alloc_job`; the scheduler rejects
+        # any client without it using `AllocJobHttpResponse::Fail`, so unpatched
+        # clients fall back cleanly to local compilation + local disk caching.
         patches = (old.patches or [ ]) ++ [
           ../patches/sccache-dist-traversed-dirs.patch
           ../patches/sccache-dist-proc-macro-files.patch
@@ -68,6 +76,7 @@ let
           ../patches/sccache-dist-local-retry.patch
           ../patches/sccache-dist-own-loader.patch
           ../patches/sccache-dist-local-first.patch
+          ../patches/sccache-dist-fleet-client.patch
         ];
       });
 
