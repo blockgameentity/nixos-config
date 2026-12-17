@@ -92,6 +92,12 @@
         email = "git@desu.re";
       };
       init.defaultBranch = "main";
+      diff.algorithm = "histogram";
+      merge.conflictStyle = "zdiff3";
+      rerere.enabled = true;
+      fetch.prune = true;
+      push.autoSetupRemote = true;
+      branch.sort = "-committerdate";
     };
   };
   # programs.gh also registers the `gh auth git-credential` helper for

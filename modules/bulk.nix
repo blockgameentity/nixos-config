@@ -147,9 +147,10 @@ in
           "fsname=bulk"
           "allow_other"
           "nofail"
-          # Stable inode numbers, for NFS clients.
+          # Keep NFS handles alive. A path hash changes on every temporary
+          # file rename. Hash branch + inode for files, path for merged dirs.
           "noforget"
-          "inodecalc=path-hash"
+          "inodecalc=hybrid-hash"
         ]
         ++ map (m: "x-systemd.requires-mounts-for=${m}") ([ hddMount ] ++ branchMounts);
       };

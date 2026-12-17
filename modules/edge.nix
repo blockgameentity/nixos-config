@@ -71,18 +71,15 @@ in
     };
   };
   config = {
+    networking.nftables.enable = true;
     networking.firewall = {
       enable = true;
       allowedTCPPorts = [ 7881 ];
       allowedUDPPorts = [ 7882 ];
-      extraCommands =
-        lib.concatMapStringsSep "\n" (
-          range: "iptables -A nixos-fw -s ${range} -p tcp -m multiport --dports 80,443 -j nixos-fw-accept"
-        ) v4
-        + "\n"
-        + lib.concatMapStringsSep "\n" (
-          range: "ip6tables -A nixos-fw -s ${range} -p tcp -m multiport --dports 80,443 -j nixos-fw-accept"
-        ) v6;
+      extraInputRules = ''
+        ip saddr { ${lib.concatStringsSep ", " v4} } tcp dport { 80, 443 } accept
+        ip6 saddr { ${lib.concatStringsSep ", " v6} } tcp dport { 80, 443 } accept
+      '';
     };
     # Certificates: Caddy gets Let's Encrypt certificates itself (ACME), as on the old
     # server. The domains are Cloudflare-proxied, so the HTTP-01 challenge arrives

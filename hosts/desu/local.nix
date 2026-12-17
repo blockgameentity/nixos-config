@@ -1,5 +1,5 @@
 # Deployment-specific values. Never put secret VALUES in this file.
-{ pkgs, ... }: {
+{ config, lib, pkgs, ... }: {
   imports = [ ../../modules/desmonika.nix ];
   desu.edge.proxies."ci.desu.re" = {
     port = 9276;
@@ -136,6 +136,34 @@
   # The secrets of all of the above: `sudo hub-setup` (modules/hub-setup.nix).
   # nix.desu.re: the binary cache (modules/nix-cache.nix; once: sudo nix-cache-setup).
   desu.nixCache.enable = true;
+  # The old daemon is stopped on switch. Publish the new directory only
+  # after rsync succeeds. Later starts do not touch the HDD at all.
+  systemd.services.atticd = {
+    requires = [ "attic-storage.service" ];
+    after = [ "attic-storage.service" ];
+  };
+  systemd.services.attic-storage = {
+    unitConfig.RequiresMountsFor = [ "/srv" ];
+    path = [ pkgs.rsync pkgs.util-linux config.systemd.package ];
+    serviceConfig = {
+      Type = "oneshot";
+      TimeoutStartSec = "infinity";
+      IOSchedulingClass = "idle";
+    };
+    script = ''
+      dest=${lib.escapeShellArg config.desu.nixCache.storage}
+      if [ -d "$dest" ]; then exit 0; fi
+      if [ -e /var/lib/secrets/atticd.env ]; then
+        systemctl start srv-attic.mount
+        mountpoint -q /srv/attic
+        install -d -m0750 "$dest.partial"
+        rsync -a --chown=atticd:atticd /srv/attic/ "$dest.partial/"
+        mv -T "$dest.partial" "$dest"
+      else
+        install -d -m0750 -o atticd -g atticd "$dest"
+      fi
+    '';
+  };
   desu.hosting = {
     requireStoragePool = false;
     authentik = true;
@@ -148,7 +176,7 @@
     # The pool also carries Zipline (every upload, big ones included); grow it
     # with scripts/pool-add-drive.sh and an extraDevices line.
     mounts."/srv/zipline" = "@zipline";
-    # The binary cache's chunks (modules/nix-cache.nix).
+    # Read only during the one-time NVMe migration. Keep for rollback.
     mounts."/srv/attic" = "@attic";
     hddDevice = "/dev/disk/by-id/ata-WDC_WD10EZEX-21WN4A0_WCC6Y6SZJYLR-part1";
     # Disks that join /srv/bulk with their own Btrfs and the files already on

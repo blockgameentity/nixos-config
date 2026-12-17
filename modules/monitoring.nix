@@ -198,6 +198,22 @@ let
       orientation = "auto";
     };
   };
+  backupMetrics = "/var/lib/backup-metrics";
+  # Completed oneshots disappear from the systemd collector. Persist the
+  # result atomically across reboots, including failures during preparation.
+  recordBackup = name: pkgs.writeShellScript "record-${name}" ''
+    set -eu
+    export PATH=${pkgs.coreutils}/bin
+    file=${backupMetrics}/${name}.prom
+    ok=0
+    if [ "$SERVICE_RESULT" = success ]; then ok=1; fi
+    {
+      echo "desu_backup_success{backup=\"${name}\"} $ok"
+      echo "desu_backup_completed_seconds{backup=\"${name}\"} $(date +%s)"
+    } > "$file.tmp"
+    chmod 0644 "$file.tmp"
+    mv "$file.tmp" "$file"
+  '';
   statusDashboard = pkgs.writeText "status.json" (
     builtins.toJSON {
       uid = "status";
@@ -283,6 +299,74 @@ let
             };
           }
         )
+        (stat 33 0 12 4 "Last backup result"
+          ''desu_backup_success{instance="desu"}'' "{{backup}}" (upDown "OK" "Failed"))
+        (stat 33 12 12 4 "Time since last attempt"
+          ''time() - desu_backup_completed_seconds{instance="desu"}'' "{{backup}}" {
+            unit = "s";
+            color.mode = "thresholds";
+            thresholds = {
+              mode = "absolute";
+              steps = [
+                { color = "green"; value = null; }
+                { color = "orange"; value = 108000; }
+                { color = "red"; value = 172800; }
+              ];
+            };
+          })
+        (stat 37 0 24 5 "desu disk usage (bulk includes cloud)"
+          ''1 - node_filesystem_avail_bytes{job="node",instance="desu",mountpoint=~"/|/srv/bulk|/mnt/bulk/(hdd|cold|games)"} / node_filesystem_size_bytes''
+          "{{mountpoint}}" {
+            unit = "percentunit";
+            decimals = 1;
+            color.mode = "thresholds";
+            thresholds = {
+              mode = "absolute";
+              steps = [
+                { color = "green"; value = null; }
+                { color = "orange"; value = 0.85; }
+                { color = "red"; value = 0.95; }
+              ];
+            };
+          })
+        # Wear, the early warning: the health flag above only flips once a disk
+        # is already failing. SSDs: the share of their rated write endurance
+        # used (NVMe "Percentage Used"; can pass 100%). HDDs: reallocated,
+        # pending and uncorrectable sectors, NVMe: media errors; anything above
+        # zero is worth a look, and a count that keeps rising means replace it.
+        (stat 42 0 12 6 "SSD wear (rated life used)"
+          "smartctl_device_percentage_used / 100" "{{instance}} {{device}}" {
+            unit = "percentunit";
+            decimals = 0;
+            color.mode = "thresholds";
+            thresholds = {
+              mode = "absolute";
+              steps = [
+                { color = "green"; value = null; }
+                { color = "orange"; value = 0.7; }
+                { color = "red"; value = 0.9; }
+              ];
+            };
+          })
+        (stat 42 12 12 6 "Bad sectors and media errors"
+          ''sum by (instance, device) (smartctl_device_attribute{attribute_name=~"Reallocated_Sector_Ct|Current_Pending_Sector|Offline_Uncorrectable", attribute_value_type="raw"}) or sum by (instance, device) (smartctl_device_media_errors)''
+          "{{instance}} {{device}}" {
+            decimals = 0;
+            color.mode = "thresholds";
+            thresholds = {
+              mode = "absolute";
+              steps = [
+                { color = "green"; value = null; }
+                { color = "orange"; value = 1; }
+                { color = "red"; value = 10; }
+              ];
+            };
+          })
+        # comin (modules/deploy.nix): did the last fetch, evaluation, build and
+        # switch of the deploy branch work. The worker shows nothing while asleep.
+        (stat 48 0 24 4 "Deployments (comin: deploy branch)"
+          ''1 - max by (instance) ({job="comin", __name__=~"comin_last_(fetch|eval|build|deployment)_failed"})''
+          "{{instance}}" (upDown "Deployed" "Failing"))
       ];
     }
   );
@@ -318,6 +402,15 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    systemd.tmpfiles.rules = [ "d ${backupMetrics} 0755 root root -" ];
+    services.prometheus.exporters.node.extraFlags = [
+      "--collector.textfile.directory=${backupMetrics}"
+    ];
+    systemd.services.restic-backups-desu.serviceConfig.ExecStopPost =
+      lib.mkAfter [ "-+${recordBackup "restic"}" ];
+    systemd.services.postgresqlBackup.serviceConfig.ExecStopPost =
+      lib.mkAfter [ "-+${recordBackup "postgresql"}" ];
+
     services.prometheus = {
       enable = true;
       listenAddress = "127.0.0.1";
@@ -342,6 +435,14 @@ in
             targets = [ "${nodeAddress name node}:${toString fleet.ports.smartctl}" ];
             labels.instance = name;
           }) fleet.nodes;
+        }
+        {
+          # comin on the machines that pull the deploy branch (modules/deploy.nix).
+          job_name = "comin";
+          static_configs = map (name: {
+            targets = [ "${nodeAddress name fleet.nodes.${name}}:${toString fleet.ports.comin}" ];
+            labels.instance = name;
+          }) (lib.filter (name: fleet.nodes ? ${name}) [ "desu" "worker" ]);
         }
         (probeJob "sites" "site" probes)
         (probeJob "postgres" "tcp" [

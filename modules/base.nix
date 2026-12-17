@@ -38,6 +38,14 @@ in
   };
 
   config = {
+    # Keep useful external dumps, skip expensive processing of oversized crashes.
+    systemd.coredump.settings.Coredump = {
+      Storage = "external";
+      ProcessSizeMax = "512M";
+      ExternalSizeMax = "512M";
+      MaxUse = "2G";
+    };
+
     nix.settings.experimental-features = [
       "nix-command"
       "flakes"

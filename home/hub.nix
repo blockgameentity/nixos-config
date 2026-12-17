@@ -71,6 +71,8 @@ in
 
   config = lib.mkMerge [
     { home.packages = [ wrapped ]; }
+    # deploy-rs: `deploy -s .#desu` from the workstations (flake.nix, docs/deploy.md).
+    (lib.mkIf (role == "client" && isLinux) { home.packages = [ pkgs.deploy-rs ]; })
     # Files sent with `hub send --to THIS` (Taildrop) land in ~/Downloads.
     # Needs this user as Tailscale's operator (modules/hub-fleet.nix).
     (lib.mkIf (isLinux && osConfig ? services.tailscale) {

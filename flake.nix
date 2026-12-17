@@ -137,6 +137,18 @@
     };
     # Proton RTSP + GE native-Wayland patches, as a Steam compatibility tool
     # (modules/graphical.nix). Prebuilt release tarball; nothing is compiled.
+    # Deployment (docs/deploy.md). comin: the servers pull the `deploy` branch,
+    # which Desmonika moves to each commit of main that passed CI. deploy-rs:
+    # push a build from a workstation now, rolled back if the host stops
+    # answering.
+    comin = {
+      url = "github:nlewo/comin";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    deploy-rs = {
+      url = "github:serokell/deploy-rs";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     proton-rtsp-wayland-ge = {
       url = "github:Go08er/Proton-RTSP-Wayland-GE/v11.1.0-beta.4";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -175,6 +187,8 @@
       lig,
       ren,
       proton-rtsp-wayland-ge,
+      comin,
+      deploy-rs,
       ...
     }:
     let
@@ -195,6 +209,8 @@
       fleetOverlay = final: prev: {
         desmonika = final.callPackage (desmonika + "/package.nix") { };
         desu = prev.desu // { hub = final.callPackage (hub-src + "/package.nix") { }; };
+        # The CLI from the same deploy-rs as the activation in `deploy.nodes`.
+        deploy-rs = deploy-rs.packages.${final.stdenv.hostPlatform.system}.default or prev.deploy-rs;
       };
       desuPkgsOverlay = { nixpkgs.overlays = [ desu-pkgs.overlays.default fleetOverlay ]; };
       # A channel pairs a nixpkgs with the Home Manager that supports it.
@@ -241,6 +257,7 @@
               lig
               ren
               proton-rtsp-wayland-ge
+              comin
               nixos-wsl
               nixpkgs-nextest
               nixpkgs-apps
@@ -294,6 +311,19 @@
       # mkHost is exposed so a host can be evaluated ad hoc, e.g.
       #   nix eval --impure --expr '(builtins.getFlake "./.").lib.mkHost { hostName = "laptop"; }'
       lib.mkHost = mkHost;
+
+      # deploy-rs (docs/deploy.md): `deploy -s .#desu` from a workstation builds
+      # locally, copies the closure over Tailscale SSH (root) and activates it.
+      # Magic rollback: if the new system cannot confirm over a fresh SSH
+      # connection within 30 s (networking, Tailscale or sshd broken), the host
+      # reverts by itself. The usual way is comin pulling `deploy`
+      # (modules/deploy.nix); this is for trying a change before it lands.
+      deploy.nodes = nixpkgs.lib.genAttrs [ "desu" "worker" ] (name: {
+        hostname = name;
+        sshUser = "root";
+        user = "root";
+        profiles.system.path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.${name};
+      });
 
       nixosConfigurations.ci-guest = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
@@ -507,6 +537,11 @@
                 touch $out
               '';
           desmonika-tests = pkgs.callPackage (desmonika + "/package.nix") { };
+          # desu's public services booted in a VM on desu's own channel
+          # (tests/services.nix). Needs KVM.
+          services = import ./tests/services.nix {
+            pkgs = nixpkgs-stable.legacyPackages.x86_64-linux;
+          };
           hosting-eval =
             let
               system = nixpkgs-stable.lib.nixosSystem {

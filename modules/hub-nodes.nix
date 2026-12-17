@@ -19,6 +19,7 @@ in
     buildServer = 10501; # sccache-dist build servers (every builder)
     atuin = 8888; # atuin sync server: the shared shell history
     nodeExporter = 9100; # Prometheus node exporter (every machine)
+    comin = 4243; # comin metrics: the deployed commit (modules/deploy.nix)
   };
   services = {
     serve = "http://${desu}:7480";

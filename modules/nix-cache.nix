@@ -1,6 +1,6 @@
 # nix.desu.re: the binary cache (Attic) on desu.
 #
-# Two caches on one server, both stored on the HDD pool (@attic at /srv/attic):
+# Two caches on one server, both stored on NVMe:
 #   desu          public, read through Cloudflare at https://nix.desu.re/desu:
 #                 github.com/blockgameentity/pkgs, rebuilt every night here
 #                 (nix-cache-fill) and pushed;
@@ -17,7 +17,7 @@
 # The front page (https://nix.desu.re/) lists the packages and how to use the
 # cache; it is generated from the desu-pkgs input.
 #
-# One-time setup, as root (scripts/nix-cache-setup.sh): the @attic subvolume,
+# One-time setup, as root (scripts/nix-cache-setup.sh): the chunk directory,
 # the server's token-signing secret (/var/lib/secrets/atticd.env), the two
 # caches and the push tokens. The public keys it prints go into
 # modules/nix-cache-keys.nix.
@@ -146,8 +146,8 @@ in
     };
     storage = lib.mkOption {
       type = lib.types.str;
-      default = "/srv/attic";
-      description = "Where Attic keeps the chunks (the @attic subvolume of the HDD pool).";
+      default = "/srv/attic-nvme";
+      description = "Where Attic keeps the chunks.";
     };
     publicKeys = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
@@ -186,7 +186,7 @@ in
         };
       };
     };
-    # The HDD pool is unlocked after boot: wait for the subvolume.
+    # Never write chunks to the root filesystem under an unmounted /srv.
     systemd.services.atticd.unitConfig.RequiresMountsFor = [ cfg.storage ];
 
     # Pushes and the workstations' reads come straight in over the tailnet.
@@ -284,18 +284,11 @@ in
         ];
         text = ''
           [ "$(id -u)" = 0 ] || { echo "run it with sudo" >&2; exit 1; }
-          # 1. The @attic subvolume on the HDD pool.
-          top=/mnt/pool-top
-          if ! mountpoint -q ${cfg.storage}; then
-            [ -e /dev/mapper/bulk-hdd ] || { echo "the HDD pool is not unlocked (bulk-hdd)" >&2; exit 1; }
-            mkdir -p "$top"
-            mount -o subvolid=5 /dev/mapper/bulk-hdd "$top"
-            if [ ! -d "$top/@attic" ]; then btrfs -q subvolume create "$top/@attic"; echo "created subvolume @attic"; fi
-            umount "$top"; rmdir "$top"
-            systemctl start "$(systemd-escape -p --suffix=mount ${cfg.storage})"
+          # Existing servers must finish copying the chunks before setup.
+          if [ -e /var/lib/secrets/atticd.env ] && [ ! -d ${cfg.storage} ]; then
+            systemctl start attic-storage.service
           fi
-          chown atticd:atticd ${cfg.storage}
-          chmod 0750 ${cfg.storage}
+          install -d -m0750 -o atticd -g atticd ${cfg.storage}
           # 2. The server's token-signing key.
           env=${config.services.atticd.environmentFile}
           if [ ! -s "$env" ]; then

@@ -29,16 +29,26 @@ jobs:
     # scan above still runs for every pull request; no self-hosted runner is used.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      # GitHub's Linux runners have /dev/kvm but only root may open it; the
+      # NixOS VM test (checks.services) needs it. Before Nix is installed, so
+      # the daemon sees the kvm system feature.
+      - name: Let the Nix build users open /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm-nix.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - uses: >-
           cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
+            system-features = nixos-test benchmark big-parallel kvm
             access-tokens = github.com=${{ github.token }} github.com/desu-renai=${{ secrets.NIX_ACCESS_TOKEN_DESU_RENAI || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/blockgameentity=${{ secrets.NIX_ACCESS_TOKEN_BLOCKGAMEENTITY || secrets.NIX_ACCESS_TOKEN || github.token }} github.com/ExamWatcher=${{ secrets.NIX_ACCESS_TOKEN_EXAMWATCHER || secrets.NIX_ACCESS_TOKEN || github.token }}
       # Private Cargo git dependencies (renai depends on ExamWatcher/scap) are
       # fetched by `builtins.fetchGit`, which runs git and ignores Nix's
@@ -58,6 +68,8 @@ jobs:
         run: nix flake check --no-build
       - name: Cheap gates (preflight tests, runner tests, config evaluation)
         run: nix build -L --no-link .#checks.x86_64-linux.config-eval .#checks.x86_64-linux.preflight-tests .#checks.x86_64-linux.desmonika-tests .#checks.x86_64-linux.nextest-security .#checks.x86_64-linux.hosting-eval .#checks.x86_64-linux.storage-benchmark-tests .#checks.x86_64-linux.windows-apps-unit .#checks.x86_64-linux.windows-apps-clippy
+      - name: Boot test (desu's public services in a VM)
+        run: nix build -L --no-link .#checks.x86_64-linux.services
       - name: Evaluate the macOS configurations (runner and MacBook)
         run: |
           nix eval --raw .#darwinConfigurations.ci-mac.system.drvPath

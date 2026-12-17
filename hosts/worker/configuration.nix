@@ -18,8 +18,11 @@
     ../../modules/btrfs.nix
     ../../modules/memory.nix
     ../../modules/hub-worker.nix
+    ../../modules/deploy.nix
   ];
   networking.hostName = "worker";
+  # Pulls the deploy branch when awake (modules/deploy.nix).
+  desu.deploy.enable = true;
   networking.useDHCP = true;
   time.timeZone = "Europe/Copenhagen";
   boot.loader.limine = {
@@ -34,6 +37,14 @@
   systemd.tpm2.enable = false;
   boot.initrd.systemd.tpm2.enable = false;
   desu.btrfs.enable = true;
+  # Keep catch-up timers, but yield to builds after WoL. Scrub already
+  # runs with these priorities in the NixOS btrfs module.
+  systemd.services = lib.genAttrs [ "nix-gc" "nix-optimise" ] (_: {
+    serviceConfig = {
+      Nice = lib.mkForce 19;
+      IOSchedulingClass = lib.mkForce "idle";
+    };
+  });
   desu.memory.swapSizeMiB = 16384;
   # hub build: an sccache-dist build server, woken for builds (modules/hub-fleet.nix).
   # It also builds Nix for the others: modules/hub-builder.nix, from base.nix.

@@ -36,13 +36,17 @@ in {
   };
 
   config = {
+    # During builds, collect unrooted paths below 20 GiB, aiming for 60 GiB.
+    nix.settings = { auto-optimise-store = lib.mkDefault true; } // lib.optionalAttrs cfg.gc.enable {
+      min-free = lib.mkDefault 21474836480;
+      max-free = lib.mkDefault 64424509440;
+    };
     nix.gc = lib.mkIf cfg.gc.enable {
       automatic = true;
       dates = cfg.gc.dates;
       options = "--delete-older-than ${cfg.gc.olderThan}";
     };
     nix.optimise.automatic = true;
-    nix.settings.auto-optimise-store = lib.mkDefault true;
 
     system.autoUpgrade = lib.mkIf cfg.autoUpgrade.enable {
       enable = true;

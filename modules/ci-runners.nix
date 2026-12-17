@@ -51,6 +51,10 @@ let
         type ipv4_addr
         flags interval
       }
+      chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        ip saddr 10.203.0.0/16 oifname != "ci-tap*" masquerade
+      }
       chain input {
         type filter hook input priority -200; policy accept;
         iifname "ci-tap*" drop
@@ -258,7 +262,7 @@ in {
     } // { ci-network = {
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" "firewall.service" "docker.service" ];
-      path = with pkgs; [ iproute2 nftables iptables ];
+      path = with pkgs; [ iproute2 nftables ];
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
       script = ''
         if nft list table inet ci_isolation >/dev/null 2>&1; then nft delete table inet ci_isolation; fi
@@ -275,11 +279,9 @@ in {
           ip address add ${pool.address}.1/30 dev ${pool.tap}
           ip link set ${pool.tap} up
         '') allSlots}
-        iptables -t nat -A POSTROUTING -s 10.203.0.0/16 ! -o ci-tap+ -j MASQUERADE
       '';
       preStop = ''
         ${lib.concatMapStringsSep "\n" (pool: "ip link delete ${pool.tap} || true") allSlots}
-        iptables -t nat -D POSTROUTING -s 10.203.0.0/16 ! -o ci-tap+ -j MASQUERADE || true
         nft delete table inet ci_isolation || true
       '';
     }; } // lib.listToAttrs (map (pool: lib.nameValuePair "ci-runner-${pool.name}" {

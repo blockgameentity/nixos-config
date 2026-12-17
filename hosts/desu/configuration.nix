@@ -21,11 +21,17 @@
     ../../modules/hub-setup.nix
     ../../modules/memory.nix
     ../../modules/triage.nix
+    ../../modules/deploy.nix
     ttml.nixosModules.default
     spar.nixosModules.default
     cheesetool.nixosModules.reseed
   ];
   networking.hostName = "desu";
+  # Pulls the deploy branch, and runs the gate that moves it (modules/deploy.nix).
+  desu.deploy = {
+    enable = true;
+    gate = true;
+  };
   networking.useDHCP = true;
   # Tailscale SSH handles OAuth; no OpenSSH daemon or SSH keys required.
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
@@ -53,13 +59,37 @@
   # monthly scrub over every btrfs filesystem, weekly fstrim, and the boot
   # ordering flags for /nix and /var/log.
   desu.btrfs.enable = true;
-  # zswap + a swap file on / (modules/memory.nix). Sized for CI builds: a
-  # compile that would otherwise be OOM-killed spills instead.
+  # A nested subvolume keeps active swap out of read-only root snapshots.
+  desu.memory.swapFile = "/var/swap/swapfile";
+  systemd.services.mkswap-var-swap-swapfile.preStart = ''
+    if [ ! -e /var/swap ]; then
+      ${pkgs.btrfs-progs}/bin/btrfs subvolume create /var/swap
+    fi
+    ${pkgs.btrfs-progs}/bin/btrfs subvolume show /var/swap >/dev/null
+    chmod 0700 /var/swap
+  '';
+  # Retire the old swap only once the replacement is online. Leave the file
+  # intact for rollback to a generation that uses /swap.
+  systemd.services.retire-root-swap = {
+    wantedBy = [ "multi-user.target" ];
+    requires = [ "var-swap-swapfile.swap" ];
+    after = [ "var-swap-swapfile.swap" ];
+    before = [ "restic-backups-desu.service" ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      if ${pkgs.gnugrep}/bin/grep -q '^/swap[[:space:]]' /proc/swaps; then
+        ${pkgs.util-linux}/bin/swapoff /swap
+      fi
+    '';
+  };
+  # Sized for CI builds: a compile that would otherwise be OOM-killed
+  # spills instead.
   desu.memory.swapSizeMiB = 32768;
   # The triage bot (GitHub App) on the GTX 1060: modules/triage.nix, docs/triage.md.
   desu.triage.enable = true;
   # Tailscale is enabled by modules/base.nix; the server adds its headless
   # enrollment key and --ssh (that is the only SSH path - no OpenSSH daemon).
+  systemd.services.tailscaled.environment.TS_DEBUG_FIREWALL_MODE = "nftables";
   services.tailscale = {
     authKeyFile = "/var/lib/secrets/tailscale-auth-key";
     # No authKeyParameters: tailscale only parses `?ephemeral=…&preauthorized=…`
@@ -131,10 +161,12 @@
   };
   services.disposableRunners.enable = true;
   virtualisation.podman.enable = true;
+  virtualisation.containers.containersConf.settings.network.firewall_driver = "nftables";
   virtualisation.docker = {
     enable = true;
     autoPrune.enable = false; # Never prune application state automatically.
     daemon.settings = {
+      firewall-backend = "nftables";
       features.userland-proxy = false;
       log-driver = "json-file";
       log-opts = { max-size = "10m"; max-file = "3"; };
