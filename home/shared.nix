@@ -10,6 +10,7 @@
   ren,
   renai,
   options,
+  osConfig ? { },
   ...
 }:
 {
@@ -185,9 +186,16 @@
   # Cargo: sccache as the compiler wrapper plus mold as the linker, so Rust
   # builds reuse the cache and link fast on every host. `pkgs.mold` ships
   # bin/ld.mold, which is exactly what `-fuse-ld=mold` resolves in PATH.
+  #
+  # The wrapper is an absolute path: a bare "sccache" is whichever one PATH
+  # finds first, and a project dev shell that ships its own nixpkgs sccache
+  # would then compile without the fleet's patches (modules/hub-fleet.nix).
   home.file.".cargo/config.toml".text = ''
     [build]
-    rustc-wrapper = "sccache"
+    rustc-wrapper = "${lib.getExe' (osConfig.desu.hubFleet.sccache or pkgs.sccache) "sccache"}"
+    ${lib.optionalString (
+      (osConfig.desu.hubFleet.cargoJobs or null) != null
+    ) "jobs = ${toString osConfig.desu.hubFleet.cargoJobs}"}
 
     [target.x86_64-unknown-linux-gnu]
     rustflags = ["-C", "link-arg=-fuse-ld=mold"]

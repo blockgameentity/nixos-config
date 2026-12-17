@@ -27,7 +27,7 @@ let
   isHub = config.networking.hostName == fleet.hub;
   # One sccache for clients, scheduler and servers alike: the dist protocol
   # must match, and desu is on the stable channel.
-  sccache =
+  sccacheBuild =
     (nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.sccache.override {
       distributed = true;
     }).overrideAttrs
@@ -51,14 +51,58 @@ let
         # glibc, `ldd` is the system's, so the package had the wrong libdl and
         # every remote rustc died with "libdl.so.2: cannot open shared object
         # file". It asks the compiler's own ld.so now (only the client changes).
+        #
+        # Local first: while fewer than $SCCACHE_LOCAL_SLOTS distributable
+        # compiles run here, the next one stays here too (no packaging, no
+        # network); only what does not fit goes to the scheduler. The machine
+        # you build on is the fastest place for its own compiles, and a busy one
+        # offers the others nothing, so without this a desktop build drained to
+        # desu and the worker while its own threads waited. Also: a compiler
+        # whose toolchain could not be packaged once (Nix's gcc/g++ wrappers
+        # are shell scripts, so `ldd` finds no ELF) is compiled locally from
+        # then on instead of failing to package on every C file. Client only.
         patches = (old.patches or [ ]) ++ [
           ../patches/sccache-dist-traversed-dirs.patch
           ../patches/sccache-dist-proc-macro-files.patch
           ../patches/sccache-dist-live-cpus.patch
           ../patches/sccache-dist-local-retry.patch
           ../patches/sccache-dist-own-loader.patch
+          ../patches/sccache-dist-local-first.patch
         ];
       });
+
+  # The client as cargo runs it. Its server listens on a socket named after
+  # this very build, so no other sccache can stand in for it: a project dev
+  # shell's own nixpkgs sccache started an unpatched server on the shared
+  # default port (4226), and every patched client on the machine then compiled
+  # through it, with none of the fixes above. An upgrade gets a fresh server
+  # the same way, instead of talking to the previous build's until it idles
+  # out. Local slots default to every thread (see "Local first").
+  sccache = pkgs.symlinkJoin {
+    name = "sccache-fleet-${sccacheBuild.version}";
+    paths = [ sccacheBuild ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    inherit (sccacheBuild) version;
+    postBuild = ''
+      rm "$out/bin/sccache"
+      makeWrapper ${sccacheBuild}/bin/sccache "$out/bin/sccache" \
+        --run 'export SCCACHE_SERVER_UDS="''${SCCACHE_SERVER_UDS:-''${XDG_RUNTIME_DIR:-/tmp}/sccache-${builtins.substring 0 12 (baseNameOf "${sccacheBuild}")}.sock}"' \
+        --run 'export SCCACHE_LOCAL_SLOTS="''${SCCACHE_LOCAL_SLOTS:-$(${pkgs.coreutils}/bin/nproc)}"'
+    '';
+  };
+
+  # Cargo's jobs: this machine's threads (they fill first, "Local first"), plus
+  # what the other builders may take, so there is overflow to send them. Capped
+  # at this machine's threads again: when the others are busy the overflow
+  # falls back to compiling here, at most twice the threads.
+  me = fleet.nodes.${config.networking.hostName} or { };
+  others = lib.filterAttrs (
+    name: node: name != config.networking.hostName && (node.builds or false) && node ? threads
+  ) fleet.nodes;
+  othersThreads = lib.foldl' (
+    sum: node: sum + builtins.floor ((node.ceiling or 1.0) * node.threads)
+  ) 0 (lib.attrValues others);
+  cargoJobs = if me ? threads then me.threads + lib.min me.threads othersThreads else null;
 
   # sccache-dist configs carry tokens: written at start from root-only files.
   serverToken = "/var/lib/secrets/sccache-dist-server.token";
@@ -90,6 +134,12 @@ in
       default = sccache;
       readOnly = true;
       description = "The fleet's sccache (with sccache-dist); home/rust.nix uses it as cargo's wrapper.";
+    };
+    cargoJobs = lib.mkOption {
+      type = lib.types.nullOr lib.types.int;
+      default = cargoJobs;
+      readOnly = true;
+      description = "Cargo's `build.jobs` here: own threads plus overflow for the other builders (null: cargo's default).";
     };
   };
 

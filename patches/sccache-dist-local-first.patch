@@ -1,0 +1,147 @@
+diff --git a/src/compiler/compiler.rs b/src/compiler/compiler.rs
+index 65abe90..54e3dbc 100644
+--- a/src/compiler/compiler.rs
++++ b/src/compiler/compiler.rs
+@@ -877,6 +877,98 @@ where
+         .map(move |o| (cacheable, DistType::NoDist, o))
+ }
+ 
++/// The fleet's client-side placement (patches/sccache-dist-local-first.patch in the NixOS
++/// configuration): local slots first, and a compiler that could not be packaged stays local.
++#[cfg(feature = "dist-client")]
++mod fleet_local {
++    use std::collections::HashSet;
++    use std::path::{Path, PathBuf};
++    use std::sync::atomic::{AtomicUsize, Ordering};
++    use std::sync::{Mutex, OnceLock};
++
++    static RUNNING: AtomicUsize = AtomicUsize::new(0);
++
++    /// `SCCACHE_LOCAL_SLOTS`: how many distributable compiles run here at once before the
++    /// rest are distributed. Unset or 0: upstream behaviour, everything is distributed.
++    fn slots() -> usize {
++        static SLOTS: OnceLock<usize> = OnceLock::new();
++        *SLOTS.get_or_init(|| {
++            std::env::var("SCCACHE_LOCAL_SLOTS")
++                .ok()
++                .and_then(|v| v.trim().parse().ok())
++                .unwrap_or(0)
++        })
++    }
++
++    /// A held local slot; dropping it frees the slot.
++    pub(super) struct Slot;
++
++    impl Drop for Slot {
++        fn drop(&mut self) {
++            RUNNING.fetch_sub(1, Ordering::AcqRel);
++        }
++    }
++
++    /// A free local slot, or `None` when every slot is taken (or local-first is off).
++    pub(super) fn slot() -> Option<Slot> {
++        take(slots())
++    }
++
++    fn take(limit: usize) -> Option<Slot> {
++        if limit == 0 {
++            return None;
++        }
++        if RUNNING.fetch_add(1, Ordering::AcqRel) < limit {
++            Some(Slot)
++        } else {
++            RUNNING.fetch_sub(1, Ordering::AcqRel);
++            None
++        }
++    }
++
++    fn failed() -> &'static Mutex<HashSet<PathBuf>> {
++        static FAILED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
++        FAILED.get_or_init(Default::default)
++    }
++
++    /// Whether packaging `executable`'s toolchain already failed in this server.
++    pub(super) fn unpackageable(executable: &Path) -> bool {
++        failed().lock().is_ok_and(|set| set.contains(executable))
++    }
++
++    pub(super) fn mark_unpackageable(executable: PathBuf) {
++        if let Ok(mut set) = failed().lock() {
++            set.insert(executable);
++        }
++    }
++
++    #[cfg(test)]
++    mod tests {
++        use super::*;
++
++        #[test]
++        fn a_compiler_that_failed_to_package_is_remembered() {
++            let path = PathBuf::from("/nix/store/x-gcc-wrapper/bin/gcc");
++            assert!(!unpackageable(&path));
++            mark_unpackageable(path.clone());
++            assert!(unpackageable(&path));
++        }
++
++        #[test]
++        fn slots_fill_then_overflow_and_free_on_drop() {
++            assert!(take(0).is_none(), "0 slots: local-first is off");
++            let a = take(2).expect("first slot");
++            let b = take(2).expect("second slot");
++            assert!(take(2).is_none(), "full: the next compile is distributed");
++            drop(a);
++            let c = take(2).expect("a freed slot is taken again");
++            drop(b);
++            drop(c);
++            assert_eq!(RUNNING.load(Ordering::Acquire), 0);
++        }
++    }
++}
++
+ #[cfg(feature = "dist-client")]
+ async fn dist_or_local_compile<T>(
+     service: &server::SccacheService<T>,
+@@ -912,11 +1004,30 @@ where
+         }
+     };
+ 
+-    debug!("[{}]: Attempting distributed compilation", out_pretty);
+-    let out_pretty2 = out_pretty.clone();
+-
+     let local_executable = compile_cmd.get_executable();
+     let local_executable2 = compile_cmd.get_executable();
++    let local_executable3 = compile_cmd.get_executable();
++
++    // A compiler whose toolchain could not be packaged (a Nix cc-wrapper is a shell script,
++    // so `ldd` finds no ELF) cannot be packaged on its next compile either.
++    if fleet_local::unpackageable(&local_executable) {
++        debug!("[{}]: Compiling locally (toolchain not packageable)", out_pretty);
++        return compile_cmd
++            .execute(service, &creator)
++            .await
++            .map(move |o| (cacheable, DistType::NoDist, o));
++    }
++    // Local first: while this machine has a free slot the compile stays here, with no
++    // packaging and no network; only what does not fit goes to the scheduler.
++    if let Some(slot) = fleet_local::slot() {
++        debug!("[{}]: Compiling locally (local slot free)", out_pretty);
++        let output = compile_cmd.execute(service, &creator).await;
++        drop(slot);
++        return output.map(move |o| (cacheable, DistType::NoDist, o));
++    }
++
++    debug!("[{}]: Attempting distributed compilation", out_pretty);
++    let out_pretty2 = out_pretty.clone();
+ 
+     let do_dist_compile = async move {
+         let mut dist_compile_cmd =
+@@ -936,7 +1047,8 @@ where
+         );
+         let (dist_toolchain, maybe_dist_compile_executable) = dist_client
+             .put_toolchain(local_executable, weak_toolchain_key, toolchain_packager)
+-            .await?;
++            .await
++            .inspect_err(|_| fleet_local::mark_unpackageable(local_executable3))?;
+         let mut tc_archive = None;
+         if let Some((dist_compile_executable, archive_path)) = maybe_dist_compile_executable {
+             dist_compile_cmd.executable = dist_compile_executable;
