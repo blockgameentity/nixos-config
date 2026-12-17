@@ -172,5 +172,8 @@
       log-opts = { max-size = "10m"; max-file = "3"; };
     };
   };
+  # firewall-backend = nftables makes dockerd run `nft`, which the module does
+  # not put on the unit's PATH: without it docker (and Fluxer) fail to start.
+  systemd.services.docker.path = [ pkgs.nftables ];
   system.stateVersion = "26.05";
 }

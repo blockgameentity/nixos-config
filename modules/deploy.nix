@@ -85,6 +85,11 @@ in
           exporter.port = fleet.ports.comin;
         };
         networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ fleet.ports.comin ];
+        # Tailscale SSH sessions live in tailscaled's cgroup. Restarting it
+        # during a switch started over SSH (deploy-rs, nh) kills the switch
+        # half-way: units stopped for it never come back (2026-12-17). A new
+        # tailscaled takes effect at the next reboot or a manual restart.
+        systemd.services.tailscaled.restartIfChanged = false;
       }
 
       (lib.mkIf cfg.gate {
