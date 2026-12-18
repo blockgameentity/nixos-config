@@ -113,9 +113,22 @@
         memoryMiB = 8192;
         ttlSeconds = 7200;
       };
-    };
-    # Nine 8 GiB VMs (72 GiB) exceed the 46 GiB host only when every pool is busy at
-    # once; the 32 GiB swap file (desu.memory) absorbs that.
+    } // builtins.listToAttrs (map (name: {
+      # Two more renai Linux pools beside desu-renai: one VM per pool, so three run
+      # renai's ci/release fan-out three jobs at a time. Named to sort after every other
+      # pool, because a pool's tap and address come from its alphabetical position and
+      # a new name in the middle would renumber (and re-snapshot) the pools after it.
+      inherit name;
+      value = {
+        organization = "desu-renai";
+        runnerGroup = "Default";
+        tokenFile = "/var/lib/secrets/ci-desu-renai-token";
+        memoryMiB = 8192;
+        ttlSeconds = 14400;
+      };
+    }) [ "renai-2" "renai-3" ]);
+    # Twelve 8 GiB VMs (96 GiB) exceed the 46 GiB host only when most pools are busy at
+    # once; the 32 GiB swap file (desu.memory) absorbs a partial overlap.
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
   # The sites' data (Authentik, Forgejo, Overleaf, PostgreSQL, ...) stays live
