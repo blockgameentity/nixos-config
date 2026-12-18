@@ -126,10 +126,22 @@
         memoryMiB = 8192;
         ttlSeconds = 14400;
       };
-    }) [ "renai-2" "renai-3" ]);
-    # Twelve pools could boot twelve 8 GiB VMs (96 GiB) on a 12-thread, 46 GiB host, so
-    # they share 18 vCPUs: three 4-vCPU Linux guests plus one 6-vCPU macOS guest, which is
-    # one project's full fan-out (renai's or Lectica's nightly). When two projects queue
+    }) [ "renai-2" "renai-3" ]) // {
+      # A second renai macOS pool: iOS and the two darwin builds (which cidre ties to
+      # Xcode) are three macOS jobs per push. Named to sort last, as above.
+      renai-macos-2 = {
+        organization = "desu-renai";
+        runnerGroup = "Default";
+        tokenFile = "/var/lib/secrets/ci-desu-renai-token";
+        guest = "macos";
+        cpus = 6;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+    };
+    # Thirteen pools could boot thirteen 8 GiB VMs (104 GiB) on a 12-thread, 46 GiB host,
+    # so they share 18 vCPUs: three 4-vCPU Linux guests plus one 6-vCPU macOS guest (or one
+    # Linux guest and two macOS ones), about one project's fan-out. When two projects queue
     # at once the older run takes the seats first instead of both running at half speed,
     # and at most four guests (~36 GiB with QEMU) are ever up.
     cpuBudget = 18;
