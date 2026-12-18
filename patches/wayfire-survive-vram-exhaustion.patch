@@ -1,0 +1,45 @@
+--- a/src/render.cpp	2026-12-18 11:01:04.607215431 +0100
++++ b/src/render.cpp	2026-12-18 11:01:13.179491178 +0100
+@@ -4,6 +4,7 @@
+ #include "wayfire/nonstd/reverse.hpp"
+ #include "wayfire/opengl.hpp"
+ #include <wayfire/scene-render.hpp>
++#include <chrono>
+ #include <cmath>
+ #include <drm_fourcc.h>
+ 
+@@ -462,8 +463,32 @@
+ 
+     if (!buffer.buffer)
+     {
+-        LOGE("Failed to allocate auxilliary buffer! Size ", size, " format ", format->format);
+-        return buffer_reallocation_result_t::FAILED;
++        // Usually video memory is exhausted by another process. Every caller renders into this
++        // buffer unconditionally, and a render pass without a target aborts the compositor
++        // (dassert in render_pass_t), ending the whole session. Fall back to a 1x1 buffer
++        // instead: the effect using it is drawn wrong while memory is short, but the session
++        // survives. buffer.size stays 1x1, so the next allocate() retries the full size.
++        static std::chrono::steady_clock::time_point last_log{};
++        static uint64_t failures_since_log = 0;
++        auto now = std::chrono::steady_clock::now();
++        ++failures_since_log;
++        if (now - last_log > std::chrono::seconds(5))
++        {
++            LOGE("Failed to allocate auxilliary buffer! Size ", size, " format ", format->format,
++                " (", failures_since_log, " failures in the last 5 s); using a 1x1 placeholder");
++            last_log = now;
++            failures_since_log = 0;
++        }
++
++        buffer.buffer = wlr_allocator_create_buffer(wf::get_core_impl().allocator, 1, 1, format);
++        if (!buffer.buffer)
++        {
++            LOGE("Failed to allocate even a 1x1 auxilliary buffer!");
++            return buffer_reallocation_result_t::FAILED;
++        }
++
++        buffer.size = {1, 1};
++        return buffer_reallocation_result_t::REALLOCATED;
+     }
+ 
+     buffer.size = size;

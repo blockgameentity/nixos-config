@@ -115,6 +115,71 @@ in
     Slice.MemoryHigh = "18G";
   };
 
+  # VRAM has no MemoryHigh: nothing can throttle a process's GPU allocations.
+  # When the Unity Editor fills the 24 GiB (Kisetter's blend shape generator on
+  # 2026-12-18), the compositor's own allocations fail. Wayfire survives that
+  # now (patches/wayfire-survive-vram-exhaustion.patch), but Unity and other
+  # clients can still crash. This warns early enough to save, and logs who uses
+  # VRAM (`journalctl --user -u vram-watch`). Per the session policy it kills
+  # nothing.
+  systemd.user.services.vram-watch = {
+    Unit.Description = "Warn before VRAM runs out; log per-process VRAM use";
+    Install.WantedBy = [ "default.target" ];
+    Service = {
+      Restart = "always";
+      RestartSec = 10;
+      ExecStart = lib.getExe (
+        pkgs.writeShellApplication {
+          name = "vram-watch";
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.gawk
+            pkgs.libnotify
+          ];
+          text = ''
+            # The driver's nvidia-smi, so it always matches the loaded kernel module.
+            smi=/run/current-system/sw/bin/nvidia-smi
+            warn_mib=3072     # first notification
+            critical_mib=1024 # second, critical notification
+            level=0 last_log=0
+
+            top_users() {
+              # "Unity 21034 MiB, ame 295 MiB, ..." from the per-process table.
+              "$smi" -q -d PIDS | awk -F' : ' '
+                /Process ID/ {pid=$2}
+                /Name/ {name=$2; sub(/ .*/, "", name); sub(/.*\//, "", name)}
+                /Used GPU Memory/ {split($2, m, " "); print m[1], name " (" pid ")"}
+              ' | sort -rn | head -n "''${1:-3}" | awk '{mib=$1; $1=""; printf "%s%s %s MiB", sep, substr($0, 2), mib; sep=", "}'
+            }
+
+            while true; do
+              IFS=', ' read -r used total < <("$smi" --query-gpu=memory.used,memory.total --format=csv,noheader,nounits) || { sleep 10; continue; }
+              free=$((total - used))
+              now=$(date +%s)
+
+              if (( now - last_log >= 300 )) || { (( free < 6144 )) && (( now - last_log >= 10 )); }; then
+                echo "VRAM: $used of $total MiB used, $free MiB free. Top: $(top_users 5)"
+                last_log=$now
+              fi
+
+              if (( free < critical_mib && level < 2 )); then
+                notify-send -u critical -a VRAM "VRAM almost exhausted" "Only $free MiB free. Save in Unity now; apps may start crashing. Top: $(top_users 2)"
+                level=2
+              elif (( free < warn_mib && level < 1 )); then
+                notify-send -u critical -a VRAM "VRAM running low" "$free MiB free. Top: $(top_users 2)"
+                level=1
+              elif (( free > warn_mib + 2048 )); then
+                level=0
+              fi
+
+              sleep 2
+            done
+          '';
+        }
+      );
+    };
+  };
+
   home.packages = with pkgs; [
     alcomInUnityEnv
     desu.vrcx-0 # VRChat companion; wraps the release AppImage (blockgameentity/pkgs)

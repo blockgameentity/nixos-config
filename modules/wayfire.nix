@@ -29,8 +29,17 @@ let
   # patches/wayfire-xwayland-transient-popup-focus.patch: X11 popups that are not
   # override-redirect (Unity's Add Component search) get the X input focus too,
   # not only the Wayland one, so typing into them works. See docs/wayfire.md.
+  #
+  # patches/wayfire-survive-vram-exhaustion.patch: when another process (the
+  # Unity Editor) fills VRAM, an effect buffer (animation, blur, ...) cannot be
+  # allocated and Wayfire aborts on a dassert, ending the session (five times
+  # 2026-12-15..18). With the patch it renders that effect into a 1x1 buffer
+  # and retries next frame. Output swapchain failures already skip the frame.
   wayfire = pkgs.desu.wayfire.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../patches/wayfire-xwayland-transient-popup-focus.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ../patches/wayfire-xwayland-transient-popup-focus.patch
+      ../patches/wayfire-survive-vram-exhaustion.patch
+    ];
   }); # github.com/blockgameentity/pkgs, pkgs/wayfire
   ironbarPackage = ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
   strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
