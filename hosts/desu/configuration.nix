@@ -162,6 +162,15 @@
   services.disposableRunners.enable = true;
   virtualisation.podman.enable = true;
   virtualisation.containers.containersConf.settings.network.firewall_driver = "nftables";
+  # Containers on a podman network resolve each other through aardvark-dns on the
+  # bridge's gateway (10.89.0.1:53 for `overleaf`). Netavark accepts that in its own
+  # nft table, but since networking.nftables.enable the NixOS firewall is a separate
+  # `inet nixos-fw` table with policy drop, and a packet must pass both: DNS from the
+  # bridges was dropped, overleaf-mongo could not resolve its replica-set host `mongo`
+  # ("not a member" of its own set), and Overleaf never started.
+  networking.firewall.extraInputRules = ''
+    iifname "podman*" meta l4proto { tcp, udp } th dport 53 accept comment "aardvark-dns on podman bridges"
+  '';
   virtualisation.docker = {
     enable = true;
     autoPrune.enable = false; # Never prune application state automatically.
