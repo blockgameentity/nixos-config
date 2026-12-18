@@ -24,7 +24,7 @@ let
   json = pkgs.formats.json { };
   runnerConfig = pool: json.generate "runner-${pool.name}.json" {
           inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
-          inherit (cfg) minimumFreeGiB;
+          inherit (cfg) minimumFreeGiB cpuBudget;
           onDemand = cfg.queueCredentials != null;
           inherit (cfg) snapshots;
           inherit (pool) guest;
@@ -172,6 +172,15 @@ in {
     diskGiB = lib.mkOption { type = lib.types.ints.between 20 100; default = 80; };
     ttlSeconds = lib.mkOption { type = lib.types.ints.between 300 14400; default = 3600; };
     minimumFreeGiB = lib.mkOption { type = lib.types.ints.positive; default = 150; };
+    cpuBudget = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = null;
+      description = ''
+        vCPUs the on-demand VMs of every pool share. A VM boots only once its vCPUs fit
+        and no older run is waiting (desmonika seats), so projects queued at once take
+        turns at full width instead of oversubscribing the host. Null: no host limit.
+      '';
+    };
     macos = {
       imageDir = lib.mkOption {
         type = lib.types.str;
@@ -197,6 +206,9 @@ in {
       { assertion = cfg.blockedIPv4 != [ ] || cfg.blockedIPv4File != null; message = "Set disposableRunners.blockedIPv4File (or blockedIPv4) to production origin IPs before enabling CI."; }
       { assertion = lib.length allSlots <= 16; message = "At most 16 CI pools fit the reserved guest address range."; }
     ] ++ lib.map (pool: {
+      assertion = cfg.cpuBudget == null || pool.cpus <= cfg.cpuBudget;
+      message = "CI pool ${pool.name} has more vCPUs than disposableRunners.cpuBudget, so it could never boot.";
+    }) allSlots ++ lib.map (pool: {
       assertion = (pool.repository == null) != (pool.organization == null) && (pool.organization == null || pool.runnerGroup != null);
       message = "CI pool ${pool.name} needs exactly one repository or organization; organization pools require a named runner group.";
     }) allSlots ++ lib.map (pool: {

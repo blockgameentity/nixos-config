@@ -127,8 +127,12 @@
         ttlSeconds = 14400;
       };
     }) [ "renai-2" "renai-3" ]);
-    # Twelve 8 GiB VMs (96 GiB) exceed the 46 GiB host only when most pools are busy at
-    # once; the 32 GiB swap file (desu.memory) absorbs a partial overlap.
+    # Twelve pools could boot twelve 8 GiB VMs (96 GiB) on a 12-thread, 46 GiB host, so
+    # they share 18 vCPUs: three 4-vCPU Linux guests plus one 6-vCPU macOS guest, which is
+    # one project's full fan-out (renai's or Lectica's nightly). When two projects queue
+    # at once the older run takes the seats first instead of both running at half speed,
+    # and at most four guests (~36 GiB with QEMU) are ever up.
+    cpuBudget = 18;
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
   # The sites' data (Authentik, Forgejo, Overleaf, PostgreSQL, ...) stays live
