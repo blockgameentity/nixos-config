@@ -42,6 +42,10 @@
         runnerGroup = "Default";
         tokenFile = "/var/lib/secrets/ci-desu-renai-token";
         memoryMiB = 8192;
+        # renai's jobs are cold builds (no cache survives a VM) of a large workspace on
+        # 4 vCPUs, and its workflows allow up to 240 minutes; the default 1 h TTL would
+        # retire a guest mid-job.
+        ttlSeconds = 14400;
       };
       examwatcher = {
         organization = "ExamWatcher";
@@ -82,6 +86,17 @@
         repository = "O-Blocken/lectica";
         trust = "public";
         tokenFile = "/var/lib/secrets/ci-lectica-token";
+        guest = "macos";
+        cpus = 6;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+      # renai's iOS build (Xcode's iOS SDK; compile-only, no simulator), label
+      # ci-desu-renai-macos-x64; private like the desu-renai pool.
+      desu-renai-macos = {
+        organization = "desu-renai";
+        runnerGroup = "Default";
+        tokenFile = "/var/lib/secrets/ci-desu-renai-token";
         guest = "macos";
         cpus = 6;
         memoryMiB = 8192;
