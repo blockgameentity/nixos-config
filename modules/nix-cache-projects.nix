@@ -31,7 +31,7 @@
 #       fine-grained GitHub token per owner (a fine-grained token covers one
 #       owner), "All repositories", read-only Contents (Metadata comes with
 #       it), in Nix's own syntax on one line:
-#         access-tokens = github.com/blockgameentity=github_pat_... github.com/desu-renai=github_pat_... github.com/O-Blocken=github_pat_... github.com/ExamWatcher=github_pat_...
+#         access-tokens = github.com/blockgameentity=github_pat_... github.com/desu-renai=github_pat_... github.com/O-Blocken=github_pat_... github.com/ExamWatcher=github_pat_... github.com/desicebreak=github_pat_...
 #       (docs/secrets.md: not the gh login token.)
 {
   config,
@@ -87,6 +87,7 @@ in
         "desu-renai"
         "O-Blocken"
         "ExamWatcher"
+        "desicebreak"
       ];
       description = "GitHub users and organizations whose repositories are all built.";
     };

@@ -151,6 +151,7 @@ in
         "ExamWatcher"
         "O-Blocken"
         "desu-renai"
+        "desicebreak"
       ];
       description = ''
         GitHub accounts and organizations whose installations of the App are
