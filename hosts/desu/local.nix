@@ -138,12 +138,40 @@
         memoryMiB = 8192;
         ttlSeconds = 7200;
       };
+    } // builtins.listToAttrs (map (name: {
+      # Icebreak (desicebreak/icebreak, public) builds its nightly on pushes to `nightly`:
+      # Linux, Windows and macOS packages. Three pools share the ci-icebreak-x64 label so
+      # three of its build jobs run at once. Its cold release builds (WebRTC, thin LTO)
+      # get 10 GiB, so three of them and a macOS guest still fit the host, and up to 4 h.
+      # Named x-* to sort after every other pool, as above.
+      inherit name;
+      value = {
+        repository = "desicebreak/icebreak";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-icebreak-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-icebreak-x64" ];
+        memoryMiB = 10240;
+        ttlSeconds = 14400;
+      };
+    }) [ "x-icebreak-1" "x-icebreak-2" "x-icebreak-3" ]) // {
+      # Icebreak's macOS build (universal .app), label ci-icebreak-macos-x64.
+      x-icebreak-macos = {
+        repository = "desicebreak/icebreak";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-icebreak-token";
+        guest = "macos";
+        labels = [ "self-hosted" "macOS" "X64" "ci-icebreak-macos-x64" ];
+        cpus = 6;
+        memoryMiB = 8192;
+        ttlSeconds = 14400;
+      };
     };
-    # Thirteen pools could boot thirteen 8 GiB VMs (104 GiB) on a 12-thread, 46 GiB host,
-    # so they share 18 vCPUs: three 4-vCPU Linux guests plus one 6-vCPU macOS guest (or one
-    # Linux guest and two macOS ones), about one project's fan-out. When two projects queue
-    # at once the older run takes the seats first instead of both running at half speed,
-    # and at most four guests (~36 GiB with QEMU) are ever up.
+    # Seventeen pools could boot seventeen 8-10 GiB VMs (over 140 GiB) on a 12-thread,
+    # 46 GiB host, so they share 18 vCPUs: three 4-vCPU Linux guests plus one 6-vCPU
+    # macOS guest (or one Linux guest and two macOS ones), about one project's fan-out.
+    # When two projects queue at once the older run takes the seats first instead of
+    # both running at half speed, and at most four guests (~42 GiB with QEMU, at
+    # Icebreak's 10 GiB) are ever up.
     cpuBudget = 18;
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
