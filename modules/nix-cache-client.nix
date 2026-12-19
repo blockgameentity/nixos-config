@@ -51,6 +51,9 @@ in
       netrc-file = netrcFile;
       # desu out of reach (laptop away from the tailnet) costs seconds, not minutes.
       connect-timeout = 5;
+      # A broken or truncated download from a cache builds the path here
+      # instead of failing the whole build.
+      fallback = true;
     };
 
     systemd.services.attic-upload = {

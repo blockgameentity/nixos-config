@@ -179,6 +179,10 @@ in
           path = cfg.storage;
         };
         compression.type = "zstd";
+        # PostgreSQL, not SQLite: with both workstations uploading and parallel
+        # downloads, SQLite's single writer ran the connection pool dry and
+        # cut NAR downloads short ("NAR ... is incomplete" on the clients).
+        database.url = "postgresql://atticd@localhost/atticd?host=/run/postgresql";
         garbage-collection = {
           interval = "12 hours";
           # Per cache: `attic cache configure workstations --retention-period ...`.
@@ -188,6 +192,19 @@ in
     };
     # Never write chunks to the root filesystem under an unmounted /srv.
     systemd.services.atticd.unitConfig.RequiresMountsFor = [ cfg.storage ];
+    # Peer authentication on the host's PostgreSQL socket needs the real user,
+    # as Zipline's does (modules/hosting.nix).
+    systemd.services.atticd.serviceConfig.PrivateUsers = lib.mkForce false;
+    services.postgresql = {
+      enable = true;
+      ensureDatabases = [ "atticd" ];
+      ensureUsers = [
+        {
+          name = "atticd";
+          ensureDBOwnership = true;
+        }
+      ];
+    };
 
     # Pushes and the workstations' reads come straight in over the tailnet.
     networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ port ];
@@ -270,6 +287,48 @@ in
 
     # One-time setup, as root, after the first switch: `sudo nix-cache-setup`.
     environment.systemPackages = [
+      # One-time, as root, after the switch to PostgreSQL:
+      # `sudo attic-sqlite-to-postgres` copies the old SQLite database's rows
+      # into the schema atticd made at its first start, then keeps the SQLite
+      # file as server.db.migrated. Does nothing once that's done.
+      (pkgs.writeShellApplication {
+        name = "attic-sqlite-to-postgres";
+        runtimeInputs = [
+          pkgs.pgloader
+          pkgs.sqlite
+          pkgs.util-linux
+          pkgs.coreutils
+          config.systemd.package
+          config.services.postgresql.package
+        ];
+        text = ''
+          [ "$(id -u)" = 0 ] || { echo "run it with sudo" >&2; exit 1; }
+          db=/var/lib/private/atticd/server.db
+          [ -f "$db" ] || { echo "no SQLite database at $db: nothing to migrate"; exit 0; }
+          migrations=$(runuser -u postgres -- psql -d atticd -tAc "select count(*) from seaql_migrations" 2>/dev/null || echo 0)
+          [ "$migrations" -gt 0 ] || { echo "atticd hasn't made its PostgreSQL schema yet: start atticd once first" >&2; exit 1; }
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"; systemctl start atticd.service' EXIT
+          systemctl stop atticd.service
+          sqlite3 -readonly "$db" ".backup $work/server.db"
+          chown -R postgres "$work"
+          cat > "$work/load" <<EOF
+          LOAD DATABASE
+            FROM sqlite://$work/server.db
+            INTO postgresql://postgres@unix:/run/postgresql:5432/atticd
+          WITH data only, truncate, disable triggers, reset sequences,
+               workers = 4, concurrency = 1, batch rows = 20000, prefetch rows = 20000
+          EXCLUDING TABLE NAMES LIKE 'seaql_migrations', 'sqlite_sequence';
+          EOF
+          runuser -u postgres -- pgloader "$work/load"
+          for t in cache nar chunk chunkref object; do
+            echo "$t: sqlite $(sqlite3 -readonly "$db" "select count(*) from $t"), postgresql $(runuser -u postgres -- psql -d atticd -tAc "select count(*) from $t")"
+          done
+          mv "$db" "$db.migrated"
+          rm -f "$db-wal" "$db-shm"
+          echo "done; the old database is kept as $db.migrated"
+        '';
+      })
       (pkgs.writeShellApplication {
         name = "nix-cache-setup";
         runtimeInputs = [
