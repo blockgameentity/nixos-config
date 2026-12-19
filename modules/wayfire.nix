@@ -35,7 +35,21 @@ let
   # allocated and Wayfire aborts on a dassert, ending the session (five times
   # 2026-12-15..18). With the patch it renders that effect into a 1x1 buffer
   # and retries next frame. Output swapchain failures already skip the frame.
-  wayfire = pkgs.desu.wayfire.overrideAttrs (old: {
+  #
+  # patches/wlroots-xwayland-map-on-late-associate.patch (wlroots, not
+  # Wayfire): Xwayland pairs an X11 window with its wl_surface through an X11
+  # message and a Wayland request on separate sockets. When the window's first
+  # buffer commit is processed before the X11 serial message, wlroots pairs
+  # them afterwards but only maps on the *next* commit, so a window that draws
+  # once and waits (Unity's EditorUtility.DisplayDialog, a GTK modal) stays
+  # invisible while it blocks the app. Seen 2026-12-18: Wayfire IPC reported
+  # the dialog `mapped: false` while X11 had it IsViewable; unmapping and
+  # remapping the X window showed it. The patch maps on association when the
+  # surface already has a buffer. See docs/wayfire.md.
+  wlroots = pkgs.wlroots_0_20.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ../patches/wlroots-xwayland-map-on-late-associate.patch ];
+  });
+  wayfire = (pkgs.desu.wayfire.override { wlroots_0_20 = wlroots; }).overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ../patches/wayfire-xwayland-transient-popup-focus.patch
       ../patches/wayfire-survive-vram-exhaustion.patch

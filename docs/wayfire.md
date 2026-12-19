@@ -22,7 +22,7 @@ graphical glitches on the portrait monitor. All three turned out to be diagnosab
 were "Wayfire is bad at this" — they were a stale plugin list, a duplicated portal service, and one
 upstream bug that was already fixed in git but in no release.
 
-## The six defects
+## The seven defects
 
 ### 1. Distorted windows on the portrait monitor
 
@@ -184,6 +184,34 @@ activates it in wlroots. When it loses focus or unmaps, the X focus goes back to
 `keep_last_toplevel_activated`). Otherwise the patch releases the X focus. Real override-redirect
 windows are untouched: wlroots never focuses them.
 
+
+### 7. Unity freezes: an invisible modal dialog
+
+**Symptom**: the Unity editor stops responding (one core at 100%) after something opens a
+dialog with `EditorUtility.DisplayDialog`, such as an editor script's confirmation popup. No
+dialog appears on any output or workspace. The same dialog shows up fine most of the time.
+
+**Cause**: Xwayland pairs each X11 window with its `wl_surface` using a serial that it sends twice:
+as an X11 `WL_SURFACE_SERIAL` client message, and as `xwayland_surface_v1.set_serial` on the Wayland
+socket. The two sockets are not ordered against each other. wlroots 0.20.2 maps an XWayland surface
+from a commit listener that `xwayland_surface_associate()` (`xwayland/xwm.c`) installs during
+pairing. If the window's first buffer commit is processed *before* the X11 serial message, pairing
+happens after that commit. The surface then has a buffer but is never mapped until the next commit.
+A GTK modal (`gtk_dialog_run`) draws once and waits, so it stays unmapped and blocks the editor
+indefinitely.
+
+**Evidence** (2026-12-18): `eu-stack` showed Unity's main thread in `gtk_dialog_run`. `xwininfo`
+reported the dialog (`_NET_WM_WINDOW_TYPE_DIALOG`, transient for the editor window that opened it)
+as `IsViewable`. Wayfire IPC `window-rules/list-views` listed it with `"mapped": false` and a
+placeholder 2x34 geometry. `xdotool windowunmap` followed by `windowmap` on the dialog made Xwayland
+create and pair a new surface, and Wayfire mapped it at once.
+
+**Fix**: `patches/wlroots-xwayland-map-on-late-associate.patch`, applied to `wlroots_0_20` in
+`modules/wayfire.nix` and passed to Wayfire with `.override`. At the end of
+`xwayland_surface_associate()`, after the `associate` signal so that Wayfire has connected to the
+surface's `map` event, it calls `wlr_surface_map()` when the surface already has a buffer.
+Workaround without the patch: run `xdotool windowunmap <id>; xdotool windowmap <id>` on the
+dialog (find it with `xwininfo -root -tree`).
 
 ## The stale-plugin-list lesson
 
