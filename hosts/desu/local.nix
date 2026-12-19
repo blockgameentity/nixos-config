@@ -140,10 +140,10 @@
       };
     } // builtins.listToAttrs (map (name: {
       # Icebreak (desicebreak/icebreak, public) builds its nightly on pushes to `nightly`:
-      # Linux, Windows and macOS packages. Three pools share the ci-icebreak-x64 label so
-      # three of its build jobs run at once. Its cold release builds (WebRTC, thin LTO)
-      # get 10 GiB, so three of them and a macOS guest still fit the host, and up to 4 h.
-      # Named x-* to sort after every other pool, as above.
+      # Linux, Windows and macOS packages. Two pools share the ci-icebreak-x64 label so two
+      # of its Linux build jobs run at once (16 pools fill the guest address range). Its
+      # cold release builds (WebRTC, thin LTO) get 10 GiB and up to 4 h. Named x-* to
+      # sort after every other pool, as above.
       inherit name;
       value = {
         repository = "desicebreak/icebreak";
@@ -153,7 +153,7 @@
         memoryMiB = 10240;
         ttlSeconds = 14400;
       };
-    }) [ "x-icebreak-1" "x-icebreak-2" "x-icebreak-3" ]) // {
+    }) [ "x-icebreak-1" "x-icebreak-2" ]) // {
       # Icebreak's macOS build (universal .app), label ci-icebreak-macos-x64.
       x-icebreak-macos = {
         repository = "desicebreak/icebreak";
@@ -166,7 +166,7 @@
         ttlSeconds = 14400;
       };
     };
-    # Seventeen pools could boot seventeen 8-10 GiB VMs (over 140 GiB) on a 12-thread,
+    # Sixteen pools could boot sixteen 8-10 GiB VMs (over 130 GiB) on a 12-thread,
     # 46 GiB host, so they share 18 vCPUs: three 4-vCPU Linux guests plus one 6-vCPU
     # macOS guest (or one Linux guest and two macOS ones), about one project's fan-out.
     # When two projects queue at once the older run takes the seats first instead of
