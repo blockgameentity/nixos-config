@@ -24,3 +24,57 @@
  }
  fn scope(files: &[V]) -> Option<Vec<String>> {
      if files.is_empty() || files.len() >= 300 {
+--- a/src/worker.rs
++++ b/src/worker.rs
+@@ -9,6 +9,17 @@
+ use std::process::Stdio;
+ include!("failures.rs");
+
++// Nix shell hooks may print arbitrary banners before Cargo's machine output.
++// Delimit the command itself, without guessing where JSON starts.
++fn cargo_output(runner: &Runner, dir: &Path, args: &[&str]) -> Result<String> {
++    if runner.in_container() {
++        return output(&mut runner.cargo(dir, args));
++    }
++    let mut cmd = runner.host(dir, &["bash", "-c", r#"printf '\0'; exec cargo "$@""#, "cargo"]);
++    let stdout = output(cmd.args(args))?;
++    Ok(stdout.split_once('\0').context("missing Cargo output delimiter")?.1.to_owned())
++}
++
+ struct Pass<'a> {
+     job: &'a Job,
+     runner: &'a Runner,
+@@ -36,10 +47,9 @@
+         let label = if before { "before" } else { "after" };
+         let out = format!(".desmonika/{label}");
+         let reports = self.dir.join(&out).join("mutants.out");
+-        let items: Vec<V> = serde_json::from_str(&output(
+-            self.cargo(&["mutants", "--list", "--json", "--workspace"])
+-                .args(&self.extra),
+-        )?)?;
++        let mut list = vec!["mutants", "--list", "--json", "--workspace"];
++        list.extend(self.extra.iter().map(String::as_str));
++        let items: Vec<V> = serde_json::from_str(&cargo_output(self.runner, self.dir, &list)?)?;
+         let jobs = env::var("DESMONIKA_JOBS").unwrap_or_else(|_| "2".into());
+         let mut args = vec![
+             "mutants".to_string(),
+@@ -56,7 +66,7 @@
+         let mut signature = args.clone();
+         signature[5] = format!(".mutq/{label}");
+         let settings = json!([
+-            output(&mut self.cargo(&["mutants", "--version"]))?,
++            cargo_output(self.runner, self.dir, &["mutants", "--version"])?,
+             output(Command::new("rustc").arg("-Vv"))?,
+             signature
+         ]);
+@@ -297,8 +307,8 @@
+         shell,
+         vec![],
+     )?;
+-    let meta: V = serde_json::from_str(&output(
+-        &mut runner.cargo(&dir, &["metadata", "--no-deps", "--format-version=1"]),
++    let meta: V = serde_json::from_str(&cargo_output(
++        &runner, &dir, &["metadata", "--no-deps", "--format-version=1"],
+     )?)?;
+     let workspace = Path::new(s(&meta["workspace_root"]));
+     let packages = arr(&meta["packages"])
