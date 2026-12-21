@@ -1,6 +1,23 @@
 # Deployment-specific values. Never put secret VALUES in this file.
 { config, lib, pkgs, ... }: {
-  imports = [ ../../modules/desmonika.nix ];
+  # The webhook stays here. Worker discovers the changed heads after waking.
+  systemd.paths.wake-worker = {
+    wantedBy = [ "multi-user.target" ];
+    pathConfig.PathChanged = "/run/ci-webhook/push";
+  };
+  systemd.timers.wake-worker = {
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "*-*-* 02:00:00";
+  };
+  systemd.services.wake-worker = {
+    path = [ config.services.tailscale.package ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "desu";
+      ExecStart = "/etc/profiles/per-user/desu/bin/hub wake worker";
+      TimeoutStartSec = "3min";
+    };
+  };
   desu.edge.proxies."ci.desu.re" = {
     port = 9276;
     extraConfig = ''

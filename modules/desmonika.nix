@@ -1,7 +1,10 @@
 { pkgs, lib, config, ... }:
 let
   owners = config.desu.triage.owners;
-  exe = lib.getExe pkgs.desmonika;
+  # No CI queue on worker. Still require three free cores and a fresh sample.
+  exe = lib.getExe (pkgs.desmonika.overrideAttrs (old: {
+    patches = (old.patches or []) ++ [ ../patches/desmonika-worker.patch ];
+  }));
   nativeLibs = [ pkgs.libxcb pkgs.libxkbcommon pkgs.openssl ];
   common = {
     Type = "oneshot";
@@ -15,12 +18,19 @@ let
     PrivateDevices = true;
   };
 in {
-  config = lib.mkIf config.desu.triage.enable {
+  config = {
     environment.systemPackages = [ (pkgs.writeShellScriptBin "desmonika-history" ''
       exec ${exe} history "$@"
     '') ];
-    users.groups.mutations = {};
-    users.users.desmonika = { isSystemUser = true; group = "mutations"; };
+    # Oneshot units are "activating" throughout their work, including uploads.
+    systemd.services.hub-idle.serviceConfig.ExecCondition = pkgs.writeShellScript "background-idle" ''
+      for unit in desmonika desmonika-worker nix-prebuild; do
+        case "$(systemctl show -p ActiveState --value "$unit.service")" in
+          inactive|failed) ;;
+          *) rm -f /var/lib/hub/idle-since; exit 1 ;;
+        esac
+      done
+    '';
     users.users.mutator = { isSystemUser = true; group = "mutations"; };
     systemd.tmpfiles.rules = [
       "d /var/lib/desmonika 0750 desmonika mutations -"
@@ -32,8 +42,13 @@ in {
     };
     systemd.paths.desmonika = {
       wantedBy = [ "multi-user.target" ];
-      pathConfig.PathChanged = [ "/run/ci-webhook/push" "/var/lib/desmonika-worker/result.json" ];
+      pathConfig.PathChanged = "/var/lib/desmonika-worker/result.json";
     };
+    systemd.services.desmonika.unitConfig.ConditionPathExists = [
+      config.desu.triage.appIdFile
+      config.desu.triage.appKeyFile
+      "/home/desu/.claude/.credentials.json"
+    ];
     systemd.services.desmonika.serviceConfig = common // {
       User = "desmonika";
       StateDirectory = "desmonika";

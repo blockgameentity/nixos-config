@@ -60,6 +60,11 @@ in
 
   options.desu.deploy = {
     enable = lib.mkEnableOption "pulling this machine's configuration from the deploy branch (comin)";
+    readTokens = lib.mkOption {
+      type = lib.types.bool;
+      default = cfg.gate;
+      description = "Mint read-only GitHub App tokens for private Nix inputs.";
+    };
     gate = lib.mkEnableOption ''
       Desmonika's deploy gate on this machine: it moves the deploy branch to
       main once CI passed, and gives comin read tokens for the private flake
@@ -91,6 +96,11 @@ in
         # tailscaled takes effect at the next reboot or a manual restart.
         systemd.services.tailscaled.restartIfChanged = false;
       }
+
+      (lib.mkIf (cfg.gate || cfg.readTokens) {
+        users.groups.mutations = {};
+        users.users.desmonika = { isSystemUser = true; group = "mutations"; };
+      })
 
       (lib.mkIf cfg.gate {
         assertions = [
@@ -125,6 +135,9 @@ in
           pathConfig.PathChanged = "/run/ci-webhook/${builtins.hashString "sha256" (lib.toLower repo)}";
         };
 
+      })
+
+      (lib.mkIf cfg.readTokens {
         # Read-only installation tokens for every account the App is installed
         # on, so comin can fetch private inputs (cheesetool, ...) without a
         # long-lived token on disk. They last an hour; refreshed every 30 min.

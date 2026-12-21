@@ -1,0 +1,26 @@
+--- a/src/scheduler.rs
++++ b/src/scheduler.rs
+@@ -91,22 +91,13 @@
+     Ok(())
+ }
+ fn idle() -> bool {
+-    let d = "/run/ci-demand/jobs.json";
+     let c = "/run/hub-capacity/capacity.json";
+-    [d, c].iter().all(|p| now() - stamp(p) < 150.)
+-        && read(d).ok().is_some_and(|v| {
+-            v.as_object()
+-                .is_some_and(|q| q.values().all(|a| a.as_array().is_some_and(Vec::is_empty)))
+-        })
++    now() - stamp(c) < 150.
+         && read(c)
+             .ok()
+             .and_then(|v| v["sccache_free"].as_f64())
+             .unwrap_or_default()
+             >= 3.
+-        && glob::glob("/sys/fs/cgroup/system.slice/ci-runner-*.service/cgroup.procs")
+-            .unwrap()
+-            .flatten()
+-            .all(|p| fs::read_to_string(p).is_ok_and(|v| v.lines().count() <= 1))
+ }
+ fn scope(files: &[V]) -> Option<Vec<String>> {
+     if files.is_empty() || files.len() >= 300 {

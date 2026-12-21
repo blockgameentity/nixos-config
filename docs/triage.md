@@ -31,23 +31,25 @@ Qwen3-Embedding-0.6B under llama.cpp (Vulkan) on the GTX 1060 (proprietary 580 l
 Calibrated on desu-renai/renai (2026-12-16): reworded real duplicate 0.88, related-but-different
 <= 0.81, so the threshold is 0.87.
 
-## Automatic mutation testing on desu
+## Automatic mutation testing on worker
 
 Installing Desmonika on a trusted account in `desu.triage.owners` and granting
 Contents access enrolls its active repositories. Only grant access where you
-trust the default branch to execute code on desu. The worker runs builds as a
+trust the default branch to execute code on worker. The worker runs builds as a
 dedicated system user with access to Claude authentication and a repository-scoped
 read token. It cannot read the GitHub App key. The publisher separately requests
 write access and can open a draft PR. Never print the dispatch file job.json.
 
-A signed push wakes desmonika.service. A five-minute scan catches missed
-deliveries. The scheduler reads default branch heads from GitHub, records the
+The signed push webhook on desu wakes worker via Wake-on-LAN. While awake,
+worker scans every five minutes and watches for local mutation results.
+A 02:00 Copenhagen wake catches missed deliveries and pending retries.
+The scheduler reads default branch heads from GitHub, records the
 commits between observed heads, and supersedes pending older work. Already
 running jobs finish. The initial scan queues current non-fork heads. Forks
 start with the next default-branch update. A repository without a Cargo manifest
 is skipped. PR branches do not trigger this service.
 
-On desu, use the read-only history command with sudo.
+On worker, use the read-only history command with sudo.
 
 ```sh
 sudo desmonika-history
@@ -86,7 +88,8 @@ trees can reuse a result for up to 30 days. External changes to floating
 dependencies may go undetected until a full pass.
 
 The scheduler admits one local job when hub reports at least three free CPU
-cores and CI has no queued jobs or busy runner processes. CPU and IO weights
+cores on worker in a sample less than 150 seconds old. CI remains on desu.
+CPU and IO weights
 remain low throughout a run. The defaults are two CPU cores, 6 GiB, three
 hours and a USD 5 Claude CLI budget per invocation. The Rust worker runs
 cargo-mutants directly at the selected commit.

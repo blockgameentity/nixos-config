@@ -19,10 +19,14 @@
     ../../modules/memory.nix
     ../../modules/hub-worker.nix
     ../../modules/deploy.nix
+    ../../modules/triage.nix # App settings only. GPU inference stays on desu.
+    ../../modules/desmonika.nix
+    ../../modules/nix-prebuild.nix
   ];
   networking.hostName = "worker";
   # Pulls the deploy branch when awake (modules/deploy.nix).
   desu.deploy.enable = true;
+  desu.deploy.readTokens = true;
   networking.useDHCP = true;
   time.timeZone = "Europe/Copenhagen";
   boot.loader.limine = {

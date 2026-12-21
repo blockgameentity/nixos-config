@@ -9,7 +9,7 @@ are forwarded over Tailscale SSH.
 | Machine | Role | |
 | --- | --- | --- |
 | desu | hub | Always on. Runs services, CI and the cache. |
-| worker | worker | The old DDR3 box. Contributes builds and sleeps when idle. |
+| worker | worker | The old DDR3 box. Runs mutations, prebuilds workstation generations and sleeps when idle. |
 | desktop, laptop | client | Forward to the hub. |
 
 ```
@@ -59,6 +59,22 @@ suspends the machine after 30 minutes with no Nix build, nobody
 logged in and a load under 0.8. desu wakes it with a magic packet to its MAC
 (`modules/hub-nodes.nix`); the BIOS must have Wake-on-LAN enabled, and
 `desu.hubWorker.wakeInterface` turns it on in Linux.
+
+Active mutation jobs, scans and prebuilds reset the idle clock, even during
+network waits. A signed push to desu or its daily 02:00 timer wakes worker.
+The worker checks main every 15 minutes while awake, builds desktop and laptop
+toplevels locally (one derivation at a time, two cores), and pushes the closures
+to private Attic. It records each host's revision only after a successful push.
+Nothing is switched by the prebuild. Use `journalctl -u nix-prebuild` on worker.
+
+Worker needs the root-only GitHub App files `triage-app-id` and
+`triage-app-key.pem` in `/var/lib/secrets` for scheduling and private flake
+inputs, plus `attic-push.token` scoped to pull/push on `workstations`.
+Keep these out of the store and the user-readable handoff. The mutation
+executor uses the local Claude login. On a replacement, stop the old scheduler
+and executor before copying history.sqlite, mutants.sqlite and reports with
+their respective service ownership. Leave deploy.json on desu.
+See [mutation testing](triage.md#automatic-mutation-testing-on-worker).
 
 ## Adding the worker
 

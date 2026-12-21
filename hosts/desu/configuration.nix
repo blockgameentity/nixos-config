@@ -108,8 +108,8 @@
   # ghostty.terminfo: the workstations run Ghostty (TERM=xterm-ghostty), which
   # tmux and other curses programs refuse to start under without its terminfo.
   environment.systemPackages = with pkgs; [ git curl jq ghostty.terminfo ];
-  # Claude Code, used as a remote worker (long mutation-testing runs, among
-  # others). It is reached the only way this host is reached: Tailscale SSH,
+  # Claude Code, used for interactive remote sessions (automated mutation
+  # testing runs on worker). It is reached the only way this host is reached: Tailscale SSH,
   # then tmux so a session outlives the connection (`tmux new -As claude`).
   # Nothing listens on a port for it. cargo-mutants and nextest come with
   # home/rust.nix like on every host.
