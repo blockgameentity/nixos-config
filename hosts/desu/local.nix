@@ -283,7 +283,7 @@
   desu.images.overleaf = "rigon/sharelatex-full@sha256:4d318d7e1a00da2f32554be8d92c94a1519e23808356ec5a985f48a8a2b5e4d5"; # tag latest-shell-escape
   # Overleaf's database and cache, pinned to the images running on desu
   # (`podman inspect`, 2026-12-09) so a pull can never move them under the data.
-  desu.images.mongo = "docker.io/library/mongo@sha256:3210401160ca092340cc794e2c26a428032b9b7b17cefc96a7e347d894bb1e02"; # tag 7.0
+  desu.images.mongo = "docker.io/library/mongo@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208"; # tag 7.0
   desu.images.redis = "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"; # tag 7.4-alpine
   desu.ttmlCookies = "/var/lib/secrets/youtube-cookies.txt";
   desu.images.ttml = "git.desu.re/registry/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
