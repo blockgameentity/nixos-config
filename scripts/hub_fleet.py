@@ -610,9 +610,7 @@ def cache(action, *args):
         return sp.call(["nix", "config", "show", "substituters"])
     if action in ("stats", "why-miss"):
         with contextlib.closing(
-            sqlite3.connect(
-                "file:/nix/var/nix/db/db.sqlite?mode=ro&immutable=1", uri=True
-            )
+            sqlite3.connect("file:/nix/var/nix/db/db.sqlite?mode=ro", uri=True)
         ) as conn:
             if action == "stats":
                 for cache in ("desu", "workstations"):
