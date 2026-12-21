@@ -16,11 +16,16 @@
     ../../modules/btrfs.nix
     ../../modules/memory.nix
     ../../modules/deploy.nix
+    ../../modules/fleet-recovery.nix
     ../../modules/triage.nix # App settings only. GPU inference stays on desu.
     ../../modules/desmonika.nix
     ../../modules/nix-prebuild.nix
+    ../../modules/nix-cache-client.nix
+    ../../modules/nix-cache-projects.nix
   ];
   networking.hostName = "worker";
+  desu.nixCacheClient.enable = true;
+  desu.nixCache.projects.enable = true;
   # Pulls the deploy branch (modules/deploy.nix).
   desu.deploy.enable = true;
   desu.deploy.readTokens = true;

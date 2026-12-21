@@ -1,39 +1,5 @@
-# nix.desu.re, part two: every flake of my GitHub owners, built on desu as it
-# changes, so the workstations (and anyone, for the public ones) download
-# instead of building.
-#
-# Every 15 minutes (scripts/nix-cache-projects.sh): list the repositories of
-# `owners` (archived ones aside); for each whose default branch moved since
-# last time and has a flake.nix at the root or in nix/, build
-#   packages.x86_64-linux.*  devShells.x86_64-linux.*  checks.x86_64-linux.*
-# of each of those flakes
-# and push their whole build closure: the outputs and the intermediate
-# derivations too (crane's dependency builds, vendored crates, node_modules),
-# so a one-line change downloads the dependencies instead of rebuilding them.
-# Paths cache.nixos.org has are not stored again.
-#
-# Which cache:
-#   desu          (public)   a public repository whose locked inputs are all
-#                            public;
-#   workstations  (private)  a private repository, or a public one with a
-#                            private input (its source would be in the closure;
-#                            this repository is one: cheesetool, lectica, renai).
-#                            Anything unclear counts as private.
-#
-# A failed build is reported in the journal and not tried again until the next
-# commit; failing to reach GitHub or to push fails the unit (an alert), and the
-# repository is tried again on the next run. The last commit dealt with, per
-# repository: /var/lib/private/nix-cache-projects/rev/<owner>/<repo>; delete
-# one (or rev/ itself) to build again: `sudo systemctl start nix-cache-projects`.
-#
-# Needs, both root-only:
-#   /var/lib/secrets/attic-projects.token     made by `sudo nix-cache-setup`
-#   /var/lib/secrets/nix-projects-github.conf by hand, mode 0600: one
-#       fine-grained GitHub token per owner (a fine-grained token covers one
-#       owner), "All repositories", read-only Contents (Metadata comes with
-#       it), in Nix's own syntax on one line:
-#         access-tokens = github.com/blockgameentity=github_pat_... github.com/desu-renai=github_pat_... github.com/O-Blocken=github_pat_... github.com/ExamWatcher=github_pat_... github.com/desicebreak=github_pat_...
-#       (docs/secrets.md: not the gh login token.)
+# Warm development shells and dependency closures on worker with read-only
+# GitHub App tokens. Only the private cache receives discovered outputs.
 {
   config,
   lib,
@@ -42,8 +8,8 @@
 }:
 let
   cfg = config.desu.nixCache.projects;
-  tokenFile = "/var/lib/secrets/attic-projects.token";
-  githubFile = "/var/lib/secrets/nix-projects-github.conf";
+  tokenFile = "/var/lib/secrets/attic-push.token";
+  githubFile = "/run/desmonika-nix/nix.conf";
 
   # A flake's output names, by category: { packages = [ ... ]; ... }.
   outputsNix = pkgs.writeText "flake-outputs.nix" ''
@@ -55,7 +21,7 @@ let
       map (c: {
         name = c;
         value = builtins.attrNames ((flake.''${c} or { }).''${system} or { });
-      }) [ "packages" "devShells" "checks" ]
+      }) [ "devShells" "packages" ]
     )
   '';
 
@@ -65,6 +31,7 @@ let
       config.nix.package
       pkgs.attic-client
       pkgs.coreutils
+      pkgs.git
       pkgs.curl
       pkgs.gawk
       pkgs.gnugrep
@@ -78,8 +45,8 @@ in
   options.desu.nixCache.projects = {
     enable = lib.mkOption {
       type = lib.types.bool;
-      default = config.desu.nixCache.enable;
-      description = "Build every flake of `owners` as it changes and push it to nix.desu.re.";
+      default = false;
+      description = "Build every flake of `owners` as it changes and push it to the private cache.";
     };
     owners = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -98,6 +65,7 @@ in
         # A 1-2 GB image that changes with every nixpkgs bump, built by hand
         # when an installer is needed.
         "blockgameentity/nixos-config#packages.installer-iso"
+        "blockgameentity/nixos-config#packages.ci-guest"
         # The Android emulator's shell: system images for a local emulator,
         # several GB of unfree paths cache.nixos.org doesn't hold, which no CI
         # job uses.
@@ -112,19 +80,25 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    systemd.tmpfiles.rules = [ "f /run/hub-warm 0644 desu users -" ];
+    systemd.paths.nix-cache-projects = {
+      wantedBy = [ "multi-user.target" ];
+      pathConfig.PathChanged = "/run/hub-warm";
+    };
     systemd.services.nix-cache-projects = {
-      description = "Build every flake of my GitHub owners and push it to nix.desu.re";
+      description = "Warm private project packages and development shells";
       after = [
-        "atticd.service"
+        "desmonika-nix-tokens.service"
         "network-online.target"
       ];
       wants = [ "network-online.target" ];
+      requires = [ "desmonika-nix-tokens.service" ];
       unitConfig.ConditionPathExists = [
         tokenFile
         githubFile
       ];
       environment = {
-        ATTIC_SERVER = "http://127.0.0.1:${toString config.desu.nixCache.port}";
+        ATTIC_SERVER = "http://${config.desu.nixCacheClient.server}:8099";
         OWNERS = lib.concatStringsSep " " cfg.owners;
         EXCLUDE = lib.concatStringsSep " " cfg.exclude;
         SYSTEM = "x86_64-linux";
@@ -132,6 +106,11 @@ in
       };
       serviceConfig = {
         Type = "oneshot";
+        PrivateTmp = true;
+        ProtectHome = true;
+        NoNewPrivileges = true;
+        CPUWeight = 1;
+        IOWeight = 1;
         ExecStart = lib.getExe script;
         DynamicUser = true;
         LoadCredential = [
@@ -157,8 +136,8 @@ in
       };
     };
 
-    # The builds run in the Nix daemon, not in the unit above: keep them
-    # behind the server's own work (live chat calls, Overleaf).
+    # Nix daemon children carry the build cost. Keep them
+    # behind foreground work.
     nix.daemonCPUSchedPolicy = "batch";
     nix.daemonIOSchedClass = "best-effort";
     nix.daemonIOSchedPriority = 7;

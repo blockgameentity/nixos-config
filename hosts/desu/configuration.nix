@@ -15,6 +15,7 @@
     ../../modules/bulk-cloud.nix
     ../../modules/hosting.nix
     ../../modules/nix-cache.nix
+    ../../modules/nix-cache-client.nix
     ../../modules/monitoring.nix
     ../../modules/disks.nix
     ../../modules/vaultwarden.nix
@@ -22,11 +23,13 @@
     ../../modules/memory.nix
     ../../modules/triage.nix
     ../../modules/deploy.nix
+    ../../modules/fleet-recovery.nix
     ttml.nixosModules.default
     spar.nixosModules.default
     cheesetool.nixosModules.reseed
   ];
   networking.hostName = "desu";
+  desu.nixCacheClient.enable = true;
   # Pulls the deploy branch, and runs the gate that moves it (modules/deploy.nix).
   desu.deploy = {
     enable = true;

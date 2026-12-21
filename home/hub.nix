@@ -48,6 +48,42 @@ let
       (lib.makeBinPath [ pkgs.wl-clipboard ])
     ]
   );
+  launcher = pkgs.writeShellScript "hub" ''
+    fleet=""
+    case "$1" in
+      run|jobs|cancel|top|cache|health|_fleet-agent|_fleet-rpc) fleet=1 ;;
+      logs) [[ $2 =~ ^[0-9]+$ ]] && fleet=1 ;;
+      deploy) case "$2" in status|history|rollback|stage|plan|diff) fleet=1 ;; esac ;;
+    esac
+    if [[ -n $fleet ]]; then
+      export HUB_NATIVE=${lib.getExe hub}
+      export PATH=${
+        lib.makeBinPath [
+          pkgs.bubblewrap
+          pkgs.util-linux
+          pkgs.libnotify
+          pkgs.git
+          pkgs.openssh
+          pkgs.coreutils
+          pkgs.bash
+        ]
+      }:"$PATH"
+      export HUB_JOB_PATH=${
+        lib.makeBinPath [
+          pkgs.coreutils
+          pkgs.bash
+          pkgs.git
+          pkgs.python3
+          pkgs.gnumake
+          pkgs.gcc
+          pkgs.cargo
+          pkgs.rustc
+        ]
+      }
+      exec ${pkgs.python3}/bin/python3 ${../scripts/hub_fleet.py} "$@"
+    fi
+    exec -a hub ${lib.getExe hub} "$@"
+  '';
   wrapped =
     pkgs.runCommand "hub-${hub.version}"
       {
@@ -55,7 +91,7 @@ let
         inherit (hub) meta;
       }
       ''
-        makeWrapper ${lib.getExe hub} $out/bin/hub --argv0 hub ${flags}
+        makeWrapper ${if isLinux then launcher else lib.getExe hub} $out/bin/hub --argv0 hub ${flags}
       '';
 in
 {
@@ -71,6 +107,23 @@ in
 
   config = lib.mkMerge [
     { home.packages = [ wrapped ]; }
+    (lib.mkIf (isLinux && nodes.nodes ? ${osConfig.networking.hostName or ""}) {
+      systemd.user.services.hub-agent = {
+        Unit.Description = "Report fleet health and pull isolated background jobs";
+        Service = {
+          ExecStart = "${wrapped}/bin/hub _fleet-agent";
+          Environment = "PATH=/etc/profiles/per-user/desu/bin:/run/current-system/sw/bin";
+          Restart = "always";
+          RestartSec = 10;
+          Nice = 15;
+          CPUWeight = 10;
+          IOWeight = 10;
+          MemoryMax = "6G";
+          TasksMax = 512;
+        };
+        Install.WantedBy = [ "default.target" ];
+      };
+    })
     # deploy-rs: `deploy -s .#desu` from the workstations (flake.nix, docs/deploy.md).
     (lib.mkIf (role == "client" && isLinux) { home.packages = [ pkgs.deploy-rs ]; })
     # Files sent with `hub send --to THIS` (Taildrop) land in ~/Downloads.

@@ -29,9 +29,9 @@ The optional TTML cookie file is mounted only into the worker.
 Use separate GitHub credentials for each role. The two organization CI tokens have organization
 Administration write; the two private-repository CI tokens have repository Administration write.
 The Nix flake token has Contents read on cheesetool only. The GHCR token has `read:packages` only.
-The binary cache's project builds (`modules/nix-cache-projects.nix`) use their own fine-grained
-tokens, one per owner (blockgameentity, desu-renai, O-Blocken, ExamWatcher): all repositories,
-Contents read only, in `/var/lib/secrets/nix-projects-github.conf` (mode 0600, root).
+Project warming on worker uses Desmonika read-only GitHub installation tokens
+from `/run/desmonika-nix/nix.conf`. The fleet uses per-host Attic credentials
+scoped to the private workstations cache. No personal GitHub token is needed.
 Do not use the broad GitHub CLI login token for server or workstation Nix access.
 
 Copy the staged files while the installer target is mounted at `/mnt`, then run preflight. It checks

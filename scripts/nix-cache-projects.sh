@@ -2,7 +2,7 @@
 # push the builds to nix.desu.re (modules/nix-cache-projects.nix runs it).
 #
 # Environment (set by the unit):
-#   CREDENTIALS_DIRECTORY  token   (Attic: push to desu and workstations)
+#   CREDENTIALS_DIRECTORY  token   (Attic: private workstations only)
 #                          github  (a nix.conf line: access-tokens = github.com/OWNER=TOKEN ...)
 #   STATE_DIRECTORY        rev/<owner>/<repo>: the last commit dealt with
 #   RUNTIME_DIRECTORY      scratch (mode 0700)
@@ -17,8 +17,8 @@ creds=$CREDENTIALS_DIRECTORY
 state=$STATE_DIRECTORY
 run=$RUNTIME_DIRECTORY
 export HOME=$CACHE_DIRECTORY XDG_CONFIG_HOME=$run
-NIX_CONFIG=$(cat "$creds/github")
-export NIX_CONFIG
+export NIX_USER_CONF_FILES="$creds/github"
+umask 077
 attic login --set-default local "$ATTIC_SERVER" "$(cat "$creds/token")" >/dev/null
 
 # --- GitHub's API, with the owner's token (the access-tokens line's
@@ -56,48 +56,31 @@ status() { # owner path -> the HTTP status alone
 repos=$run/repos.tsv
 : >"$repos"
 for owner in $OWNERS; do
-  kind=$(api "$owner" "/users/$owner" | jq -r .type)
-  if [ "$kind" = Organization ]; then
-    path="/orgs/$owner/repos?type=all"
-  elif [ -e "$hdr/${owner,,}" ]; then
-    path="/user/repos?affiliation=owner" # the account's own token: its private ones too
-  else
-    path="/users/$owner/repos?type=owner"
-  fi
+  # Installation tokens cannot use /user/repos. Never fall back to anonymous discovery.
+  [ -s "$hdr/${owner,,}" ] || { echo "Missing installation for $owner"; exit 1; }
   page=1
   while :; do
-    out=$(api "$owner" "$path&per_page=100&page=$page")
+    out=$(api "$owner" "/installation/repositories?per_page=100&page=$page" | jq -ce '.repositories | arrays')
     [ "$(jq length <<<"$out")" -gt 0 ] || break
     jq -r --arg o "${owner,,}" '.[]
-      | select((.owner.login | ascii_downcase) == $o and (.archived | not))
-      | [.full_name, (if .private then "private" else "public" end), .default_branch] | @tsv' \
+      | select((.owner.login | ascii_downcase) == $o and (.archived or .disabled or .fork | not) and (.size > 0))
+      | [.pushed_at, .full_name, .default_branch] | @tsv' \
       <<<"$out" >>"$repos"
     page=$((page + 1))
   done
 done
-private=$run/private
-awk -F'\t' '$2 == "private" { print tolower($1) }' "$repos" >"$private"
-echo "$(wc -l <"$repos") repositories, $(wc -l <"$private") of them private"
-
+sort -ru "$repos" -o "$repos"
+# A request only changes the order of the GitHub App allowlist.
+preferred=$(head -c 200 /run/hub-warm || true)
+if [[ $preferred == */* ]]; then
+  awk -F '\t' -v p="$preferred" 'tolower($2)==p' "$repos" >"$run/ordered"
+  awk -F '\t' -v p="$preferred" 'tolower($2)!=p' "$repos" >>"$run/ordered"
+  mv "$run/ordered" "$repos"
+fi
+echo "$(wc -l <"$repos") installed repositories"
 excluded() { # owner/repo or owner/repo#category.name (case does not matter)
   local e
   for e in $EXCLUDE; do [ "${e,,}" = "${1,,}" ] && return 0; done
-  return 1
-}
-
-# Does a public repository's lock name a private one (its source and builds
-# would be in the closure)? Anything unreadable counts as private.
-has_private_input() { # flakeref
-  local meta inputs
-  meta=$(nix flake metadata --json "$1" 2>/dev/null) || return 0
-  inputs=$(jq -r '.locks.nodes[] | (.locked // {}) |
-      if .type == "github" then "\(.owner)/\(.repo)"
-      elif .type == "git" then
-        (.url | (match("^(git\\+)?(https|ssh)://(git@)?github\\.com[:/]([^/]+/[^/?#]+)") | .captures[3].string | sub("\\.git$"; ""))
-          // "(not on GitHub) \(.)")
-      else empty end | ascii_downcase' <<<"$meta") || return 0
-  grep -q '^(not on github)' <<<"$inputs" && return 0
-  [ -s "$private" ] && grep -qxFf "$private" <<<"$inputs" && return 0
   return 1
 }
 
@@ -111,8 +94,8 @@ transient() { grep -qiE 'unable to download|HTTP error|resolve host|timed out|co
 
 build() { # repo flakeref cache
   local repo=$1 ref=$2 cache=$3 outputs line attr drv drvs=() rc=0
-  # --impure only to import the helper from the store; the flake is locked.
-  if ! outputs=$(nix eval --impure --json --expr "import $OUTPUTS_NIX \"$ref\" \"$SYSTEM\"" 2>"$run/err"); then
+  # The ref includes the exact commit. No access to the caller environment.
+  if ! outputs=$(nix eval --json --expr "($(cat "$OUTPUTS_NIX")) \"$ref\" \"$SYSTEM\"" 2>"$run/err"); then
     echo "   does not evaluate:"
     tail -n 5 "$run/err" | sed 's/^/     /'
     if transient; then return 2; fi
@@ -133,14 +116,14 @@ build() { # repo flakeref cache
       continue
     fi
     drvs+=("$drv")
-    if nix build --no-link --keep-going "$ref#$attr" 2>"$run/err"; then
+    if nix build --builders "" --cores 2 --max-jobs 1 --no-write-lock-file --no-link --keep-going "$ref#$attr" 2>"$run/err"; then
       echo "   $line: ok"
     else
       echo "   $line: FAILED"
       tail -n 5 "$run/err" | sed 's/^/     /'
       rc=1
     fi
-  done 4< <(jq -r 'to_entries[] | .key as $c | .value[] | "\($c).\(.)"' <<<"$outputs")
+  done 4< <(jq -r '["devShells","packages"][] as $c | .[$c][] | "\($c).\(.)"' <<<"$outputs")
   [ "${#drvs[@]}" -gt 0 ] || return "$rc"
   # Only paths that exist: a failed build leaves its outputs missing. Paths
   # cache.nixos.org has are skipped by Attic.
@@ -159,7 +142,9 @@ build() { # repo flakeref cache
 # --- Each repository whose default branch moved since last time.
 failed=()
 broken=()
-while IFS=$'\t' read -r repo vis branch <&3; do
+while IFS=$'\t' read -r _ repo branch <&3; do
+  # The App credentials are valid for one hour. Resume with fresh ones next tick.
+  if (( SECONDS > 2100 )); then echo "Continuing next run"; break; fi
   key=${repo,,}
   excluded "$key" && continue
   owner=${repo%%/*}
@@ -168,7 +153,9 @@ while IFS=$'\t' read -r repo vis branch <&3; do
     continue
   fi
   done_file=$state/rev/$key
-  [ "$(cat "$done_file" 2>/dev/null)" = "$rev" ] && continue
+  if [ "$(cat "$done_file" 2>/dev/null)" = "$rev" ]; then
+    [ "$key" = "$preferred" ] && [ /run/hub-warm -nt "$done_file" ] || continue
+  fi
   mkdir -p "$(dirname "$done_file")"
   # The flake at the root, and a second one in nix/ (a repository whose
   # development shells live apart from its package, as desicebreak/icebreak's
@@ -186,9 +173,8 @@ while IFS=$'\t' read -r repo vis branch <&3; do
   rc=0
   for dir in "${dirs[@]}"; do
     ref="github:$repo/$rev${dir:+?dir=$dir}"
-    cache=desu
-    if [ "$vis" = private ] || has_private_input "$ref"; then cache=workstations; fi
-    echo "== $repo${dir:+ ($dir/)} ${rev:0:12} ($vis) -> $cache"
+    cache=workstations
+    echo "== $repo${dir:+ ($dir/)} ${rev:0:12} -> $cache"
     one=0
     build "$repo${dir:+/$dir}" "$ref" "$cache" || one=$?
     # A fetch or push failure (retried next run) outweighs a failed build.

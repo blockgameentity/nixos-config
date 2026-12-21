@@ -302,7 +302,7 @@ let
         (stat 33 0 12 4 "Last backup result"
           ''desu_backup_success{instance="desu"}'' "{{backup}}" (upDown "OK" "Failed"))
         (stat 33 12 12 4 "Time since last attempt"
-          ''time() - desu_backup_completed_seconds{instance="desu"}'' "{{backup}}" {
+          ''time() - desu_backup_completed_seconds{instance="desu",backup!="restore"}'' "{{backup}}" {
             unit = "s";
             color.mode = "thresholds";
             thresholds = {
@@ -367,6 +367,10 @@ let
         (stat 48 0 24 4 "Deployments (comin: deploy branch)"
           ''1 - max by (instance) ({job="comin", __name__=~"comin_last_(fetch|eval|build|deployment)_failed"})''
           "{{instance}}" (upDown "Deployed" "Failing"))
+        (stat 52 0 18 5 "Checks from worker" "hub_watch_up" "{{probe}}" (upDown "OK" "Failed"))
+        (stat 52 18 6 5 "Time since worker checked" "time() - hub_watch_timestamp_seconds" "{{instance}}" {
+          unit = "s";
+        })
       ];
     }
   );
@@ -408,6 +412,8 @@ in
     ];
     systemd.services.restic-backups-desu.serviceConfig.ExecStopPost =
       lib.mkAfter [ "-+${recordBackup "restic"}" ];
+    systemd.services.worker-backup.serviceConfig.ExecStopPost = [ "-+${recordBackup "worker"}" ];
+    systemd.services.fleet-restore-test.serviceConfig.ExecStopPost = [ "-+${recordBackup "restore"}" ];
     systemd.services.postgresqlBackup.serviceConfig.ExecStopPost =
       lib.mkAfter [ "-+${recordBackup "postgresql"}" ];
 

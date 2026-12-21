@@ -26,6 +26,67 @@ hub join               # once per machine: its secrets from desu
 hub trusted-boot       # Secure Boot + TPM unlock, one step per run
 ```
 
+## Background jobs, monitoring and recovery
+
+```sh
+hub top --watch
+hub health
+hub run --background --on worker -- cargo test --offline
+hub run --fast --cores 4 --ram 2048 -- make -j4
+hub run --idle --no-source -- python3 --version
+hub jobs
+hub logs 7
+hub cancel 7
+hub cache status
+hub cache stats
+hub cache why-miss ./result
+hub cache warm github:blockgameentity/Bloody
+hub deploy status
+hub deploy plan worker
+hub deploy diff desu
+hub deploy history
+hub deploy stage
+hub deploy rollback worker
+```
+
+The Linux wrapper adds these commands. Agents pull jobs over Tailscale SSH
+from a SQLite queue under `~/.local/state/hub-fleet` on desu. CI stays on
+desu, which never claims queued jobs. The default order is worker, laptop
+on AC, then desktop. `--fast` uses available CPU and measured speed.
+`--idle` requires a one-minute load of at most 0.5. High desktop GPU load
+blocks new jobs. Only `--on desktop --wake` requests a wake for this queue.
+Each machine runs one job at a time. RAM is an admission threshold in MiB.
+The agent cgroup has a 6 GiB ceiling. A lost lease ends the job without a retry.
+
+Jobs receive the current contents of tracked regular files under the current
+directory, including local edits. Keep secrets out of tracked files.
+The sandbox has a read-only Nix store, an ephemeral work directory and no
+host home, GPU or network. Use `--network` explicitly for downloads.
+Only logs return. The queue retains the last 256 Ki characters per job
+for a week. Jobs default to one CPU and a one-hour timeout in seconds.
+Use `--priority` to move a job ahead of lower numbers.
+
+A push signals worker to scan installed repositories. A 15-minute timer catches
+missed events. Manual warm requests prioritize an allowed repository on the
+next scan. Builds pin the default branch commit, skip checks, and upload
+shells, packages and available build dependencies to the private cache.
+Cache stats count signed local paths. The miss diagnostic checks current
+Attic availability and local signatures, which cannot establish past cache hits.
+
+Worker checks sites, DNS, tailnet services and backup freshness every minute.
+Desktop and laptop read worker directly and notify on three consecutive
+failures, a stale monitor or lost contact. The worker exports SQLite snapshots
+and reports at 01:45. Desu pulls them into encrypted restic at 02:15.
+On Sundays at 05:30, `fleet-restore-test.service` restores the latest
+worker archive and Vaultwarden database and imports the SQL dump into
+an isolated PostgreSQL cluster. Check the journal on desu for timings.
+
+`hub deploy stage` explicitly switches worker first and waits for two
+healthy reports at the target revision before switching desu. The normal
+CI-gated Comin deployments remain independent. History begins with each
+agent's first report. Rollback uses the existing generation switch and
+does not pin Comin.
+
 ## What every machine does (modules/hub-fleet.nix)
 
 - A failed unit or a failing disk shows on status.desu.re and in its journal;

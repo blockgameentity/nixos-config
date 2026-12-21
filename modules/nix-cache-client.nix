@@ -1,7 +1,7 @@
 # The workstations' side of nix.desu.re (modules/nix-cache.nix on desu).
 #
 # - Substitutes from both caches: `workstations` (private: everything the
-#   desktop and laptop have built, over Tailscale with this machine's token)
+#   the fleet has built, over Tailscale with this machine's token)
 #   and `desu` (public: github.com/blockgameentity/pkgs).
 # - Uploads what this machine builds to `workstations` as it builds it
 #   (attic watch-store), so the other machine downloads it instead of

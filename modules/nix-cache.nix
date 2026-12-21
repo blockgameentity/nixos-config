@@ -4,12 +4,8 @@
 #   desu          public, read through Cloudflare at https://nix.desu.re/desu:
 #                 github.com/blockgameentity/pkgs, rebuilt every night here
 #                 (nix-cache-fill) and pushed;
-#                 Also the public flakes of my GitHub owners, built as they
-#                 change (modules/nix-cache-projects.nix);
-#   workstations  private: whatever the desktop and laptop build, uploaded by
-#                 them as they build (modules/nix-cache-client.nix) and read
-#                 back with a token, over Tailscale only. Also the private
-#                 flakes of my GitHub owners (modules/nix-cache-projects.nix).
+#   workstations  private, shared over Tailscale by all four Linux machines.
+#                 Includes project dependencies and shells built on worker.
 # Uploads never go through Cloudflare (100 MB request cap): the server's own
 # port is open on tailscale0 only. Paths cache.nixos.org already has are not
 # stored again.
@@ -126,7 +122,6 @@ let
   '';
 in
 {
-  imports = [ ./nix-cache-projects.nix ];
 
   options.desu.nixCache = {
     enable = lib.mkEnableOption "the Attic binary cache at nix.desu.re";
@@ -333,6 +328,7 @@ in
         name = "nix-cache-setup";
         runtimeInputs = [
           pkgs.openssl
+          pkgs.gnused
           pkgs.btrfs-progs
           pkgs.attic-client
           pkgs.coreutils
@@ -355,25 +351,30 @@ in
             echo "ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=\"$(openssl genrsa -traditional 4096 2>/dev/null | base64 -w0)\"" > "$env"
             echo "created $env"
           fi
+          # Read the active server configuration when minting client tokens.
           systemctl restart atticd.service
           for _ in $(seq 30); do curl -fsS -o /dev/null ${local}/ 2>/dev/null && break; sleep 1; done
           # 3. Tokens (made only once each) and the two caches.
+          # shellcheck disable=SC1090
+          source "$env"
+          export ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64
+          atticConfig=$(systemctl show -p ExecStart --value atticd | sed -n 's|.* -f \([^ ]*\) .*|\1|p')
+          test -f "$atticConfig"
           admin=/var/lib/secrets/attic-admin.token
           mk() { # file sub args...
             local f=$1 sub=$2; shift 2
             [ -s "$f" ] && return
-            (umask 077; atticd-atticadm make-token --sub "$sub" --validity 10y "$@" > "$f")
+            (umask 077; atticadm -f "$atticConfig" make-token --sub "$sub" --validity 10y "$@" > "$f")
             echo "made token $sub"
           }
           mk "$admin" admin --pull '*' --push '*' --delete '*' --create-cache '*' \
             --configure-cache '*' --configure-cache-retention '*' --destroy-cache '*'
           mk ${fillToken} nix-cache-fill --pull desu --push desu
-          # modules/nix-cache-projects.nix: public flakes to desu, private ones to workstations.
-          mk /var/lib/secrets/attic-projects.token nix-cache-projects \
-            --pull desu --push desu --pull workstations --push workstations
+          mk /var/lib/secrets/attic-push.token desu-host --pull workstations --push workstations --pull desu
+          (umask 077; printf "machine %s password %s\n" "${cfg.tailnetHost}" "$(cat /var/lib/secrets/attic-push.token)" > /var/lib/secrets/attic-netrc)
           # Collected by `hub join` on each workstation (modules/hub-setup.nix).
           hand=/home/${config.desu.primaryUser}/hub-handoff
-          for host in desktop laptop; do
+          for host in desktop laptop worker; do
             install -d -m 0700 -o ${config.desu.primaryUser} -g users "$hand" "$hand/$host"
             mk "$hand/$host/attic.token" "$host" --pull workstations --push workstations --pull desu
             chown ${config.desu.primaryUser}:users "$hand/$host/attic.token"
@@ -389,9 +390,7 @@ in
           echo
           echo "public keys:"
           for c in desu workstations; do attic cache info local:$c 2>&1 | grep 'Public Key' || true; done
-          echo "workstation tokens: $hand/{desktop,laptop}/attic.token (run 'hub join' there)"
-          [ -s /var/lib/secrets/nix-projects-github.conf ] ||
-            echo "project builds wait for /var/lib/secrets/nix-projects-github.conf (see modules/nix-cache-projects.nix)"
+          echo "workstation tokens: $hand/{desktop,laptop,worker}/attic.token (run 'hub join' there)"
         '';
       })
     ];
