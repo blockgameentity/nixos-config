@@ -4,8 +4,9 @@
 #
 # Every 15 minutes (scripts/nix-cache-projects.sh): list the repositories of
 # `owners` (archived ones aside); for each whose default branch moved since
-# last time and has a flake.nix at the root, build
+# last time and has a flake.nix at the root or in nix/, build
 #   packages.x86_64-linux.*  devShells.x86_64-linux.*  checks.x86_64-linux.*
+# of each of those flakes
 # and push their whole build closure: the outputs and the intermediate
 # derivations too (crane's dependency builds, vendored crates, node_modules),
 # so a one-line change downloads the dependencies instead of rebuilding them.
@@ -97,6 +98,10 @@ in
         # A 1-2 GB image that changes with every nixpkgs bump, built by hand
         # when an installer is needed.
         "blockgameentity/nixos-config#packages.installer-iso"
+        # The Android emulator's shell: system images for a local emulator,
+        # several GB of unfree paths cache.nixos.org doesn't hold, which no CI
+        # job uses.
+        "desicebreak/icebreak/nix#devShells.android-emulator"
       ];
       example = [
         "blockgameentity/zed"

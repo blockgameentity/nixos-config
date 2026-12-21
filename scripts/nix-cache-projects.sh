@@ -170,17 +170,30 @@ while IFS=$'\t' read -r repo vis branch <&3; do
   done_file=$state/rev/$key
   [ "$(cat "$done_file" 2>/dev/null)" = "$rev" ] && continue
   mkdir -p "$(dirname "$done_file")"
-  case $(status "$owner" "/repos/$repo/contents/flake.nix?ref=$rev") in
-    200) ;;
-    404) echo "$rev" >"$done_file"; continue ;; # not a flake (at this commit)
-    *) failed+=("$repo(github)"); continue ;;
-  esac
-  ref="github:$repo/$rev"
-  cache=desu
-  if [ "$vis" = private ] || has_private_input "$ref"; then cache=workstations; fi
-  echo "== $repo ${rev:0:12} ($vis) -> $cache"
+  # The flake at the root, and a second one in nix/ (a repository whose
+  # development shells live apart from its package, as desicebreak/icebreak's
+  # do), each built and pushed on its own.
+  dirs=()
+  for dir in "" nix; do
+    case $(status "$owner" "/repos/$repo/contents/${dir:+$dir/}flake.nix?ref=$rev") in
+      200) dirs+=("$dir") ;;
+      404) ;; # no flake there (at this commit)
+      *) dirs=(fail); break ;;
+    esac
+  done
+  if [ "${dirs[0]-}" = fail ]; then failed+=("$repo(github)"); continue; fi
+  if [ "${#dirs[@]}" -eq 0 ]; then echo "$rev" >"$done_file"; continue; fi
   rc=0
-  build "$repo" "$ref" "$cache" || rc=$?
+  for dir in "${dirs[@]}"; do
+    ref="github:$repo/$rev${dir:+?dir=$dir}"
+    cache=desu
+    if [ "$vis" = private ] || has_private_input "$ref"; then cache=workstations; fi
+    echo "== $repo${dir:+ ($dir/)} ${rev:0:12} ($vis) -> $cache"
+    one=0
+    build "$repo${dir:+/$dir}" "$ref" "$cache" || one=$?
+    # A fetch or push failure (retried next run) outweighs a failed build.
+    if [ "$one" -gt 1 ] || { [ "$one" -eq 1 ] && [ "$rc" -eq 0 ]; }; then rc=$one; fi
+  done
   case $rc in
     0) echo "$rev" >"$done_file" ;;
     1) echo "$rev" >"$done_file"; broken+=("$repo") ;;

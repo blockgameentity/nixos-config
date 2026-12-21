@@ -40,6 +40,12 @@ in {
   # Host-side (non-container) JS actions run the upstream node above.
   programs.nix-ld.enable = true;
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  # nix.desu.re's public cache, which holds what desu's builder made of every public flake
+  # of the CI owners (modules/nix-cache-projects.nix), the development shells too, so a
+  # job downloads them instead of building them in a VM that starts empty. The private
+  # `workstations` cache is left out: a job's code is untrusted and gets no token.
+  nix.settings.substituters = [ "https://nix.desu.re/desu" ];
+  nix.settings.trusted-public-keys = [ (import ../modules/nix-cache-keys.nix).desu ];
   # rustup: workflows install the toolchain their rust-toolchain.toml pins; its downloads
   # run through nix-ld like the runner's node. fd and ripgrep: renai's repository checks.
   environment.systemPackages = with pkgs; [ git bash coreutils curl cacert jq nix docker podman rustup fd ripgrep ];
