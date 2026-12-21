@@ -37,6 +37,7 @@
     queueCredentials = "/home/desu/.config/gh/hosts.yml";
     pools = {
       desu-renai = {
+        extraSlots = 1;
         organization = "desu-renai";
         runnerGroup = "Default";
         tokenFile = "/var/lib/secrets/ci-desu-renai-token";
@@ -47,6 +48,7 @@
         ttlSeconds = 14400;
       };
       examwatcher = {
+        extraSlots = 3;
         organization = "ExamWatcher";
         # Private repositories only; explicitly exclude any public repositories.
         runnerGroup = "Self-hosted CI";
@@ -54,23 +56,25 @@
         memoryMiB = 8192;
       };
       cheesetool = {
+        extraSlots = 3;
         repository = "blockgameentity/cheesetool";
         tokenFile = "/var/lib/secrets/ci-cheesetool-token";
         memoryMiB = 8192;
       };
       pawchive-downloader = {
+        extraSlots = 2;
         repository = "blockgameentity/pawchive_downloader";
         tokenFile = "/var/lib/secrets/ci-pawchive-downloader-token";
         memoryMiB = 8192;
       };
       # Lectica is public: its own trust = "public" pools. Only its nightly workflow
       # (pushes to the `nightly` branch) targets them; a fresh VM per job, no caches.
-      # Three pools share the ci-lectica-x64 label, so three of the nightly's five
-      # build jobs run at once (12 vCPUs, 24 GiB; all five would oversubscribe the 12
-      # threads). Release builds (LTO, Android SDK from scratch) need over an hour.
+      # Three base controllers and one burst slot share ci-lectica-x64.
+      # Release builds (LTO, Android SDK from scratch) need over an hour.
     } // builtins.listToAttrs (map (name: {
       inherit name;
       value = {
+        extraSlots = if name == "lectica-1" then 1 else 0;
         repository = "O-Blocken/lectica";
         trust = "public";
         tokenFile = "/var/lib/secrets/ci-lectica-token";
@@ -113,8 +117,7 @@
         ttlSeconds = 7200;
       };
     } // builtins.listToAttrs (map (name: {
-      # Two more renai Linux pools beside desu-renai: one VM per pool, so three run
-      # renai's ci/release fan-out three jobs at a time. Named to sort after every other
+      # Two additional renai Linux pools. Named to sort after every other
       # pool, because a pool's tap and address come from its alphabetical position and
       # a new name in the middle would renumber (and re-snapshot) the pools after it.
       inherit name;
@@ -139,12 +142,13 @@
       };
     } // builtins.listToAttrs (map (name: {
       # Icebreak (desicebreak/icebreak, public) builds its nightly on pushes to `nightly`:
-      # Linux, Windows and macOS packages. Two pools share the ci-icebreak-x64 label so two
-      # of its Linux build jobs run at once (16 pools fill the guest address range). Its
+      # Linux, Windows and macOS packages. Two base controllers and a burst slot
+      # share ci-icebreak-x64. The
       # cold release builds (WebRTC, thin LTO) get 10 GiB and up to 4 h. Named x-* to
       # sort after every other pool, as above.
       inherit name;
       value = {
+        extraSlots = if name == "x-icebreak-1" then 1 else 0;
         repository = "desicebreak/icebreak";
         trust = "public";
         tokenFile = "/var/lib/secrets/ci-icebreak-token";
@@ -165,12 +169,9 @@
         ttlSeconds = 14400;
       };
     };
-    # Sixteen pools could boot sixteen 8-10 GiB VMs (over 130 GiB) on a 12-thread,
-    # 46 GiB host, so they share 18 vCPUs: three 4-vCPU Linux guests plus one 6-vCPU
-    # macOS guest (or one Linux guest and two macOS ones), about one project's fan-out.
-    # When two projects queue at once the older run takes the seats first instead of
-    # both running at half speed, and at most four guests (~42 GiB with QEMU, at
-    # Icebreak's 10 GiB) are ever up.
+    # Reserve roughly 10 GiB of the 46 GiB host for production and the OS.
+    # A busy repository can use spare seats without borrowing another token.
+    memoryBudgetMiB = 36864;
     cpuBudget = 18;
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };

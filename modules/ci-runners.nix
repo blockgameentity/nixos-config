@@ -2,11 +2,16 @@
 let
   cfg = config.services.disposableRunners;
   poolList = lib.mapAttrsToList (name: pool: pool // { inherit name; }) cfg.pools;
+  # Append burst controllers so increasing capacity preserves existing taps.
+  burst = lib.concatMap (pool: lib.genList (n: pool // {
+    name = "burst-${pool.name}-${toString (n + 1)}";
+  }) pool.extraSlots) poolList;
+  reservation = pool: pool.memoryMiB + 1024;
   slots = lib.imap1 (index: pool: pool // {
     number = index;
     tap = "ci-tap${toString index}";
     address = "10.203.${toString index}";
-  }) poolList;
+  }) (poolList ++ burst);
   legacySlots = lib.optional (cfg.pools == { }) (cfg // {
     name = "legacy";
     number = 1;
@@ -24,7 +29,8 @@ let
   json = pkgs.formats.json { };
   runnerConfig = pool: json.generate "runner-${pool.name}.json" {
           inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
-          inherit (cfg) minimumFreeGiB cpuBudget;
+          inherit (cfg) minimumFreeGiB cpuBudget memoryBudgetMiB;
+          reservationMiB = reservation pool;
           onDemand = cfg.queueCredentials != null;
           inherit (cfg) snapshots;
           inherit (pool) guest;
@@ -108,6 +114,11 @@ let
           network defaults below.
         '';
       };
+      extraSlots = lib.mkOption {
+        type = lib.types.ints.between 0 16;
+        default = 0;
+        description = "Additional on-demand controllers with this pool's exact permissions, labels and VM configuration.";
+      };
       allowedTcpPorts = lib.mkOption {
         type = lib.types.listOf lib.types.port;
         default = if public then [ 80 443 ] else [ 22 80 443 ];
@@ -172,6 +183,11 @@ in {
     diskGiB = lib.mkOption { type = lib.types.ints.between 20 100; default = 80; };
     ttlSeconds = lib.mkOption { type = lib.types.ints.between 300 14400; default = 3600; };
     minimumFreeGiB = lib.mkOption { type = lib.types.ints.positive; default = 150; };
+    memoryBudgetMiB = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = null;
+      description = "Host budget for running guests including 1 GiB per QEMU process. Reservations round up to 256 MiB.";
+    };
     cpuBudget = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
       default = null;
@@ -204,8 +220,15 @@ in {
   config = lib.mkIf cfg.enable {
     assertions = [
       { assertion = cfg.blockedIPv4 != [ ] || cfg.blockedIPv4File != null; message = "Set disposableRunners.blockedIPv4File (or blockedIPv4) to production origin IPs before enabling CI."; }
-      { assertion = lib.length allSlots <= 16; message = "At most 16 CI pools fit the reserved guest address range."; }
+      { assertion = burst == [] || cfg.memoryBudgetMiB != null; message = "Burst controllers require a memory budget."; }
+      { assertion = cfg.memoryBudgetMiB == null || (cfg.cpuBudget != null && cfg.queueCredentials != null); message = "Memory admission requires on-demand scheduling and a CPU budget."; }
+      { assertion = lib.length (lib.unique (map (p: p.name) allSlots)) == lib.length allSlots; message = "CI burst controller name collision."; }
+      # One-based slot N uses 10.203.N.1/30 and .2 inside the NAT /16.
+      { assertion = lib.length allSlots <= 255; message = "At most 255 CI pools fit the reserved guest address range."; }
     ] ++ lib.map (pool: {
+      assertion = cfg.memoryBudgetMiB == null || (lib.div (reservation pool + 255) 256) <= (lib.div cfg.memoryBudgetMiB 256);
+      message = "CI pool ${pool.name} cannot fit the host memory budget.";
+    }) allSlots ++ lib.map (pool: {
       assertion = cfg.cpuBudget == null || pool.cpus <= cfg.cpuBudget;
       message = "CI pool ${pool.name} has more vCPUs than disposableRunners.cpuBudget, so it could never boot.";
     }) allSlots ++ lib.map (pool: {
@@ -322,7 +345,7 @@ in {
         Nice = 10;
         CPUWeight = 20;
         IOWeight = 20;
-        MemoryMax = "${toString (pool.memoryMiB + 1024)}M";
+        MemoryMax = "${toString (reservation pool)}M";
         # The guest's vCPUs plus half a core for QEMU's I/O threads: a busy job
         # (or a miner) never takes more than it was given, whatever the weight.
         CPUQuota = "${toString (pool.cpus * 100 + 50)}%";

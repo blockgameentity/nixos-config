@@ -179,3 +179,50 @@ Inspect `journalctl -u ci-snapshots` and the runner journal for fallback message
 A probe measures the handoff, not GitHub runner registration time.
 
 Default-branch push events wake the separate [mutation scheduler](../docs/triage.md).
+
+## Host capacity
+
+Set `extraSlots` on a pool to let it use idle capacity. Each extra controller
+inherits the original labels, repository or organization, runner group, token,
+trust checks, firewall and guest limits. It gets a separate TAP and disk.
+Controllers share job locks and boot only for matching demand. Replicas add
+no repository polling. They are appended after the base controllers so that
+adding a replica leaves the base addresses unchanged.
+
+On desu all on-demand guests share 18 vCPUs and 36 GiB. Each reserves its
+configured RAM plus 1 GiB for QEMU, rounded up to 256 MiB. The oldest waiting
+job takes both reservations under the admission lock or releases both.
+Process exit releases the locks. Four 8 GiB guests or three 10 GiB guests fit.
+The budget is static and excludes production services and snapshot creation.
+Drain running guests before switching the network or controller generation.
+Check the new TAPs and guest claims before increasing capacity further.
+
+## Shared Actions workflows
+
+The templates live here and are copied into the calling repository. This lets
+repositories with a local-only Actions policy use the exact revision under
+review. Each repository owns its triggers, cancellation, runner labels and
+project-specific composite action. From this directory run
+
+```sh
+python3 sync-checks.py --check ~/proj/Bloody ~/proj/icebreak
+python3 sync-checks.py --nightly --check ~/proj/lectica ~/proj/renai/renai
+```
+
+Omit `--check` to update the shared files. Review and land them together with
+their callers. Check required status names before enabling the new calls.
+Changes must reach the nightly branch before a nightly push can use them.
+
+* Rust checks use a verified sccache binary and GitHub's repository-scoped
+  backend. Main pushes populate the cache. PRs and dispatches use read-only
+  mode. An unavailable cache leaves the original Cargo command in place.
+  No shared writable host directory or long-lived cache credential enters a VM.
+* The nightly publisher accepts successful build results from the same run.
+  Only the publish job needs contents write. Lectica allows partial releases,
+  manual dispatch and retention of 14 builds. Its Linux-hosted nightly builds
+  use a separate compiler cache namespace. Renai requires the aggregate gate,
+  retains every nightly commit and publishes platform evidence. Its Podman CI
+  mounts the restored Cargo target directory. Its release legs remain separate.
+* Icebreak creates a draft before uploads and publishes after smoke checks.
+  Its release path stays independent. Bloody has Windows and portable checks
+  and no release trigger.
