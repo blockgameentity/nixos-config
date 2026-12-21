@@ -363,7 +363,7 @@ let
             };
           })
         # comin (modules/deploy.nix): did the last fetch, evaluation, build and
-        # switch of the deploy branch work. The worker shows nothing while asleep.
+        # switch of the deploy branch work.
         (stat 48 0 24 4 "Deployments (comin: deploy branch)"
           ''1 - max by (instance) ({job="comin", __name__=~"comin_last_(fetch|eval|build|deployment)_failed"})''
           "{{instance}}" (upDown "Deployed" "Failing"))

@@ -22,15 +22,6 @@ in {
     environment.systemPackages = [ (pkgs.writeShellScriptBin "desmonika-history" ''
       exec ${exe} history "$@"
     '') ];
-    # Oneshot units are "activating" throughout their work, including uploads.
-    systemd.services.hub-idle.serviceConfig.ExecCondition = pkgs.writeShellScript "background-idle" ''
-      for unit in desmonika desmonika-worker nix-prebuild; do
-        case "$(systemctl show -p ActiveState --value "$unit.service")" in
-          inactive|failed) ;;
-          *) rm -f /var/lib/hub/idle-since; exit 1 ;;
-        esac
-      done
-    '';
     users.users.mutator = { isSystemUser = true; group = "mutations"; };
     systemd.tmpfiles.rules = [
       "d /var/lib/desmonika 0750 desmonika mutations -"

@@ -40,9 +40,8 @@ dedicated system user with access to Claude authentication and a repository-scop
 read token. It cannot read the GitHub App key. The publisher separately requests
 write access and can open a draft PR. Never print the dispatch file job.json.
 
-The signed push webhook on desu wakes worker via Wake-on-LAN. While awake,
-worker scans every five minutes and watches for local mutation results.
-A 02:00 Copenhagen wake catches missed deliveries and pending retries.
+Worker runs continuously. Its scheduler scans every five minutes and watches
+for local mutation results. The signed CI webhook stays on desu.
 The scheduler reads default branch heads from GitHub, records the
 commits between observed heads, and supersedes pending older work. Already
 running jobs finish. The initial scan queues current non-fork heads. Forks

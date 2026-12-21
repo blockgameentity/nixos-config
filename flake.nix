@@ -441,8 +441,7 @@
       # committed with a btrfs subvolume layout (laptop adds LUKS), so these
       # evaluate here; the first install on each machine still needs its own
       # partitioning run (see README "Partitioning with btrfs subvolumes").
-      # The old DDR3 server: a hub worker that sleeps until desu has work for
-      # it (docs/hub.md). Stable, like desu.
+      # Always-on DDR3 worker, on stable like desu (docs/hub.md).
       nixosConfigurations.worker = mkHost {
         hostName = "worker";
         channel = "stable";

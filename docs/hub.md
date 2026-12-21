@@ -9,13 +9,12 @@ are forwarded over Tailscale SSH.
 | Machine | Role | |
 | --- | --- | --- |
 | desu | hub | Always on. Runs services, CI and the cache. |
-| worker | worker | The old DDR3 box. Runs mutations, prebuilds workstation generations and sleeps when idle. |
+| worker | worker | Always on. Runs mutations, prebuilds workstation generations and contributes builds. |
 | desktop, laptop | client | Forward to the hub. |
 
 ```
 hub nodes              # who is up, asleep or off, and what each is running
-hub wake worker        # Wake-on-LAN from desu, then wait until it answers
-hub wake desktop       # the desktop too (enp3s0; BIOS wake-from-LAN on)
+hub wake desktop       # Wake-on-LAN from desu (enp3s0; BIOS wake-from-LAN on)
 hub deploy [NODE]      # build the pushed commit there, switch, roll back if it drops off the tailnet
 hub deploy desu --rollback
 hub build -- --release # cargo build with every machine's cores (sccache-dist)
@@ -36,7 +35,7 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
 - Prometheus on desu scrapes its node and smartctl exporters: graphs and
   disk health on status.desu.re.
 - desu, the worker, the desktop and the laptop (plugged in) run sccache-dist
-  build servers; `hub build` wakes the worker and a switched-off desktop. The
+  build servers; `hub build` wakes a switched-off desktop. The
   scheduler is on desu. Builders run at the lowest priority
   (SCHED_IDLE, nice 19, idle IO): they only get what nothing else wants.
 - Nix builds go to whichever machines have room (modules/hub-builder.nix):
@@ -52,17 +51,13 @@ hub trusted-boot       # Secure Boot + TPM unlock, one step per run
 Secrets come from `sudo hub-setup` on desu
 (modules/hub-setup.nix) and reach the other machines with `hub join`.
 
-## Sleep and wake
+## Worker and desktop availability
 
-On the worker, `hub idle` runs every 5 minutes (`modules/hub-worker.nix`) and
-suspends the machine after 30 minutes with no Nix build, nobody
-logged in and a load under 0.8. desu wakes it with a magic packet to its MAC
-(`modules/hub-nodes.nix`); the BIOS must have Wake-on-LAN enabled, and
-`desu.hubWorker.wakeInterface` turns it on in Linux.
+Both servers run continuously. Only the desktop has a Wake-on-LAN address.
+Use `hub wake desktop` for extra compute. Ordinary Nix builds use whichever
+builders are already available.
 
-Active mutation jobs, scans and prebuilds reset the idle clock, even during
-network waits. A signed push to desu or its daily 02:00 timer wakes worker.
-The worker checks main every 15 minutes while awake, builds desktop and laptop
+The worker checks main every 15 minutes, builds desktop and laptop
 toplevels locally (one derivation at a time, two cores), and pushes the closures
 to private Attic. It records each host's revision only after a successful push.
 Nothing is switched by the prebuild. Use `journalctl -u nix-prebuild` on worker.
@@ -84,7 +79,7 @@ See [mutation testing](triage.md#automatic-mutation-testing-on-worker).
 2. Boot the worker from it (UEFI if the board has it). It comes up on the LAN
    with root SSH open to the desktop's key (`keys/desktop.pub`).
 3. Claude finds it on the LAN from the desktop, reads its hardware, and fills
-   in `hosts/worker` (disk, NIC, MAC, CPU), the spare disks and the CI share.
+   in `hosts/worker` (disk, NIC, CPU), the spare disks and the CI share.
 4. The install runs from the desktop as root (it copies the password hash
    from the desktop's `/var/lib/secrets`):
    `nixos-anywhere --flake .#worker --generate-hardware-config nixos-generate-config hosts/worker/hardware-configuration.nix root@IP`.
@@ -124,9 +119,7 @@ proportion to what each can give; with no free slot anywhere it builds
 locally. `big-parallel` builds (compilers, kernels, browsers) leave a machine
 only for a builder that can give at least half of what it has, so the
 desktop keeps its own big builds while desu takes its small ones. A builder
-with less than one thread free drops out until it has room. The worker is
-listed only on the laptop (`desu.hubBuilder.wakeSleepers`), which wakes it;
-elsewhere it is used only while it is awake anyway. The file is read when a
+with less than one thread free drops out until it has room. The file is read when a
 `nix build` starts, so a running build keeps the builders it started with.
 
 Builders answer on OpenSSH port 2222, tailnet only, for the `nix-ssh` user

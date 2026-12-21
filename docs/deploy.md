@@ -46,7 +46,7 @@ update it, so nobody pushes there by accident.
 ```
 deploy -s .#desu                  # build here, copy, activate
 deploy -s --dry-activate .#desu   # copy and show what would change
-deploy -s .#worker                # wake it first: hub wake worker
+deploy -s .#worker
 ```
 
 `-s` skips deploy-rs's own `nix flake check`, which would build every check (the VM

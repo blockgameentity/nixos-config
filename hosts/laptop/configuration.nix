@@ -143,9 +143,6 @@
   # nix.desu.re: substitute from both caches, upload builds to the private
   # one (modules/nix-cache-client.nix; once: hub join).
   desu.nixCacheClient.enable = true;
-  # Nix builds go to whichever machines have room (modules/hub-builder.nix), the
-  # worker included: it is woken for them. The key comes with `hub join`.
-  desu.hubBuilder.wakeSleepers = true;
   # The laptop joins the sccache-dist swarm (`hub build`, cargo through sccache on
   # any machine) while it is on and plugged in, at the lowest priority, so its
   # cores help without getting in the way. Its token comes with `hub join`.

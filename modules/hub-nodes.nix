@@ -51,19 +51,14 @@ in
       # the others never take more than 80% of it (a CPU quota on both).
       ceiling = 0.8;
     };
-    # The old DDR3 box (hosts/worker): runs builds, suspends when idle,
-    # woken by the hub (hub wake, hub build, Nix builds).
-    # mac: its wired NIC, from the install.
+    # Always-on DDR3 build and mutation server.
     worker = {
       ssh = "desu@worker";
       kind = "worker";
-      sleeps = true;
       builds = true;
       nix_builder = true;
       threads = 4;
       speed = 0.3;
-      mac = "98:ee:cb:4c:21:e4";
-      broadcast = "192.168.1.255";
     };
     # Woken from anywhere with `hub wake desktop` (enp3s0, Wake-on-LAN in
     # hosts/desktop; the BIOS must allow waking from PCIe/LAN as well), and by

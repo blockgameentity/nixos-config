@@ -22,9 +22,6 @@
 # A builder with a ceiling below 1 (desu: 0.8) runs the Nix daemon and the
 # sccache-dist server in hub-builds.slice, whose CPU quota holds both to that
 # share of the machine.
-#
-# Sleeping builders (the worker) are listed only where `wakeSleepers` is on
-# (the laptop): Nix's connection wakes them through hub serve first.
 {
   config,
   lib,
@@ -63,12 +60,6 @@ let
     }
   );
 
-  wake =
-    name:
-    pkgs.writeShellScript "hub-wake-${name}" ''
-      ${pkgs.curl}/bin/curl -fsS -o /dev/null --max-time 200 -X POST \
-        '${fleet.services.serve}/wake/${name}?timeout=180' >&2 || true
-    '';
   sshEntry =
     name: node:
     ''
@@ -79,19 +70,13 @@ let
         IdentityFile ${key}
         IdentitiesOnly yes
         StrictHostKeyChecking accept-new
-    ''
-    + (
-      if node.sleeps or false then
-        "  ConnectTimeout 240\n"
-        + "  ProxyCommand ${pkgs.bash}/bin/bash -c '${wake name}; exec ${pkgs.netcat-openbsd}/bin/nc %h %p'\n"
-      else
-        "  ConnectTimeout 10\n"
-    );
+        ConnectTimeout 10
+    '';
 in
 {
   imports = [
     (lib.mkRemovedOptionModule [ "desu" "hubBuilder" "useWorker" ]
-      "Nix builds now go to every builder by its free capacity (desu.hubBuilder.remote); desu.hubBuilder.wakeSleepers wakes the worker for them."
+      "Nix builds now go to every builder by its free capacity (desu.hubBuilder.remote)."
     )
   ];
 
@@ -105,11 +90,6 @@ in
         it can give right now (/run/hub-capacity/nix-machines). A build
         nobody has room for runs here.
       '';
-    };
-    wakeSleepers = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "List sleeping builders (the worker) too: Nix wakes them when it connects.";
     };
   };
 
@@ -144,7 +124,6 @@ in
               "--nix-machines"
               "${dir}/nix-machines"
             ]
-            ++ lib.optional cfg.wakeSleepers "--wake-sleepers"
           );
           DynamicUser = true;
           # Read by root (nix-daemon, the build server) and the node exporter.
