@@ -57,6 +57,11 @@ in
       services.prometheus.exporters.node.extraFlags = [
         "--collector.textfile.directory=/run/hub-watch"
       ];
+      users.groups.hub-watch = { };
+      users.users.hub-watch = {
+        isSystemUser = true;
+        group = "hub-watch";
+      };
       systemd.timers.hub-watch = {
         wantedBy = [ "timers.target" ];
         timerConfig = {
@@ -68,7 +73,12 @@ in
         description = "Check desu and backups independently from worker";
         serviceConfig = {
           Type = "oneshot";
-          DynamicUser = true;
+          # A preserved DynamicUser directory lives under /run/private,
+          # which neither node_exporter nor the SSH login can traverse.
+          User = "hub-watch";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
           RuntimeDirectory = "hub-watch";
           RuntimeDirectoryPreserve = "yes";
           RuntimeDirectoryMode = "0755";
