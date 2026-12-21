@@ -213,6 +213,13 @@
         deploy-rs = deploy-rs.packages.${final.stdenv.hostPlatform.system}.default or prev.deploy-rs;
       };
       desuPkgsOverlay = { nixpkgs.overlays = [ desu-pkgs.overlays.default fleetOverlay ]; };
+      # Leave HTTP slots for metadata while downloading independent store paths.
+      nixDownloads = {
+        nix.settings = {
+          http-connections = 40;
+          max-substitution-jobs = 24;
+        };
+      };
       # A channel pairs a nixpkgs with the Home Manager that supports it.
       channels = {
         unstable = {
@@ -273,6 +280,7 @@
             ch.hm.nixosModules.home-manager
             nix-index-database.nixosModules.nix-index
             desuPkgsOverlay
+            nixDownloads
             { programs.nix-index-database.comma.enable = true; }
             ./hosts/${hostName}/hardware-configuration.nix
             ./hosts/${hostName}/configuration.nix
@@ -297,6 +305,7 @@
             ./modules/darwin.nix
             home-manager.darwinModules.home-manager
             desuPkgsOverlay
+            nixDownloads
             ./hosts/${hostName}/configuration.nix
             {
               nixpkgs.hostPlatform = system;
@@ -327,7 +336,7 @@
 
       nixosConfigurations.ci-guest = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        modules = [ ./ci/guest.nix ];
+        modules = [ nixDownloads ./ci/guest.nix ];
       };
       packages.x86_64-linux =
         let
@@ -419,6 +428,7 @@
         modules = [
           ./hosts/mac/configuration.nix
           desuPkgsOverlay
+          nixDownloads
         ];
       };
       # The corp MacBook Air: a workstation, not the CI runner above (docs/macos.md).
@@ -450,7 +460,7 @@
       # The installer USB for new machines: root over SSH with the desktop's key.
       nixosConfigurations.installer = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        modules = [ ./hosts/installer.nix ];
+        modules = [ nixDownloads ./hosts/installer.nix ];
       };
       nixosConfigurations.laptop = mkHost { hostName = "laptop"; };
       nixosConfigurations.desktop = mkHost { hostName = "desktop"; };
