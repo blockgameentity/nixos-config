@@ -82,7 +82,7 @@
     yapfast.url = "github:yapfast/yapfast";
     # GTK4 file manager used by both Wayfire workstations.
     strata = {
-      url = "github:lgse/strata/2d2a14610c5d68eb9f77384e4f1414c0489cd232"; # v1.3.1
+      url = "github:lgse/strata/bdd56a345c6bf255aa4078e33f67106e7b21994d"; # v1.5.0
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
