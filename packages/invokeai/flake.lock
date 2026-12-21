@@ -3,27 +3,27 @@
     "invokeai-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796592190,
-        "narHash": "sha256-jH+2jdstoUDjQdF3zNghd50adCSJavc3cTG7evTW6RU=",
+        "lastModified": 1797646305,
+        "narHash": "sha256-FVwwMAnyrU9gPD7C9SHUu/QBZmkE0xZ0v5NvQRJeh8I=",
         "owner": "invoke-ai",
         "repo": "InvokeAI",
-        "rev": "4d0f3d9c4a19215ce2a8847abd5196ef33c35e26",
+        "rev": "2d092447c2a4b4d6388a3cb2caf6f4a5d195fd57",
         "type": "github"
       },
       "original": {
         "owner": "invoke-ai",
-        "ref": "v7.0.0",
+        "ref": "v7.0.1",
         "repo": "InvokeAI",
         "type": "github"
       }
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796840808,
-        "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
+        "lastModified": 1797460341,
+        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
         "type": "github"
       },
       "original": {
