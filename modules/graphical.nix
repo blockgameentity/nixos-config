@@ -158,7 +158,10 @@
     enable = true;
     # Listed in Steam under a game's Properties > Compatibility.
     extraCompatPackages = [
-      proton-rtsp-wayland-ge.packages.${pkgs.stdenv.hostPlatform.system}.default
+      # With fixes for videos and freezes in VRChat worlds.
+      (pkgs.callPackage ../packages/proton-rtsp {
+        proton = proton-rtsp-wayland-ge.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      })
     ];
   };
 

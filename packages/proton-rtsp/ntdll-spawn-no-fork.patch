@@ -1,0 +1,588 @@
+diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+--- a/dlls/ntdll/unix/loader.c	2026-09-16 23:10:31.000000000 +0200
++++ b/dlls/ntdll/unix/loader.c	2026-12-22 13:45:39.350654347 +0100
+@@ -37,6 +37,9 @@
+ #include <sys/stat.h>
+ #include <sys/mman.h>
+ #include <sys/wait.h>
++#ifdef __linux__
++# include <sys/syscall.h>
++#endif
+ #include <unistd.h>
+ #include <malloc.h>
+ #include <dlfcn.h>
+@@ -545,15 +548,25 @@
+ }
+ 
+ 
+-static void preloader_exec( char **argv, WORD machine )
+-{
+ #ifdef HAVE_WINE_PRELOADER
++static char *get_preloader( const char *loader, WORD machine )
++{
++    char *ret = NULL;
++
+ #if !defined(__arm__) && !defined(__aarch64__)
+     if (machine == IMAGE_FILE_MACHINE_AMD64)
+-        asprintf( &argv[0], "%s64-preloader", argv[1] );
++        asprintf( &ret, "%s64-preloader", loader );
+     else
+ #endif
+-        asprintf( &argv[0], "%s-preloader", argv[1] );
++        asprintf( &ret, "%s-preloader", loader );
++    return ret;
++}
++#endif
++
++static void preloader_exec( char **argv, WORD machine )
++{
++#ifdef HAVE_WINE_PRELOADER
++    argv[0] = get_preloader( argv[1], machine );
+ 
+ #ifdef __APPLE__
+     {
+@@ -585,23 +598,56 @@
+ }
+ 
+ 
++/* replace or append a NAME=value string */
++static void env_put( char **env, char *var )
++{
++    size_t len = strchr( var, '=' ) + 1 - var;
++
++    while (*env && strncmp( *env, var, len )) env++;
++    if (!*env) env[1] = NULL;
++    *env = var;
++}
++
++static void env_remove( char **env, const char *name )
++{
++    size_t len = strlen( name );
++    char **out = env;
++
++    for (; *env; env++) if (strncmp( *env, name, len ) || (*env)[len] != '=') *out++ = *env;
++    *out = NULL;
++}
++
+ /***********************************************************************
+- *           exec_wineloader
++ *           prepare_wineloader
+  *
++ * Do everything that allocates or touches the environment, so that
++ * run_wineloader() can be called in a child that shares our memory.
+  * argv[0] and argv[1] must be reserved for the preloader and loader respectively.
+  */
+-NTSTATUS exec_wineloader( char **argv, int socketfd, const struct pe_image_info *pe_info )
++struct wineloader_exec *prepare_wineloader( char **argv, int socketfd, char *winedebug,
++                                            const struct pe_image_info *pe_info )
+ {
++    static char noexec[] = "WINELOADERNOEXEC=1";
+     WORD machine = pe_info->machine;
+     ULONGLONG res_start = pe_info->base;
+     ULONGLONG res_end = pe_info->base + pe_info->map_size;
+     const char *ld_preload = getenv( "LD_PRELOAD" );
+-    char preloader_reserve[64], socket_env[64];
++    char **src = environ, **env;
++    struct wineloader_exec *exec;
++    unsigned int i, count = 0;
+ 
+     if (pe_info->wine_fakedll) res_start = res_end = 0;
+     if (pe_info->image_flags & IMAGE_FLAGS_ComPlusNativeReady) machine = native_machine;
+ 
+-    unsetenv( "WINE_LD_PRELOAD" );
++    if (!(exec = calloc( 1, sizeof(*exec) ))) return NULL;
++
++    while (src[count]) count++;
++    if (!(env = exec->envp = malloc( (count + 8) * sizeof(*env) ))) goto failed;
++    for (i = 0; i < count && src[i]; i++) env[i] = src[i];
++    env[i] = NULL;
++
++    if (winedebug) env_put( env, winedebug );
++    env_remove( env, "WINE_LD_PRELOAD" );
+ 
+     /* HACK: Unset LD_PRELOAD before executing explorer.exe to disable buggy gameoverlayrenderer.so */
+     if (ld_preload && argv[2] && !strcmp( argv[2], "C:\\windows\\system32\\explorer.exe" ) &&
+@@ -610,14 +656,19 @@
+         static char const gorso[] = "gameoverlayrenderer.so";
+         static int gorso_len = sizeof(gorso) - 1;
+         int len = strlen( ld_preload );
+-        char *next, *tmp, *env = malloc( sizeof("LD_PRELOAD=") + len );
++        char *next, *tmp;
+ 
+-        setenv( "EXPLORER_LD_PRELOAD", ld_preload, 1 );
+-        if (!env) return STATUS_NO_MEMORY;
+-        strcpy( env, "LD_PRELOAD=" );
+-        strcat( env, ld_preload );
++        if (asprintf( &exec->explorer_preload, "EXPLORER_LD_PRELOAD=%s", ld_preload ) == -1)
++        {
++            exec->explorer_preload = NULL;
++            goto failed;
++        }
++        env_put( env, exec->explorer_preload );
++        if (!(exec->ld_preload = malloc( sizeof("LD_PRELOAD=") + len ))) goto failed;
++        strcpy( exec->ld_preload, "LD_PRELOAD=" );
++        strcat( exec->ld_preload, ld_preload );
+ 
+-        tmp = env + 11;
++        tmp = exec->ld_preload + 11;
+         do
+         {
+             if (!(next = strchr( tmp, ':' ))) next = tmp + strlen( tmp );
+@@ -631,22 +682,81 @@
+         }
+         while (*next);
+ 
+-        putenv( env );
++        env_put( env, exec->ld_preload );
+         ld_preload = NULL;
+     }
+ 
+-    if (ld_preload) setenv( "WINE_LD_PRELOAD", ld_preload, 1 );
+-
+-    signal( SIGPIPE, SIG_DFL );
++    if (ld_preload)
++    {
++        if (asprintf( &exec->wine_preload, "WINE_LD_PRELOAD=%s", ld_preload ) == -1)
++        {
++            exec->wine_preload = NULL;
++            goto failed;
++        }
++        env_put( env, exec->wine_preload );
++    }
+ 
+-    snprintf( socket_env, sizeof(socket_env), "WINESERVERSOCKET=%u", socketfd );
+-    snprintf( preloader_reserve, sizeof(preloader_reserve), "WINEPRELOADRESERVE=%x%08x-%x%08x",
++    snprintf( exec->socket_env, sizeof(exec->socket_env), "WINESERVERSOCKET=%u", socketfd );
++    snprintf( exec->reserve_env, sizeof(exec->reserve_env), "WINEPRELOADRESERVE=%x%08x-%x%08x",
+              (UINT)(res_start >> 32), (UINT)res_start, (UINT)(res_end >> 32), (UINT)res_end );
++    env_put( env, exec->reserve_env );
++    env_put( env, exec->socket_env );
++    env_put( env, noexec );
++
++    exec->loader[0] = get_alternate_wineloader( machine );
++    if (!(exec->loader[1] = strdup( wineloader ))) goto failed;
++#ifdef HAVE_WINE_PRELOADER
++    for (i = 0; i < 2; i++)
++        if (exec->loader[i]) exec->preloader[i] = get_preloader( exec->loader[i], machine );
++#endif
++    return exec;
++
++failed:
++    free_wineloader( exec );
++    return NULL;
++}
++
++
++/***********************************************************************
++ *           run_wineloader
++ *
++ * Exec the loader.  Only returns on failure.  Runs in a vfork-like child, so
++ * it must stay async-signal-safe; the direct system call also keeps preloaded
++ * execv() hooks, which may not be safe there, out of it.
++ */
++void run_wineloader( const struct wineloader_exec *exec, char **argv )
++{
++    unsigned int i;
+ 
+-    putenv( preloader_reserve );
+-    putenv( socket_env );
++    for (i = 0; i < 2; i++)
++    {
++        if (!exec->loader[i]) continue;
++        argv[1] = exec->loader[i];
++        if (exec->preloader[i])
++        {
++            argv[0] = exec->preloader[i];
++            syscall( SYS_execve, argv[0], argv, exec->envp );
++        }
++        syscall( SYS_execve, argv[1], argv + 1, exec->envp );
++    }
++}
++
++
++void free_wineloader( struct wineloader_exec *exec )
++{
++    unsigned int i;
+ 
+-    return loader_exec( argv, machine );
++    if (!exec) return;
++    for (i = 0; i < 2; i++)
++    {
++        free( exec->loader[i] );
++        free( exec->preloader[i] );
++    }
++    free( exec->envp );
++    free( exec->ld_preload );
++    free( exec->explorer_preload );
++    free( exec->wine_preload );
++    free( exec );
+ }
+ 
+ 
+diff -ru a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+--- a/dlls/ntdll/unix/process.c	2026-09-16 23:10:31.000000000 +0200
++++ b/dlls/ntdll/unix/process.c	2026-12-22 13:45:03.864494253 +0100
+@@ -27,6 +27,11 @@
+ 
+ #include <errno.h>
+ #include <fcntl.h>
++#include <pthread.h>
++#ifdef __linux__
++# include <sched.h>
++# include <sys/syscall.h>
++#endif
+ #include <signal.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+@@ -402,68 +407,181 @@
+ 
+ 
+ /***********************************************************************
+- *           spawn_process
+- */
+-static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int socketfd,
+-                               int unixdir, char *winedebug, const struct pe_image_info *pe_info )
++ * Starting processes without copying the address space.
++ *
++ * fork() copies the page tables, which for a multi-gigabyte process takes
++ * hundreds of milliseconds and blocks page faults in every other thread.
++ * The children below share our memory instead (CLONE_VM) and the calling
++ * thread is suspended until they exec or exit (CLONE_VFORK).  Other threads
++ * keep running, so between clone and exec a child must not allocate, lock,
++ * use stdio or modify anything outside its own stack: everything it needs is
++ * prepared by the parent.
++ */
++struct spawn_context
++{
++    int      stdin_fd, stdout_fd;
++    int      unixdir;
++    BOOL     new_session;
++    int      status_fd[2];   /* error pipe for Unix binaries */
++    sigset_t sigmask;        /* signal mask of the calling thread */
++    char    *stack_top;      /* stack of the grandchild */
++    char   **argv;
++    const struct wineloader_exec *loader;  /* NULL to exec a Unix binary */
++    const char *unix_name;
++    char   **envp;
++};
++
++static pid_t vfork_clone( int (*func)(void *), void *arg, char *stack_top )
+ {
+-    NTSTATUS status = STATUS_SUCCESS;
+-    int stdin_fd = -1, stdout_fd = -1;
+-    pid_t pid;
+-    char **argv;
++#ifdef __linux__
++    return clone( func, stack_top, CLONE_VM | CLONE_VFORK | SIGCHLD, arg );
++#else
++    pid_t pid = fork();
++    if (!pid) _exit( func( arg ));
++    return pid;
++#endif
++}
+ 
+-    if (wine_server_handle_to_fd( params->hStdInput, FILE_READ_DATA, &stdin_fd, NULL ) &&
+-        isatty(0) && is_unix_console_handle( params->hStdInput ))
+-        stdin_fd = 0;
++static void write_exec_error( int fd )
++{
++    NTSTATUS status;
+ 
+-    if (wine_server_handle_to_fd( params->hStdOutput, FILE_WRITE_DATA, &stdout_fd, NULL ) &&
+-        isatty(1) && is_unix_console_handle( params->hStdOutput ))
+-        stdout_fd = 1;
++    switch (errno)
++    {
++    case EPERM:
++    case EACCES: status = STATUS_ACCESS_DENIED; break;
++    case ENOENT: status = STATUS_OBJECT_NAME_NOT_FOUND; break;
++    case EMFILE:
++    case ENFILE: status = STATUS_TOO_MANY_OPENED_FILES; break;
++    case ENOEXEC:
++    case EINVAL: status = STATUS_INVALID_IMAGE_FORMAT; break;
++    default:     status = STATUS_NO_MEMORY; break;
++    }
++    write( fd, &status, sizeof(status) );
++}
+ 
+-    if (!(pid = fork()))  /* child */
++/* runs in the grandchild, with all signals blocked */
++static int spawn_grandchild( void *arg )
++{
++    const struct spawn_context *ctx = arg;
++    struct sigaction action;
++    int sig;
++
++    if (ctx->status_fd[0] != -1) close( ctx->status_fd[0] );
++
++    if (ctx->new_session)
+     {
+-        if (!(pid = fork()))  /* grandchild */
+-        {
+-            if ((peb->ProcessParameters && params->ProcessGroupId != peb->ProcessParameters->ProcessGroupId) ||
+-                params->ConsoleHandle == CONSOLE_HANDLE_ALLOC ||
+-                params->ConsoleHandle == CONSOLE_HANDLE_ALLOC_NO_WINDOW ||
+-                params->ConsoleHandle == NULL)
+-            {
+-                setsid();
+-                set_stdio_fd( -1, -1 );  /* close stdin and stdout */
+-            }
+-            else set_stdio_fd( stdin_fd, stdout_fd );
++        setsid();
++        set_stdio_fd( -1, -1 );  /* close stdin and stdout */
++    }
++    else set_stdio_fd( ctx->stdin_fd, ctx->stdout_fd );
+ 
+-            if (stdin_fd != -1 && stdin_fd != 0) close( stdin_fd );
+-            if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
++    if (ctx->stdin_fd != -1 && ctx->stdin_fd != 0) close( ctx->stdin_fd );
++    if (ctx->stdout_fd != -1 && ctx->stdout_fd != 1) close( ctx->stdout_fd );
+ 
+-            if (winedebug) putenv( winedebug );
+-            if (unixdir != -1)
+-            {
+-                fchdir( unixdir );
+-                close( unixdir );
+-            }
+-            argv = build_argv( &params->CommandLine, 2 );
++    if (ctx->unixdir != -1)
++    {
++        fchdir( ctx->unixdir );
++        close( ctx->unixdir );
++    }
+ 
+-            exec_wineloader( argv, socketfd, pe_info );
+-            _exit(1);
+-        }
++    /* Our handlers must not run in a process that shares the parent's memory.
++     * The handler table itself is not shared, so this leaves the parent alone.
++     * SIGPIPE is ignored by us and has to be reset too. */
++    for (sig = 1; sig < NSIG; sig++)
++    {
++        if (sigaction( sig, NULL, &action )) continue;
++        if (sig != SIGPIPE && (action.sa_handler == SIG_DFL || action.sa_handler == SIG_IGN)) continue;
++        memset( &action, 0, sizeof(action) );
++        action.sa_handler = SIG_DFL;
++        sigaction( sig, &action, NULL );
++    }
++    sigprocmask( SIG_SETMASK, &ctx->sigmask, NULL );
+ 
+-        _exit(pid == -1);
++    if (ctx->loader) run_wineloader( ctx->loader, ctx->argv );
++    else
++    {
++        /* direct system call: a preloaded execv() hook may not be safe here */
++        syscall( SYS_execve, ctx->unix_name, ctx->argv, ctx->envp );
++        write_exec_error( ctx->status_fd[1] );
+     }
++    _exit(1);
++}
++
++/* runs in the intermediate child, which exits to get the grandchild reparented */
++static int spawn_child( void *arg )
++{
++    struct spawn_context *ctx = arg;
++    pid_t pid = vfork_clone( spawn_grandchild, ctx, ctx->stack_top );
++
++    if (pid == -1 && ctx->status_fd[1] != -1) write_exec_error( ctx->status_fd[1] );
++    _exit( pid == -1 );
++}
++
++/* start a detached grandchild; returns STATUS_NO_MEMORY if nothing could be started */
++static NTSTATUS spawn_detached( struct spawn_context *ctx )
++{
++    const size_t stack_size = 0x10000;
++    sigset_t all;
++    char *stacks;
++    pid_t pid, wret;
++
++    if (!(stacks = malloc( 2 * stack_size ))) return STATUS_NO_MEMORY;
++    ctx->stack_top = stacks + stack_size;
++
++    sigfillset( &all );
++    pthread_sigmask( SIG_BLOCK, &all, &ctx->sigmask );
++    pid = vfork_clone( spawn_child, ctx, stacks + 2 * stack_size );
++    pthread_sigmask( SIG_SETMASK, &ctx->sigmask, NULL );
+ 
+     if (pid != -1)
+     {
+         /* reap child */
+-        pid_t wret;
+         do {
+             wret = waitpid(pid, NULL, 0);
+         } while (wret < 0 && errno == EINTR);
+     }
+-    else status = STATUS_NO_MEMORY;
++    free( stacks );
++    return pid != -1 ? STATUS_SUCCESS : STATUS_NO_MEMORY;
++}
+ 
+-    if (stdin_fd != -1 && stdin_fd != 0) close( stdin_fd );
+-    if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
++
++/***********************************************************************
++ *           spawn_process
++ */
++static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int socketfd,
++                               int unixdir, char *winedebug, const struct pe_image_info *pe_info )
++{
++    NTSTATUS status = STATUS_NO_MEMORY;
++    struct spawn_context ctx = { .stdin_fd = -1, .stdout_fd = -1, .status_fd = { -1, -1 } };
++    struct wineloader_exec *loader = NULL;
++
++    if (wine_server_handle_to_fd( params->hStdInput, FILE_READ_DATA, &ctx.stdin_fd, NULL ) &&
++        isatty(0) && is_unix_console_handle( params->hStdInput ))
++        ctx.stdin_fd = 0;
++
++    if (wine_server_handle_to_fd( params->hStdOutput, FILE_WRITE_DATA, &ctx.stdout_fd, NULL ) &&
++        isatty(1) && is_unix_console_handle( params->hStdOutput ))
++        ctx.stdout_fd = 1;
++
++    ctx.new_session =
++        (peb->ProcessParameters && params->ProcessGroupId != peb->ProcessParameters->ProcessGroupId) ||
++        params->ConsoleHandle == CONSOLE_HANDLE_ALLOC ||
++        params->ConsoleHandle == CONSOLE_HANDLE_ALLOC_NO_WINDOW ||
++        params->ConsoleHandle == NULL;
++    ctx.unixdir = unixdir;
++
++    if ((ctx.argv = build_argv( &params->CommandLine, 2 )) &&
++        (loader = prepare_wineloader( ctx.argv, socketfd, winedebug, pe_info )))
++    {
++        ctx.loader = loader;
++        status = spawn_detached( &ctx );
++    }
++
++    free_wineloader( loader );
++    free( ctx.argv );
++    if (ctx.stdin_fd != -1 && ctx.stdin_fd != 0) close( ctx.stdin_fd );
++    if (ctx.stdout_fd != -1 && ctx.stdout_fd != 1) close( ctx.stdout_fd );
+     return status;
+ }
+ 
+@@ -567,10 +685,9 @@
+ static NTSTATUS fork_and_exec( OBJECT_ATTRIBUTES *attr, const char *unix_name, int unixdir,
+                                const RTL_USER_PROCESS_PARAMETERS *params )
+ {
+-    pid_t pid;
+     int fd[2], stdin_fd = -1, stdout_fd = -1;
+-    char **argv;
+-    NTSTATUS status = STATUS_SUCCESS;
++    struct spawn_context ctx = { 0 };
++    NTSTATUS status;
+ 
+ #ifdef HAVE_PIPE2
+     if (pipe2( fd, O_CLOEXEC ) == -1)
+@@ -589,69 +706,28 @@
+         isatty(1) && is_unix_console_handle( params->hStdOutput ))
+         stdout_fd = 1;
+ 
+-    if (!(pid = fork()))  /* child */
+-    {
+-        if (!(pid = fork()))  /* grandchild */
+-        {
+-            close( fd[0] );
++    ctx.stdin_fd = stdin_fd;
++    ctx.stdout_fd = stdout_fd;
++    ctx.unixdir = unixdir;
++    ctx.new_session =
++        (peb->ProcessParameters && params->ProcessGroupId != peb->ProcessParameters->ProcessGroupId) ||
++        params->ConsoleHandle == CONSOLE_HANDLE_ALLOC ||
++        params->ConsoleHandle == CONSOLE_HANDLE_ALLOC_NO_WINDOW ||
++        params->ConsoleHandle == NULL;
++    ctx.status_fd[0] = fd[0];
++    ctx.status_fd[1] = fd[1];
++    ctx.unix_name = unix_name;
++    ctx.envp = environ;
+ 
+-            if ((peb->ProcessParameters && params->ProcessGroupId != peb->ProcessParameters->ProcessGroupId) ||
+-                params->ConsoleHandle == CONSOLE_HANDLE_ALLOC ||
+-                params->ConsoleHandle == CONSOLE_HANDLE_ALLOC_NO_WINDOW ||
+-                params->ConsoleHandle == NULL)
+-            {
+-                setsid();
+-                set_stdio_fd( -1, -1 );  /* close stdin and stdout */
+-            }
+-            else set_stdio_fd( stdin_fd, stdout_fd );
+-
+-            if (stdin_fd != -1 && stdin_fd != 0) close( stdin_fd );
+-            if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
+-
+-            /* Reset signals that we previously set to SIG_IGN */
+-            signal( SIGPIPE, SIG_DFL );
+-
+-            argv = build_argv( &params->CommandLine, 0 );
+-            if (unixdir != -1)
+-            {
+-                fchdir( unixdir );
+-                close( unixdir );
+-            }
+-            execv( unix_name, argv );
+-        }
+-
+-        if (pid <= 0)  /* grandchild if exec failed or child if fork failed */
+-        {
+-            switch (errno)
+-            {
+-            case EPERM:
+-            case EACCES: status = STATUS_ACCESS_DENIED; break;
+-            case ENOENT: status = STATUS_OBJECT_NAME_NOT_FOUND; break;
+-            case EMFILE:
+-            case ENFILE: status = STATUS_TOO_MANY_OPENED_FILES; break;
+-            case ENOEXEC:
+-            case EINVAL: status = STATUS_INVALID_IMAGE_FORMAT; break;
+-            default:     status = STATUS_NO_MEMORY; break;
+-            }
+-            write( fd[1], &status, sizeof(status) );
+-            _exit(1);
+-        }
+-        _exit(0); /* child if fork succeeded */
+-    }
++    if ((ctx.argv = build_argv( &params->CommandLine, 0 ))) status = spawn_detached( &ctx );
++    else status = STATUS_NO_MEMORY;
+     close( fd[1] );
+ 
+-    if (pid != -1)
+-    {
+-        /* reap child */
+-        pid_t wret;
+-        do {
+-            wret = waitpid(pid, NULL, 0);
+-        } while (wret < 0 && errno == EINTR);
+-        read( fd[0], &status, sizeof(status) );  /* if we read something, exec or second fork failed */
+-    }
+-    else status = STATUS_NO_MEMORY;
++    /* if we read something, exec or second fork failed */
++    if (!status) read( fd[0], &status, sizeof(status) );
+ 
+     close( fd[0] );
++    free( ctx.argv );
+     if (stdin_fd != -1 && stdin_fd != 0) close( stdin_fd );
+     if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
+     return status;
+diff -ru a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+--- a/dlls/ntdll/unix/unix_private.h	2026-09-16 23:10:31.000000000 +0200
++++ b/dlls/ntdll/unix/unix_private.h	2026-12-22 13:45:05.835558691 +0100
+@@ -228,7 +228,22 @@
+                                   const RTL_USER_PROCESS_PARAMETERS *params,
+                                   const struct pe_image_info *pe_info, DWORD *info_size );
+ extern char *get_alternate_wineloader( WORD machine );
+-extern NTSTATUS exec_wineloader( char **argv, int socketfd, const struct pe_image_info *pe_info );
++/* everything needed to exec the Wine loader, prepared before the child is created */
++struct wineloader_exec
++{
++    char  *loader[2];     /* alternate loader (or NULL), then the default one */
++    char  *preloader[2];  /* preloader of each loader, or NULL */
++    char **envp;          /* private copy of the environment */
++    char  *ld_preload;    /* LD_PRELOAD= string without the overlay, or NULL */
++    char  *explorer_preload;
++    char  *wine_preload;
++    char   socket_env[64];
++    char   reserve_env[64];
++};
++extern struct wineloader_exec *prepare_wineloader( char **argv, int socketfd, char *winedebug,
++                                                   const struct pe_image_info *pe_info );
++extern void run_wineloader( const struct wineloader_exec *exec, char **argv );
++extern void free_wineloader( struct wineloader_exec *exec );
+ extern NTSTATUS load_builtin( const struct pe_image_info *image_info, UNICODE_STRING *nt_name,
+                               ANSI_STRING *exp_name, USHORT machine, SECTION_IMAGE_INFORMATION *info,
+                               void **module, SIZE_T *size, ULONG_PTR limit_low, ULONG_PTR limit_high, off_t offset );

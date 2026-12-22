@@ -8,7 +8,7 @@ xrizer.overrideAttrs {
   src = fetchFromGitHub {
     owner = "blockgameentity";
     repo = "xrizer";
-    rev = "d0d6dfd99657a77396859ba3cbf284caee71c8db";
-    hash = "sha256-9OR2S/Gg9/3E8V4W9MUQvOKhTy4Yd4NVsZLgx8TGbfk=";
+    rev = "3bb078676d964f0cea7f3ebb085a96508b36cb1f";
+    hash = "sha256-JcC5p35u2xt2iY/+CmdCUX5WnUg+Zp3ytPGe3Dc1jwY=";
   };
 }

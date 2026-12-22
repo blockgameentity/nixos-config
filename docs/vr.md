@@ -107,8 +107,23 @@ Leave room: the compositor needs the GPU at every refresh, and crowded worlds ne
 
 [`packages/xrizer`](../packages/xrizer/default.nix) builds the `desu` branch of
 [our fork](https://github.com/blockgameentity/xrizer): 0.6 plus fixes to the frame
-timing it reports to games, a stall in `SetTrackingSpace` and a crash when a
-session restarts. Its `main` branch is untouched upstream.
+timing it reports to games, stalls in `SetTrackingSpace` and event polling, and a
+crash when a session restarts. Its `main` branch is untouched upstream.
+
+## Our Proton
+
+[`packages/proton-rtsp`](../packages/proton-rtsp/default.nix) is the Proton-RTSP
+release with two changes. It keeps its name in Steam.
+
+- Its own FFmpeg. Proton borrows Steam's, whose H.264 decoder does not open, so
+  web videos in VRChat worlds failed and were retried every 10 seconds.
+- A rebuilt `ntdll.so` that starts processes without copying the game's page
+  tables. The copy froze VRChat for 0.3 s at each video lookup. From a 3 GB test
+  program the median start went from 165 to 11 ms, and the worst freeze of another
+  thread from 263 to 28 ms.
+
+`ntdll.so` is prebuilt and only fits this release: when updating Proton, rebuild it
+with the patch next to it, or drop it.
 
 ## While VR runs
 
