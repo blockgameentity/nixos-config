@@ -95,6 +95,7 @@ in
         "ExamWatcher"
         "O-Blocken"
         "desu-renai"
+        "desicebreak"
       ];
     };
     serviceConfig = {
