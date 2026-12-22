@@ -17,6 +17,35 @@
     runtime = [ "${xrizer}/lib/xrizer" ];
   });
   xrizer = pkgs.callPackage ../packages/xrizer { };
+
+  # The RTX 4090 has four display heads and the AW3425DW at 240 Hz seems to take
+  # two, so with all three monitors on none is left for the headset: it stays dark
+  # and Monado logs VK_ERROR_UNKNOWN. At 165 Hz, its next lower mode, all four fit.
+  vr-displays = pkgs.writeShellApplication {
+    name = "vr-displays";
+    runtimeInputs = [ pkgs.wlr-randr pkgs.wlopm pkgs.jq pkgs.coreutils ];
+    text = ''
+      # vr-displays vr|desktop: ultrawide at 165 Hz for the headset, or back at 240.
+      case "''${1:-}" in
+        vr) mode=3440x1440@164.900Hz ;;
+        desktop) mode=3440x1440@239.984Hz ;;
+        *) echo "usage: vr-displays vr|desktop" >&2; exit 2 ;;
+      esac
+      outputs=$(timeout 5 wlr-randr --json)
+      main=$(jq --raw-output 'first(.[] | select(.serial == "531H274" and .enabled) | .name) // empty' <<<"$outputs")
+      [ -n "$main" ] || exit 0
+      # Blanked by idle.sh: on now, because later it would freeze the headset.
+      if [ "$1" = vr ]; then timeout 5 wlopm --on "$main" || true; fi
+      # Two monitors and the headset fit at 240 Hz.
+      if [ "$1" = vr ] && [ "$(jq '[.[] | select(.enabled)] | length' <<<"$outputs")" -lt 3 ]; then exit 0; fi
+      # The driver may need a moment to give up the headset's head.
+      for _ in 1 2 3 4 5; do
+        if timeout 5 wlr-randr --output "$main" --mode "$mode"; then exit 0; fi
+        sleep 1
+      done
+      exit 1
+    '';
+  };
 in {
   services.monado = {
     enable = true;
@@ -34,8 +63,9 @@ in {
   boot.kernelParams = [ "nvidia-modeset.conceal_vrr_caps=1" ];
 
   systemd.user.services.monado = {
-    # SteamVR rewrites this file whenever it runs.
     preStart = ''
+      ${lib.getExe vr-displays} vr || echo "vr-displays: could not free a display head"
+      # SteamVR rewrites this file whenever it runs.
       mkdir --parents "$HOME/.config/openvr"
       ln --symbolic --force ${openvrPaths} "$HOME/.config/openvr/openvrpaths.vrpath"
     '';
@@ -72,6 +102,7 @@ in {
     };
     # Keeps the last session; skips starts without a game (under 1 MB).
     postStop = ''
+      ${lib.getExe vr-displays} desktop || echo "vr-displays: could not go back to 240 Hz"
       new="$XDG_RUNTIME_DIR/monado-metrics.pb"
       dir="$HOME/.local/state/monado"
       if [ -e "$new.old" ] || [ "$(stat --format=%s "$new" 2>/dev/null || echo 0)" -gt 1000000 ]; then
@@ -130,6 +161,7 @@ in {
 
   environment.systemPackages = [
     pkgs.wayvr # wayvrctl, and to start it by hand
+    vr-displays
     pkgs.lighthouse-steamvr
   ];
 

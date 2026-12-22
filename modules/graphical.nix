@@ -165,6 +165,11 @@
     ];
   };
 
+  # Wine blocks system calls from code below 0x700000000000 and its children inherit
+  # that. With 32 random bits about 1 in 1000 programs is loaded there and dies with
+  # SIGSYS, which can hang a game's launch. 31 bits keep everything above it.
+  boot.kernel.sysctl."vm.mmap_rnd_bits" = 31;
+
   # Backing store for gsettings/dconf. home/graphical.nix sets
   # org.gnome.desktop.interface color-scheme = prefer-dark, which GTK 4 and
   # libadwaita apps read; without this the Home Manager activation step has no

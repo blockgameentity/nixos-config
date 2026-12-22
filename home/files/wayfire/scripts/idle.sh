@@ -5,7 +5,8 @@
 # shared and the two machines want different things:
 #
 #   desktop  Only the main OLED (DP-2) blanks, for burn-in; the side monitors stay
-#            on. Lock after 500 s. Never sleeps on its own.
+#            on. Lock after 500 s. Never sleeps on its own. Not in VR: turning a
+#            monitor off or on freezes the headset for 3 s, and the mouse is idle.
 #   laptop   Every output blanks after 300 s (the internal panel's backlight is
 #            the single biggest idle drain), lock after 500 s, and hibernate after
 #            15 min - on battery only, so a download or build on the charger is
@@ -41,7 +42,7 @@ if compgen -G '/sys/class/drm/card*-eDP-*' >/dev/null; then
 else
     exec swayidle -w \
         timeout 500 "$lock" \
-        timeout 300 'wlopm --off DP-2' \
-        resume 'wlopm --on DP-2' \
+        timeout 300 'pgrep -x monado-service >/dev/null || wlopm --off DP-2' \
+        resume 'pgrep -x monado-service >/dev/null || wlopm --on DP-2' \
         lock "$lock"
 fi

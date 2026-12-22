@@ -94,11 +94,24 @@
           done
       }
 
-      # memory.low counts only as far as every parent grants it too.
+      # memory.min, not low: MGLRU reclaims from a cgroup below its low all the
+      # same (219000 times in 10 minutes, 1.2 GB of VRChat swapped out, 70 fps).
+      # It counts only as far as every parent grants it too.
       protect_memory() {
         for cg in /sys/fs/cgroup/user.slice "$user_cg" "''${app_cg%/app.slice}" "$app_cg" "$app_cg"/app-steam-app*.scope; do
-          if [ -e "$cg/memory.low" ]; then echo "$1" >"$cg/memory.low" || true; fi
+          if [ -e "$cg/memory.min" ]; then echo "$1" >"$cg/memory.min" || true; fi
         done
+      }
+
+      # limit_builds HIGH APPS_HIGH: memory.high of the builds and of app.slice.
+      # The game is in app.slice too: once builds fill that up to its limit, the
+      # game must reclaim their memory whenever it allocates (60 instead of 90
+      # fps). So in VR the builds get the limit, and app.slice none.
+      limit_builds() {
+        for u in ${lib.escapeShellArgs cfg.buildUserUnits}; do
+          if [ -e "$app_cg/$u/memory.high" ]; then echo "$1" >"$app_cg/$u/memory.high" || true; fi
+        done
+        echo "$2" >"$app_cg/memory.high" || true
       }
 
       # cpu_speed PREFERENCE KHZ; "max" is the hardware's own limit.
@@ -143,6 +156,9 @@
             cpu_speed performance ${toString (cfg.gameCpuMaxMHz * 1000)}
           ''}
           ${lib.optionalString scx "scxctl stop || true"}
+          ${lib.optionalString (cfg.buildMemory != null) ''
+            cat "$app_cg/memory.high" >"$RUNTIME_DIRECTORY/apps-high" || true
+          ''}
           while pgrep -u ${user} -x monado-service >/dev/null; do
             # Again each round: a game or build can start at any time. New
             # children inherit the mask, so this mostly finds nothing to change.
@@ -156,6 +172,9 @@
             ''}
             ${lib.optionalString (cfg.gameMemory != null) ''
               protect_memory ${cfg.gameMemory}
+            ''}
+            ${lib.optionalString (cfg.buildMemory != null) ''
+              limit_builds ${cfg.buildMemory} max
             ''}
             sleep 3
           done
@@ -174,6 +193,9 @@
           ''}
           ${lib.optionalString scx "scxctl restore || true"}
           ${lib.optionalString (cfg.gameMemory != null) "protect_memory 0"}
+          ${lib.optionalString (cfg.buildMemory != null) ''
+            limit_builds max "$(cat "$RUNTIME_DIRECTORY/apps-high" 2>/dev/null || echo max)"
+          ''}
           # By mask, not by name: children and daemons (the sccache server) keep
           # the mask after the process that was matched is gone.
           ${eachGroup (cpus: _: ''
@@ -252,9 +274,20 @@ in {
 
     gameMemory = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      # Best effort, so it cannot cause an out-of-memory kill by itself.
+      # A hard guarantee for what the game really uses, up to this much; the rest
+      # of the system has to do with the remaining RAM and swap.
       default = "8G";
       description = "Memory of Steam games kept from being swapped out; null for none.";
+    };
+
+    buildMemory = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = "14G";
+      description = ''
+        Memory each of buildUserUnits may hold while VR runs before it has to swap
+        and drop its own caches, in place of the shared limit on app.slice; null
+        leaves both alone.
+      '';
     };
 
     gpuMinClock = lib.mkOption {

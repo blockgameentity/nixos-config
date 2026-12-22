@@ -106,7 +106,7 @@ Leave room: the compositor needs the GPU at every refresh, and crowded worlds ne
 ## Our xrizer
 
 [`packages/xrizer`](../packages/xrizer/default.nix) builds the `desu` branch of
-[our fork](https://github.com/blockgameentity/xrizer): 0.6 plus fixes to the frame
+[our fork](https://github.com/blockgameentity/xrizer): upstream main plus fixes to the frame
 timing it reports to games, stalls in `SetTrackingSpace` and event polling, and a
 crash when a session restarts. Its `main` branch is untouched upstream.
 
@@ -125,6 +125,21 @@ release with two changes. It keeps its name in Steam.
 `ntdll.so` is prebuilt and only fits this release: when updating Proton, rebuild it
 with the patch next to it, or drop it.
 
+If VRChat hangs before its window appears, look for a `wine64-preloader` crash with
+SIGSYS in `coredumpctl`. That is a Wine bug with rare load addresses, which
+`vm.mmap_rnd_bits = 31` in `modules/graphical.nix` avoids.
+
+## Monitors
+
+The RTX 4090 has four display heads, and the ultrawide at 240 Hz seems to take two.
+With all three monitors on the headset then stays dark, and Monado logs
+`VK_ERROR_UNKNOWN` and `VK_TIMEOUT`. So Monado's start sets the ultrawide to 165 Hz
+and its stop back to 240 (`vr-displays vr|desktop`). With a monitor off or unplugged
+nothing changes.
+
+Turning a monitor off or on freezes the headset for 3 s (`Flip event timeout` in the
+kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
+
 ## While VR runs
 
 [`modules/vr-performance.nix`](../modules/vr-performance.nix) follows
@@ -134,7 +149,10 @@ with the patch next to it, or drop it.
   preference `performance` and a limit of 5.0 GHz.
 - Builds, coding agents and the Windows CI VM are held to the E-cores, which run
   at about 2.7 GHz: all cores share 125 W, and fast E-cores slow the P-cores down.
-- Up to 8 GB of a game's memory is protected from being swapped out.
+- Up to 8 GB of a game's memory cannot be swapped out (`memory.min`; with
+  `memory.low` 1.2 GB of VRChat still was, and it dropped to 70 fps).
+- Agents and their builds get 14 GB of RAM, and `app.slice` loses its shared limit:
+  VRChat is in there too and had to reclaim memory for them.
 - `scx_bpfland` is paused. With many jobs on the E-cores it stalled tasks for 5
   seconds, and the kernel removed it.
 - The GPU core clock gets a floor of 2235 MHz.
