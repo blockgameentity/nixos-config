@@ -157,6 +157,28 @@
         local -a mem_cgs=() mem_lims=()
         game_cgs=$(game_cgroup_paths)
 
+        # Login session scope(s) under user-UID.slice (Wayfire, Firefox, Ghostty,
+        # ironbar, ame): move off P-cores with higher E-core weight (200 vs 20
+        # for builds) so desktop peeking in WayVR stays snappy while Firefox and
+        # Wayfire stop stealing P-core turbo/PL1 from VRChat. Skip memory.high
+        # here so desktop apps don't stall on synchronous reclaim; if a game ever
+        # runs directly inside session-*.scope (reaper in game_cgs), keep it on
+        # gameCpus instead.
+        for cg in "$user_cg"/session-*.scope; do
+          [ -d "$cg" ] || continue
+          if [ -n "$game_cgs" ] && printf '%s\n' "$game_cgs" | grep --fixed-strings --quiet -- "$cg"; then
+            ${lib.optionalString (cfg.gameCpus != null) ''
+              set_cpuset "$cg" ${cfg.gameCpus}
+              set_weight "$cg" 1000
+            ''}
+          else
+            ${lib.optionalString (cfg.buildCpus != null) ''
+              set_cpuset "$cg" ${cfg.buildCpus}
+              set_weight "$cg" 200
+            ''}
+          fi
+        done
+
         # Sibling slices under user@UID.service (victory.slice, icebreaklive.slice,
         # background.slice, podman user.slice, ...). Keep app.slice, session.slice
         # (PipeWire/dbus/portals), and init.scope unrestricted at this level.

@@ -156,11 +156,18 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   dedicated physical P-cores (CPUs 14 and 12), moving the GPU IRQ off saturated
   E-cores (`nvidia` previously landed on E-core 18).
 - Every other user slice/scope (agents, Steam/`steamwebhelper`, `victory.slice`,
-  `icebreaklive.slice`, Electron, terminals, transient `run-*.scope`) and system
-  build units (plus `vr-performance.service` itself) are confined to the E-cores
-  (CPUs 16-27) via cgroup v2 `cpuset` (instantaneous on `fork()`, no polling
-  escape window). E-cores are capped at 1.1 GHz so the board's 125 W PL1 stays
-  available for VRChat's active P-cores.
+  `icebreaklive.slice`, Electron, terminals, transient `run-*.scope`), the login
+  `session-*.scope` (Wayfire, Firefox, Ghostty, ironbar; with higher `cpu.weight`
+  200 so WayVR desktop peeking stays responsive), and system build units (plus
+  `vr-performance.service` itself) are confined to the E-cores (CPUs 16-27) via
+  cgroup v2 `cpuset` (instantaneous on `fork()`, no polling escape window).
+  E-cores are capped at 1.1 GHz so the board's 125 W PL1 stays available for
+  VRChat's active P-cores.
+- `vr-minimize-mirror.service` follows `monado.service` and automatically
+  minimizes VRChat's 2D desktop mirror once via Wayfire IPC when it maps (VRChat
+  ignores `-screen-width`/`-screen-height` and forces a fullscreen 2D mirror,
+  which cost Wayfire ~47% of a P-core; minimizing drops Wayfire to ~15% without
+  stalling Wine's Wayland loop, and leaves desktop VRChat untouched).
 - Up to 8 GB of a game's memory plus Monado (512 MB) and WayVR (256 MB) cannot
   be swapped out (`memory.min`; with `memory.low` 1.2 GB of VRChat still was,
   and Monado swapped 58.7 MB without it).
@@ -174,8 +181,10 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   seconds, and the kernel removed it.
 - The GPU core clock gets a floor of 2235 MHz (with `nvidiaPersistenced` enabled
   in [`modules/desktop.nix`](../modules/desktop.nix)), Steam's NVIDIA shader
-  cache is raised to 4 GB with cleanup disabled, and udev rules disable USB
-  autosuspend on the Valve Index internal hubs and Watchman dongles.
+  cache is raised to 4 GB with cleanup disabled, `WINE_CPU_TOPOLOGY=8:0,2,4,6,8,10,12,14`
+  exposes only the 8 physical P-cores to Wine/Proton (cutting Unity `Job.Worker`
+  threads from ~24 to 7 and eliminating SMT sibling contention), and udev rules
+  disable USB autosuspend on the Valve Index internal hubs and Watchman dongles.
 
 VRChat is single-thread CPU-bound on Unity's main thread (~9-10 ms total CPU per
 frame vs ~4.5-5.0 ms RTX 4090 GPU at 240% scale), so P-core clock and isolation

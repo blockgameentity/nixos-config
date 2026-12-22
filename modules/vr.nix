@@ -46,6 +46,130 @@
       exit 1
     '';
   };
+
+  # VRChat ignores Unity's -screen-width/-screen-height flags and forces a
+  # fullscreen 2D desktop mirror, costing Wayfire ~47% of a P-core. Minimizing
+  # the window via Wayfire IPC drops Wayfire to ~15% without stalling Wine's
+  # Wayland frame loop (measured +3 fps, -0.48 ms p95 CPU) and leaves desktop
+  # VRChat untouched because this service only runs alongside monado.service.
+  vrMinimizeMirror = pkgs.writeText "vr-minimize-mirror.py" ''
+    import glob
+    import json
+    import os
+    import signal
+    import socket
+    import struct
+    import sys
+    import time
+
+    MATCH_APP_IDS = {"vrchat.exe", "steam_app_438100"}
+    MATCH_TITLES = {"VRChat"}
+
+
+    def find_socket():
+        sock = os.environ.get("WAYFIRE_SOCKET")
+        if sock and os.path.exists(sock):
+            return sock
+        runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+        matches = sorted(glob.glob(os.path.join(runtime, "wayfire-*.socket")))
+        return matches[0] if matches else None
+
+
+    def recv_exact(conn, n):
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = conn.recv(n - len(buf))
+            if not chunk:
+                return None
+            buf.extend(chunk)
+        return bytes(buf)
+
+
+    def recv_msg(conn):
+        hdr = recv_exact(conn, 4)
+        if hdr is None:
+            return None
+        length = struct.unpack("<I", hdr)[0]
+        payload = recv_exact(conn, length)
+        if payload is None:
+            return None
+        return json.loads(payload)
+
+
+    def send_msg(conn, method, data=None):
+        payload = json.dumps({"method": method, "data": data or {}}).encode()
+        conn.sendall(struct.pack("<I", len(payload)) + payload)
+
+
+    def wf_call(sock_path, method, data=None):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(5.0)
+            conn.connect(sock_path)
+            send_msg(conn, method, data)
+            return recv_msg(conn)
+
+
+    def is_vr_mirror(view):
+        if not isinstance(view, dict):
+            return False
+        if view.get("role") != "toplevel":
+            return False
+        app_id = (view.get("app-id") or "").lower()
+        title = view.get("title") or ""
+        return app_id in MATCH_APP_IDS or title in MATCH_TITLES
+
+
+    def minimize_once(sock_path, view, seen):
+        if not is_vr_mirror(view):
+            return
+        vid = view.get("id")
+        if vid is None or vid in seen:
+            return
+        seen.add(vid)
+        if not view.get("minimized"):
+            try:
+                wf_call(sock_path, "wm-actions/set-minimized", {"id": vid, "state": True})
+            except OSError:
+                pass
+
+
+    def main():
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+        seen = set()
+
+        while True:
+            sock_path = find_socket()
+            if not sock_path:
+                time.sleep(2.0)
+                continue
+            try:
+                views = wf_call(sock_path, "window-rules/list-views")
+                if isinstance(views, list):
+                    for view in views:
+                        minimize_once(sock_path, view, seen)
+
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as watch:
+                    watch.connect(sock_path)
+                    send_msg(
+                        watch,
+                        "window-rules/events/watch",
+                        {"events": ["view-mapped", "view-app-id-changed", "view-title-changed"]},
+                    )
+                    if recv_msg(watch) is None:
+                        continue
+                    while True:
+                        ev = recv_msg(watch)
+                        if ev is None:
+                            break
+                        minimize_once(sock_path, ev.get("view"), seen)
+            except OSError:
+                time.sleep(1.0)
+
+
+    if __name__ == "__main__":
+        main()
+  '';
 in {
   services.monado = {
     enable = true;
@@ -152,6 +276,19 @@ in {
     };
   };
 
+  # Auto-minimize VRChat's 2D desktop mirror once when mapped during VR.
+  systemd.user.services.vr-minimize-mirror = {
+    description = "Minimize VRChat 2D mirror window while Monado runs";
+    wantedBy = [ "monado.service" ];
+    bindsTo = [ "monado.service" ];
+    after = [ "monado.service" ];
+    serviceConfig = {
+      ExecStart = "${pkgs.python3}/bin/python3 ${vrMinimizeMirror}";
+      Restart = "on-failure";
+      RestartSec = 3;
+    };
+  };
+
   programs.steam.package = pkgs.steam.override {
     extraProfile = ''
       # Make Monado visible inside Steam's container.
@@ -165,6 +302,10 @@ in {
       # VRChat worlds and avatars quickly evict NVIDIA's default 1 GB shader cache.
       export __GL_SHADER_DISK_CACHE_SIZE=4294967296
       export __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
+      # Expose only the 8 physical P-cores of the i7-14700K to Wine/Proton (no
+      # E-cores, no SMT sibling contention). Stops Unity from spawning ~24
+      # Job.Worker threads across 28 logical CPUs (drops to 7, -0.23 ms CPU).
+      export WINE_CPU_TOPOLOGY=8:0,2,4,6,8,10,12,14
     '';
   };
 
