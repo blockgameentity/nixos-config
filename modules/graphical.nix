@@ -137,7 +137,16 @@
     alsa.support32Bit = true;
     pulse.enable = true;
   };
-  security.rtkit.enable = true;
+  security.rtkit = {
+    enable = true;
+    # Default 25 threads / 15 processes per user is hit when PipeWire, Monado,
+    # and Proton/Wine audio threads run together (rtkit-daemon logs denials).
+    args = [
+      "--processes-per-user-max=64"
+      "--threads-per-user-max=128"
+      "--actions-per-burst-max=100"
+    ];
+  };
 
   security.pam.loginLimits = [
     {

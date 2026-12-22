@@ -77,8 +77,11 @@ monitors too.
 Monado takes the fastest mode by itself, so `XRT_COMPOSITOR_DESIRED_MODE` picks
 90 Hz. The Index has 0: 90, 1: 80, 2: 120, 3: 144 Hz.
 
-`U_PACING_COMP_MIN_TIME_MS` is how long before the vblank compositing starts. More
-is safer against late frames, less gives the game more time.
+`U_PACING_COMP_MIN_TIME_MS` is the floor for the fork's adaptive compositor time
+(`1.5` ms here). With `gpuMinClock` active, compositing takes ~0.3 ms GPU / ~1.4 ms
+total, and `adapt_comp_time` grows immediately up to half a frame if any frame runs
+late. `U_PACING_APP_USE_MIN_FRAME_PERIOD=1` enables the fork's anti-half-rate app
+pacer so frames slightly over 11.1 ms keep their slot instead of dropping to 45 fps.
 
 `XRT_METRICS_FILE=<path>` records the timing of every frame (protobuf).
 
@@ -145,20 +148,30 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
 [`modules/vr-performance.nix`](../modules/vr-performance.nix) follows
 `monado.service` and undoes everything when Monado stops:
 
-- Steam games are held to the P-cores (CPUs 0-15). Those get the energy
-  preference `performance` and a limit of 5.0 GHz.
-- Builds, coding agents and the Windows CI VM are held to the E-cores, which run
-  at about 2.7 GHz: all cores share 125 W, and fast E-cores slow the P-cores down.
-- Up to 8 GB of a game's memory cannot be swapped out (`memory.min`; with
-  `memory.low` 1.2 GB of VRChat still was, and it dropped to 70 fps).
-- Agents and their builds get 14 GB of RAM, and `app.slice` loses its shared limit:
-  VRChat is in there too and had to reclaim memory for them.
+- Steam games, Monado and WayVR are held to the P-cores (CPUs 0-15) with high
+  `cpu.weight`, energy preference `performance`, and a 5.4 GHz ceiling.
+- Every other user slice/scope (agents, `victory.slice`, `icebreaklive.slice`,
+  Electron, terminals, transient `run-*.scope`) and system build units are
+  confined to the E-cores (CPUs 16-27) via cgroup v2 `cpuset` (instantaneous on
+  `fork()`, no polling escape window). E-cores are capped at 2.0 GHz so the
+  board's 125 W PL1 stays available for the P-cores.
+- Up to 8 GB of a game's memory plus Monado (512 MB) and WayVR (256 MB) cannot
+  be swapped out (`memory.min`; with `memory.low` 1.2 GB of VRChat still was,
+  and Monado swapped 58.7 MB without it).
+- `app.slice` loses its shared `memory.high` while individual background slices
+  get their own caps (14 GB for agent/CI units, 6 GB for other slices/scopes) so
+  VRChat never reclaims for them and free RAM does not collapse into `kswapd0`.
+- Transparent Huge Pages switch to `madvise` during VR to prevent proactive
+  `kcompactd` defrag wakeups from background builds.
 - `scx_bpfland` is paused. With many jobs on the E-cores it stalled tasks for 5
   seconds, and the kernel removed it.
-- The GPU core clock gets a floor of 2235 MHz.
+- The GPU core clock gets a floor of 2235 MHz, and Steam's NVIDIA shader cache
+  is raised to 4 GB with cleanup disabled.
 
-VRChat needs 9-12 ms of CPU time per frame and 90 Hz allows 11.1, so CPU speed
-decides. Measured standing still in one world (medians, background work varied):
+VRChat needs 9-12 ms of CPU+GPU time per frame (median ~4.3 ms CPU + 4.6 ms GPU
+at 240% scale on clean 5.0 GHz P-cores) and 90 Hz allows 11.1 ms, so P-core clock
+and isolation decide. Measured standing still in one world (medians, background
+work varied):
 
 | | fps | missed frames |
 |---|---|---|
@@ -168,9 +181,10 @@ decides. Measured standing still in one world (medians, background work varied):
 | the same with these settings | 89 | 0.5% |
 
 The energy preference does most of it: `balance_performance` left the P-cores at
-3.7 GHz. Without the 5.0 GHz limit the CPU takes 160-175 W, but the board sustains
-125 W. The limit can be raised from Linux, which gained nothing here; at
-253 W the CPU passed 95 °C within seconds.
+3.7 GHz. Without an E-core cap, saturated builds took 160-175 W and tripped the
+board's 125 W sustained limit (dropping P-cores to 4.37 GHz); capping E-cores at
+2.0 GHz frees the package power budget for P-cores up to 5.4 GHz. At 253 W the
+CPU passed 95 °C within seconds.
 
 Check: `systemctl status vr-performance` and, with a game running,
 `grep Cpus_allowed_list /proc/$(pgrep -f 'VRChat\.exe' | head -1)/status`.

@@ -82,9 +82,15 @@ in {
       # Render resolution per axis (default 140): three times the pixels. VRChat is limited
       # by the CPU, so the RTX 4090 has room for it.
       XRT_COMPOSITOR_SCALE_PERCENTAGE = "240";
-      # Start compositing 5 ms before the vblank. With the default 3, a GPU that has
-      # clocked down finishes 8% of frames too late (0.4% with 5).
-      U_PACING_COMP_MIN_TIME_MS = "5";
+      # Floor for our fork's adaptive compositor time (adapt_comp_time). With
+      # gpuMinClock active, compositing finishes in ~0.3 ms GPU / ~1.4 ms total;
+      # a 5 ms floor pinned it at 5.00 ms and wasted ~3 ms of latency and app
+      # headroom every frame. adapt_comp_time grows immediately up to half a
+      # frame if anything ever runs late.
+      U_PACING_COMP_MIN_TIME_MS = "1.5";
+      # Activates our fork's anti-half-rate app pacer (commit 92b649ac): frames
+      # slightly over 11.1 ms keep their slot instead of dropping to 45 fps.
+      U_PACING_APP_USE_MIN_FRAME_PERIOD = "1";
       # Lists the headset's modes in the journal, for XRT_COMPOSITOR_DESIRED_MODE.
       XRT_COMPOSITOR_PRINT_MODES = "1";
       XRT_COMPOSITOR_LOG = "info";
@@ -156,6 +162,9 @@ in {
       # radio and headset stream thousands of reports/s, which cost winedevice and
       # wineserver most of a core. Games reach VR through OpenVR, not HID.
       export PROTON_DISABLE_HIDRAW=0x28DE/0x2101,0x28DE/0x2102,0x28DE/0x2300
+      # VRChat worlds and avatars quickly evict NVIDIA's default 1 GB shader cache.
+      export __GL_SHADER_DISK_CACHE_SIZE=4294967296
+      export __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
     '';
   };
 
