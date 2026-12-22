@@ -188,7 +188,7 @@ The [fleet inventory](modules/hub-nodes.nix) contains four Linux machines. The [
 | [`ci-guest`](ci/guest.nix) | Linux guest image for the disposable runners | `nix build .#ci-guest` |
 | [`installer`](hosts/installer.nix) | Bootable ISO accepting the desktop's SSH key for root access | `nix build .#installer-iso` |
 
-The Linux workstations share [Wayfire](docs/wayfire.md), [ame](docs/ame.md), and the [Rust development environment](docs/rust-development.md). Start with [`palette.nix`](palette.nix) for colors, [`home/`](home/) for user preferences, and [`modules/`](modules/) for system services. Machine-specific choices belong in [`hosts/`](hosts/).
+The desktop runs a Valve Index through [Monado](docs/vr.md). The Linux workstations share [Wayfire](docs/wayfire.md), [ame](docs/ame.md), and the [Rust development environment](docs/rust-development.md). Start with [`palette.nix`](palette.nix) for colors, [`home/`](home/) for user preferences, and [`modules/`](modules/) for system services. Machine-specific choices belong in [`hosts/`](hosts/).
 
 ## Making a change
 

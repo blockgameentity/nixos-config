@@ -43,6 +43,12 @@ stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-gfVWIZu8j8rGTxUAVaZIniQYXJUhqnNii2EhSrwZFNw=";
   };
 
+  # Qt 6.12 added a QList::append overload that makes a bare {...} ambiguous.
+  postPatch = ''
+    substituteInPlace src/app/Sync.cpp \
+      --replace-fail 'entries.append({' 'entries.append(Sync::Entry{'
+  '';
+
   nativeBuildInputs = [
     cmake
     ninja

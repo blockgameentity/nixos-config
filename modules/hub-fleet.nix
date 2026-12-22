@@ -32,10 +32,6 @@ let
       distributed = true;
     }).overrideAttrs
       (old: {
-        # Distributed compiles failed for crates whose `#[path]` walks through a
-        # directory none of their inputs is in (libc: `nptl/bits/../../x86/...`):
-        # the client now sends those directories too (only the client changes).
-        #
         # Live CPUs: a build server offers the scheduler the CPUs in
         # $SCCACHE_DIST_CPUS_FILE (what `hub capacity` finds free on it, 0 for
         # none), read at every heartbeat (now every 10s), and the scheduler
@@ -70,7 +66,6 @@ let
         # any client without it using `AllocJobHttpResponse::Fail`, so unpatched
         # clients fall back cleanly to local compilation + local disk caching.
         patches = (old.patches or [ ]) ++ [
-          ../patches/sccache-dist-traversed-dirs.patch
           ../patches/sccache-dist-proc-macro-files.patch
           ../patches/sccache-dist-live-cpus.patch
           ../patches/sccache-dist-local-retry.patch
@@ -78,6 +73,17 @@ let
           ../patches/sccache-dist-local-first.patch
           ../patches/sccache-dist-fleet-client.patch
         ];
+        # These assert what the patches change on purpose: a failed remote compile is
+        # final (Local retry), and a compiler that failed to package is tried again
+        # (Local first), and a client without the fleet's marker gets a server (Fleet
+        # client: the scheduler refuses the test's plain request).
+        checkFlags = (old.checkFlags or [ ]) ++ [
+          "--skip=compiler::compiler::test::test_compiler_get_cached_or_compile_dist_failed_compile"
+          "--skip=compiler::compiler::test::test_compiler_get_cached_or_compile_dist_error"
+          "--skip=scheduler_daemon_waits_for_jwks_and_serves_authenticated_requests"
+        ];
+        # Show every failing test file in one build, not just the first.
+        cargoTestFlags = (old.cargoTestFlags or [ ]) ++ [ "--no-fail-fast" ];
       });
 
   # The client as cargo runs it. Its server listens on a socket named after

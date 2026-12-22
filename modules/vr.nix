@@ -1,0 +1,140 @@
+# Valve Index through Monado instead of SteamVR's compositor; see docs/vr.md.
+# Monado is socket activated: starting a VR game starts it.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}: let
+  steamDir = "${config.users.users.${config.desu.primaryUser}.home}/.local/share/Steam";
+  # OpenVR games (VRChat) load xrizer in place of SteamVR; it speaks OpenXR.
+  openvrPaths = pkgs.writeText "openvrpaths.vrpath" (builtins.toJSON {
+    version = 1;
+    jsonid = "vrpathreg";
+    external_drivers = null;
+    config = [ "${steamDir}/config" ];
+    log = [ "${steamDir}/logs" ];
+    runtime = [ "${xrizer}/lib/xrizer" ];
+  });
+  xrizer = pkgs.callPackage ../packages/xrizer { };
+in {
+  services.monado = {
+    enable = true;
+    package = pkgs.callPackage ../packages/monado { };
+    defaultRuntime = true;
+    # SteamVR leaves its own ~/.config/openxr/1/active_runtime.json, which wins
+    # over the system default.
+    forceDefaultRuntime = true;
+  };
+
+  systemd.user.services.monado = {
+    # SteamVR rewrites this file whenever it runs.
+    preStart = ''
+      mkdir --parents "$HOME/.config/openvr"
+      ln --symbolic --force ${openvrPaths} "$HOME/.config/openvr/openvrpaths.vrpath"
+    '';
+    environment = {
+      # Tracking by Valve's own lighthouse driver, from the SteamVR install.
+      STEAMVR_LH_ENABLE = "1";
+      # Our fork: known controllers and trackers may be off at start.
+      LH_REMEMBER_DEVICES = "1";
+      # DRM lease from Wayfire: the headset is ours alone, with its vblank events.
+      XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT = "1";
+      # 90 Hz (mode 0). Monado would take 144, which VRChat cannot hold and which
+      # runs the headset hotter.
+      XRT_COMPOSITOR_DESIRED_MODE = "0";
+      # Start compositing 5 ms before the vblank. With the default 3, a GPU that has
+      # clocked down finishes 8% of frames too late (0.4% with 5).
+      U_PACING_COMP_MIN_TIME_MS = "5";
+      # Lists the headset's modes in the journal, for XRT_COMPOSITOR_DESIRED_MODE.
+      XRT_COMPOSITOR_PRINT_MODES = "1";
+      XRT_COMPOSITOR_LOG = "info";
+      # Logs which pacer runs.
+      U_PACING_COMPOSITOR_LOG = "info";
+      # Headset off and base stations to standby once the last game has been gone
+      # for this long; overlays don't count (our fork).
+      IPC_EXIT_WHEN_IDLE = "1";
+      IPC_EXIT_WHEN_IDLE_DELAY_MS = "30000";
+      # Frame timing of the session, about 83 MB per hour. In RAM (/run/user), so
+      # that a busy disk never holds up a frame; at the limit it starts over and
+      # keeps the full file as .old. postStop moves it to disk.
+      XRT_METRICS_FILE = "%t/monado-metrics.pb";
+      XRT_METRICS_MAX_MB = "128";
+    };
+    # Keeps the last session; skips starts without a game (under 1 MB).
+    postStop = ''
+      new="$XDG_RUNTIME_DIR/monado-metrics.pb"
+      dir="$HOME/.local/state/monado"
+      if [ -e "$new.old" ] || [ "$(stat --format=%s "$new" 2>/dev/null || echo 0)" -gt 1000000 ]; then
+        mkdir --parents "$dir"
+        rm --force "$dir/last-session.pb.old"
+        mv --force "$new" "$dir/last-session.pb"
+        if [ -e "$new.old" ]; then mv "$new.old" "$dir/last-session.pb.old"; fi
+      fi
+    '';
+  };
+
+  # Both follow Monado: bindsTo (not partOf) also stops them when Monado exits
+  # by itself after the idle delay.
+
+  # SteamVR normally wakes the base stations over Bluetooth; Monado does not.
+  # Its own unit, so a slow scan never delays the headset.
+  systemd.user.services.vr-base-stations = {
+    description = "Lighthouse base stations: on with Monado, standby after it";
+    wantedBy = [ "monado.service" ];
+    bindsTo = [ "monado.service" ];
+    after = [ "monado.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "-${lib.getExe pkgs.lighthouse-steamvr} --state on";
+      ExecStop = "-${lib.getExe pkgs.lighthouse-steamvr} --state standby";
+      TimeoutStopSec = 60;
+    };
+  };
+
+  # Overlay: desktop windows, watch and keyboard inside VR.
+  systemd.user.services.wayvr = {
+    description = "WayVR overlay";
+    wantedBy = [ "monado.service" ];
+    bindsTo = [ "monado.service" ];
+    after = [ "monado.service" ];
+    serviceConfig = {
+      ExecStart = "${lib.getExe pkgs.wayvr} --openxr --wait --replace";
+      Restart = "on-failure";
+      RestartSec = 3;
+    };
+  };
+
+  programs.steam.package = pkgs.steam.override {
+    extraProfile = ''
+      # Make Monado visible inside Steam's container.
+      export PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1
+      # Proton cannot resolve NixOS' TZ and falls back to UTC.
+      unset TZ
+      # Keep the VR hardware out of Wine's HID bus: with Monado running the dongles,
+      # radio and headset stream thousands of reports/s, which cost winedevice and
+      # wineserver most of a core. Games reach VR through OpenVR, not HID.
+      export PROTON_DISABLE_HIDRAW=0x28DE/0x2101,0x28DE/0x2102,0x28DE/0x2300
+    '';
+  };
+
+  environment.systemPackages = [
+    pkgs.wayvr # wayvrctl, and to start it by hand
+    pkgs.lighthouse-steamvr
+  ];
+
+  # Also set at boot: a game reads these before it connects, so while they name
+  # SteamVR it never reaches Monado's socket, and the links Monado makes at its
+  # own start come too late.
+  home-manager.users.${config.desu.primaryUser}.xdg.configFile = {
+    "openvr/openvrpaths.vrpath" = {
+      source = openvrPaths;
+      force = true;
+    };
+    "openxr/1/active_runtime.json" = {
+      source = "${config.services.monado.package}/share/openxr/1/openxr_monado.json";
+      force = true;
+    };
+  };
+}

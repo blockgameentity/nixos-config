@@ -206,11 +206,9 @@ as `IsViewable`. Wayfire IPC `window-rules/list-views` listed it with `"mapped":
 placeholder 2x34 geometry. `xdotool windowunmap` followed by `windowmap` on the dialog made Xwayland
 create and pair a new surface, and Wayfire mapped it at once.
 
-**Fix**: `patches/wlroots-xwayland-map-on-late-associate.patch`, applied to `wlroots_0_20` in
-`modules/wayfire.nix` and passed to Wayfire with `.override`. At the end of
-`xwayland_surface_associate()`, after the `associate` signal so that Wayfire has connected to the
-surface's `map` event, it calls `wlr_surface_map()` when the surface already has a buffer.
-Workaround without the patch: run `xdotool windowunmap <id>; xdotool windowmap <id>` on the
+**Fix**: wlroots 0.20.3. At the end of `xwayland_surface_associate()` it maps the surface if it already
+has a buffer. We carried the same change as a patch while on 0.20.2.
+Workaround on older versions: run `xdotool windowunmap <id>; xdotool windowmap <id>` on the
 dialog (find it with `xwininfo -root -tree`).
 
 ## The stale-plugin-list lesson

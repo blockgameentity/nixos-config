@@ -111,6 +111,7 @@ in {
     # the shared profile so the server does not pull a GTK closure for a CLI it
     # only needs on request.
     czkawka
+    kdePackages.filelight # disk usage by folder
     bash-language-server
     nil
     clang-tools

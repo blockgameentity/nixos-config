@@ -148,6 +148,10 @@
     }
   ];
 
+  # Wine and Proton do Windows locks in the kernel through /dev/ntsync, and fall
+  # back to slower ways without it. Built as a module that nothing loads by itself.
+  boot.kernelModules = [ "ntsync" ];
+
   # Steam is a system service (32-bit libs, its own firewall/udev setup), not a
   # package to drop into home.packages.
   programs.steam = {

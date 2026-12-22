@@ -18,6 +18,8 @@
     ../../modules/bulk-client.nix
     ../../modules/trusted-boot.nix
     ../../modules/nix-cache-client.nix
+    ../../modules/vr.nix
+    ../../modules/vr-performance.nix
   ];
 
   networking.hostName = "desktop";
