@@ -1,11 +1,13 @@
 # While VR runs (monado.service active): VR (Steam games, Monado, WayVR) gets
-# the P-cores at 4.5-5.6 GHz with deep C-states disabled (C1 only) and nvidia +
-# xhci_hcd IRQs pinned to dedicated P-cores; every other user slice/scope plus
-# system build units are confined to the E-cores via cgroup v2 cpuset
-# (instantaneous on fork, no polling race). E-cores are frequency-capped to
-# leave the 125 W package budget for the P-cores, GPU clocks get a floor, VR
-# memory is pinned against swap, background slices get individual memory.high
-# limits, THP switches to madvise to stop kcompactd storms, and scx_bpfland is
+# the P-cores up to 5.6 GHz with HWP dynamic boost enabled (leaving idle P-cores
+# free to enter deep C-states so Intel's few-core 5.5-5.6 GHz turbo bins engage)
+# and nvidia + xhci_hcd IRQs pinned to dedicated P-cores; every other user
+# slice/scope (including Steam/steamwebhelper) plus system build units are
+# confined to the E-cores via cgroup v2 cpuset (instantaneous on fork, no
+# polling race). E-cores are frequency-capped to 1.1 GHz to leave the 125 W
+# package budget for VRChat's active P-cores, GPU clocks get a floor, VR memory
+# is pinned against swap, background slices get tighter memory.high limits to
+# prevent kswapd0/compaction storms, THP switches to madvise, and scx_bpfland is
 # paused for BORE/EEVDF. Everything is saved and restored when Monado stops.
 # See docs/vr.md.
 #
@@ -128,8 +130,8 @@
       # Cgroup paths currently holding a matching gameProcess (e.g. reaper), so
       # a game launched outside app-steam-app*.scope is never sent to E-cores.
       game_cgroup_paths() {
-        local pids
-        pids=$(ps -u ${user} -o pid=,comm= | awk -v re='^(${gameRe})$' '$2 ~ re { print $1 }')
+        local pids p
+        pids=$(pgrep -u ${user} -x "(${gameRe})" 2>/dev/null || true)
         for p in $pids; do
           awk -F '::' 'NR == 1 { print "/sys/fs/cgroup" $2 }' "/proc/$p/cgroup" 2>/dev/null || true
         done
@@ -146,8 +148,8 @@
       # Apply allowlist isolation across user@UID.service and app.slice:
       # VR units get P-cores + high weight + memory.min; everything else
       # (victory.slice, icebreaklive.slice, app-t3code.slice, T3Code Electron,
-      # transient run-*.scope, Ghostty terminals, etc.) gets E-cores + low
-      # weight + individual memory.high limits.
+      # Steam/steamwebhelper, transient run-*.scope, Ghostty terminals, etc.)
+      # gets E-cores + low weight + individual memory.high limits.
       # Confine cpuset/weight in pass 1 before writing memory.high in pass 2,
       # so any initial synchronous reclaim runs while builds are already on E-cores.
       isolate_user_cgroups() {
@@ -174,8 +176,10 @@
           ''}
         done
 
-        # Units inside app.slice: allowlist VR and desktop/Steam plumbing,
-        # confine everything else to E-cores.
+        # Units inside app.slice: allowlist VR and desktop plumbing; confine
+        # everything else (including Steam/steamwebhelper, which burned 110% of
+        # a P-core during VRChat) to E-cores. Games launch in their own
+        # app-steam-app*.scope (matched above) or hold reaper (game_cgs).
         for cg in "$app_cg"/*; do
           [ -d "$cg" ] || continue
           base=$(basename "$cg")
@@ -198,7 +202,7 @@
                 set_weight "$cg" 500
               ''}
               ;;
-            monado.socket|vr-*.service|app-steam*.scope|steam*|xdg-desktop-portal*|dbus*|app-dbus*|dconf.service|gcr-ssh-agent*|speech-dispatcher.service)
+            monado.socket|vr-*.service|xdg-desktop-portal*|dbus*|app-dbus*|dconf.service|gcr-ssh-agent*|speech-dispatcher.service)
               continue
               ;;
             *)
@@ -273,13 +277,14 @@
         done
       }
 
-      # Disable deep cpuidle states (latency > 10 us: C2 127 us, C3 1048 us) on
-      # P-cores only, leaving C1 (1 us) active on P-cores and full sleep states
-      # on E-cores.
+      ${lib.optionalString (cfg.gameCpus != null && cfg.disableDeepCStates) ''
+      # Optional: disable deep cpuidle states (latency > 10 us) on P-cores. Off
+      # by default because keeping idle P-cores in C1 eats into the 125 W PL1
+      # and blocks Intel's few-core 5.5-5.6 GHz turbo bins.
       set_cstates() {
         local mode=$1 dir state lat cur
         if [ "$mode" = off ]; then
-          for dir in ${lib.escapeShellArgs (lib.optionals (cfg.gameCpus != null) gameCpuDirs)}; do
+          for dir in ${lib.escapeShellArgs gameCpuDirs}; do
             for state in "$dir"/cpuidle/state*; do
               [ -w "$state/disable" ] && [ -r "$state/latency" ] || continue
               lat=$(cat "$state/latency" 2>/dev/null || echo 0)
@@ -294,6 +299,7 @@
           restore_file "$RUNTIME_DIRECTORY/cstate-saved" disable
         fi
       }
+      ''}
 
       # Pin GPU (nvidia) and USB Lighthouse (xhci_hcd) interrupts to dedicated
       # P-cores: by default nvidia IRQ 180 landed on E-core 18 (1.5-2.0 GHz,
@@ -353,7 +359,11 @@
               ${if cfg.gameCpuMinMHz != null then toString (cfg.gameCpuMinMHz * 1000) else "min"} \
               ${if cfg.gameCpuMaxMHz != null then toString (cfg.gameCpuMaxMHz * 1000) else "max"}
           ''}
-          ${lib.optionalString (cfg.gameCpus != null) ''
+          if [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ]; then
+            cat /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost >"$RUNTIME_DIRECTORY/hwp-boost" 2>/dev/null || true
+            echo 1 >/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
+          fi
+          ${lib.optionalString (cfg.gameCpus != null && cfg.disableDeepCStates) ''
             set_cstates off
           ''}
           ${lib.optionalString (cfg.nvidiaIrqCpu != null) ''
@@ -376,7 +386,7 @@
             ${lib.optionalString (cfg.gameMemory != null) ''
               protect_memory on
             ''}
-            sleep 2
+            sleep 5
           done
           ;;
         restore)
@@ -391,7 +401,11 @@
           ${lib.optionalString tuneCpus ''
             cpu_speed "$(cat "$RUNTIME_DIRECTORY/epp" 2>/dev/null || echo balance_performance)" min max
           ''}
-          ${lib.optionalString (cfg.gameCpus != null) ''
+          if [ -r "$RUNTIME_DIRECTORY/hwp-boost" ] && [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ]; then
+            hwp=$(cat "$RUNTIME_DIRECTORY/hwp-boost" 2>/dev/null || echo 0)
+            [ -n "$hwp" ] && echo "$hwp" >/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
+          fi
+          ${lib.optionalString (cfg.gameCpus != null && cfg.disableDeepCStates) ''
             set_cstates on
           ''}
           restore_file "$RUNTIME_DIRECTORY/irq-saved" smp_affinity_list
@@ -421,10 +435,11 @@ in {
 
     buildCpuMaxMHz = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
-      # All cores share the board's 125 W PL1. At 2.7 GHz, 12 busy E-cores pull
-      # ~45-55 W and force P-cores down to 4.37 GHz; capping them at 2.0 GHz
-      # cuts their dynamic power sharply so P-cores hold full turbo.
-      default = 2000;
+      # All cores share the board's 125 W PL1. Even capped at 2.0 GHz, 12 busy
+      # E-cores were PL1-throttled to 1.5 GHz and held active P-cores down at
+      # 5.07 GHz during VRChat. Capping E-cores at 1.1 GHz cuts their dynamic
+      # power sharply so VRChat's 2-3 active P-cores hold 5.5-5.6 GHz turbo.
+      default = 1100;
       description = "Clock ceiling (MHz) on buildCpus while VR runs; null leaves it uncapped.";
     };
 
@@ -464,17 +479,23 @@ in {
 
     gameCpuMinMHz = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
-      # Prevents idle P-cores from dropping to 800 MHz between frames and
-      # paying HWP ramp latency on every thread wakeup.
-      default = 4500;
+      # Left at hardware min (null) so idle P-cores stay low-power inside the
+      # 125 W PL1 while hwp_dynamic_boost ramps active VRChat threads to 5.6 GHz.
+      default = null;
       description = "Clock floor (MHz) on gameCpus while VR runs; null leaves it at hardware min.";
+    };
+
+    disableDeepCStates = lib.mkOption {
+      type = lib.types.bool;
+      # Off by default: disabling C2/C3 across all 8 P-cores consumed PL1 power
+      # and blocked Intel's few-core 5.5-5.6 GHz turbo bins (stuck at 5.07 GHz).
+      default = false;
+      description = "Disable P-core cpuidle states with latency > 10 us while VR runs.";
     };
 
     gameCpuMaxMHz = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
-      # With background work off the P-cores and E-cores capped at 2.0 GHz,
-      # live P-core vrbench at loadavg 75.9 ran at 63-67 C; full 5.6 GHz turbo
-      # fits comfortably inside the 125 W PL1 for VRChat's 2-4 active P-cores.
+      # Full i7-14700K max turbo for VRChat's single-thread-bound main loop.
       default = 5600;
       description = ''
         Clock limit of gameCpus while VR runs, with the energy preference set to
@@ -514,7 +535,9 @@ in {
 
     buildMemory = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      default = "14G";
+      # At 14G + 8G VRChat + desktop + other slices, free RAM fell to 273 MB
+      # and kswapd0/compaction thrashed at 59% CPU / 318 compact_stalls/s.
+      default = "10G";
       description = ''
         Memory each of buildUserUnits may hold while VR runs before it has to swap
         and drop its own caches, in place of the shared limit on app.slice; null
@@ -525,9 +548,9 @@ in {
     otherMemory = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       # Caps other background slices/scopes (victory.slice, icebreaklive.slice,
-      # T3Code Electron, transient run-*.scope) while app.slice's shared limit
-      # is lifted, preventing free RAM collapse and kswapd0 storms on P-cores.
-      default = "6G";
+      # T3Code Electron, Steam, transient run-*.scope) while app.slice's shared
+      # limit is lifted, keeping several GiB free so kswapd0 stays quiet.
+      default = "4G";
       description = "Memory ceiling (memory.high) for other non-VR slices/scopes while VR runs; null for none.";
     };
 

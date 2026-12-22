@@ -149,25 +149,25 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
 `monado.service` and undoes everything when Monado stops:
 
 - Steam games, Monado and WayVR are held to the P-cores (CPUs 0-15) with high
-  `cpu.weight`, energy preference `performance`, a 4.5 GHz floor (avoiding
-  800 MHz idle drops between frames), and the full 5.6 GHz ceiling.
-- Deep P-core cpuidle states (`C2_ACPI` 127 µs, `C3_ACPI` 1048 µs) are disabled
-  while VR runs, leaving `C1_ACPI` (1 µs) on P-cores and full sleep states on
-  E-cores.
+  `cpu.weight`, energy preference `performance`, HWP dynamic boost enabled, and
+  the full 5.6 GHz ceiling. Idle P-cores stay free to enter deep C-states so
+  Intel's few-core 5.5-5.6 GHz turbo bins engage inside the 125 W PL1.
 - `nvidia` and `xhci_hcd` (Index + Watchman dongles) interrupts are pinned to
   dedicated physical P-cores (CPUs 14 and 12), moving the GPU IRQ off saturated
   E-cores (`nvidia` previously landed on E-core 18).
-- Every other user slice/scope (agents, `victory.slice`, `icebreaklive.slice`,
-  Electron, terminals, transient `run-*.scope`) and system build units are
-  confined to the E-cores (CPUs 16-27) via cgroup v2 `cpuset` (instantaneous on
-  `fork()`, no polling escape window). E-cores are capped at 2.0 GHz so the
-  board's 125 W PL1 stays available for the P-cores.
+- Every other user slice/scope (agents, Steam/`steamwebhelper`, `victory.slice`,
+  `icebreaklive.slice`, Electron, terminals, transient `run-*.scope`) and system
+  build units (plus `vr-performance.service` itself) are confined to the E-cores
+  (CPUs 16-27) via cgroup v2 `cpuset` (instantaneous on `fork()`, no polling
+  escape window). E-cores are capped at 1.1 GHz so the board's 125 W PL1 stays
+  available for VRChat's active P-cores.
 - Up to 8 GB of a game's memory plus Monado (512 MB) and WayVR (256 MB) cannot
   be swapped out (`memory.min`; with `memory.low` 1.2 GB of VRChat still was,
   and Monado swapped 58.7 MB without it).
 - `app.slice` loses its shared `memory.high` while individual background slices
-  get their own caps (14 GB for agent/CI units, 6 GB for other slices/scopes) so
-  VRChat never reclaims for them and free RAM does not collapse into `kswapd0`.
+  get their own caps (10 GB for agent/CI units, 4 GB for other slices/scopes) so
+  VRChat never reclaims for them and several GB stay free to keep `kswapd0` and
+  page compaction quiet.
 - Transparent Huge Pages switch to `madvise` during VR to prevent proactive
   `kcompactd` defrag wakeups from background builds.
 - `scx_bpfland` is paused. With many jobs on the E-cores it stalled tasks for 5
@@ -177,10 +177,9 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   cache is raised to 4 GB with cleanup disabled, and udev rules disable USB
   autosuspend on the Valve Index internal hubs and Watchman dongles.
 
-VRChat needs 9-12 ms of CPU+GPU time per frame (median ~4.3 ms CPU + 4.6 ms GPU
-at 240% scale on clean 5.0 GHz P-cores) and 90 Hz allows 11.1 ms, so P-core clock
-and isolation decide. Measured standing still in one world (medians, background
-work varied):
+VRChat is single-thread CPU-bound on Unity's main thread (~9-10 ms total CPU per
+frame vs ~4.5-5.0 ms RTX 4090 GPU at 240% scale), so P-core clock and isolation
+decide. Measured standing still in one world (medians, background work varied):
 
 | | fps | missed frames |
 |---|---|---|
@@ -192,8 +191,8 @@ work varied):
 The energy preference does most of it: `balance_performance` left the P-cores at
 3.7 GHz. Without an E-core cap, saturated builds took 160-175 W and tripped the
 board's 125 W sustained limit (dropping P-cores to 4.37 GHz); capping E-cores at
-2.0 GHz frees the package power budget for P-cores up to 5.6 GHz. At 253 W the
-CPU passed 95 °C within seconds.
+1.1 GHz and letting idle P-cores sleep frees the package power budget for active
+P-cores up to 5.6 GHz. At 253 W the CPU passed 95 °C within seconds.
 
 Check: `systemctl status vr-performance` and, with a game running,
 `grep Cpus_allowed_list /proc/$(pgrep -f 'VRChat\.exe' | head -1)/status`.
