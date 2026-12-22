@@ -49,13 +49,24 @@
 
   script = pkgs.writeShellApplication {
     name = "vr-performance";
-    runtimeInputs = [ pkgs.coreutils pkgs.procps pkgs.util-linux pkgs.gawk pkgs.gnugrep pkgs.gnused config.systemd.package ] ++ lib.optional scx pkgs.scx-loader;
+    runtimeInputs = [ pkgs.coreutils pkgs.procps pkgs.gawk pkgs.gnugrep pkgs.gnused config.systemd.package ] ++ lib.optional scx pkgs.scx-loader;
     text = ''
-      all="0-$(($(nproc --all) - 1))"
       user_uid=$(id -u ${user})
       user_cg=/sys/fs/cgroup/user.slice/user-''${user_uid}.slice
       user_svc=$user_cg/user@''${user_uid}.service
       app_cg=$user_svc/app.slice
+      ${lib.optionalString (cfg.buildMemory != null) ''
+        build_mem_b=$(numfmt --from=iec ${cfg.buildMemory})
+      ''}
+      ${lib.optionalString (cfg.otherMemory != null) ''
+        other_mem_b=$(numfmt --from=iec ${cfg.otherMemory})
+      ''}
+      ${lib.optionalString (cfg.gameMemory != null) ''
+        game_mem_b=$(numfmt --from=iec ${cfg.gameMemory})
+        monado_mem_b=$(numfmt --from=iec ${cfg.monadoMemory})
+        wayvr_mem_b=$(numfmt --from=iec 256M)
+        parent_mem_b=$((game_mem_b + monado_mem_b + wayvr_mem_b))
+      ''}
 
       # Record KEY -> VAL the first time we touch KEY so restore puts back the
       # exact pre-VR value (even if a slice had a custom limit).
@@ -94,13 +105,24 @@
         echo "$w" >"$cg/cpu.weight" 2>/dev/null || true
       }
 
+      # lim must be "max" or an integer byte count (matching what the kernel
+      # prints), so unchanged cgroups return immediately without re-triggering
+      # synchronous kernel memory reclaim every loop iteration.
       set_mem_high() {
         local cg=$1 lim=$2 cur
         [ -w "$cg/memory.high" ] || return 0
         cur=$(cat "$cg/memory.high" 2>/dev/null || true)
-        save_once "$RUNTIME_DIRECTORY/mem-high-saved" "$cg" "$cur"
         [ "$cur" = "$lim" ] && return 0
+        save_once "$RUNTIME_DIRECTORY/mem-high-saved" "$cg" "$cur"
         echo "$lim" >"$cg/memory.high" 2>/dev/null || true
+      }
+
+      set_mem_min() {
+        local cg=$1 val=$2 cur
+        [ -w "$cg/memory.min" ] || return 0
+        cur=$(cat "$cg/memory.min" 2>/dev/null || true)
+        [ "$cur" = "$val" ] && return 0
+        echo "$val" >"$cg/memory.min" 2>/dev/null || true
       }
 
       # Cgroup paths currently holding a matching gameProcess (e.g. reaper), so
@@ -126,8 +148,11 @@
       # (victory.slice, icebreaklive.slice, app-t3code.slice, T3Code Electron,
       # transient run-*.scope, Ghostty terminals, etc.) gets E-cores + low
       # weight + individual memory.high limits.
+      # Confine cpuset/weight in pass 1 before writing memory.high in pass 2,
+      # so any initial synchronous reclaim runs while builds are already on E-cores.
       isolate_user_cgroups() {
         local game_cgs cg base
+        local -a mem_cgs=() mem_lims=()
         game_cgs=$(game_cgroup_paths)
 
         # Sibling slices under user@UID.service (victory.slice, icebreaklive.slice,
@@ -144,7 +169,8 @@
             set_weight "$cg" 20
           ''}
           ${lib.optionalString (cfg.otherMemory != null) ''
-            set_mem_high "$cg" ${cfg.otherMemory}
+            mem_cgs+=("$cg")
+            mem_lims+=("$other_mem_b")
           ''}
         done
 
@@ -188,16 +214,23 @@
                 ''}
                 if is_build_user_unit "$base"; then
                   ${lib.optionalString (cfg.buildMemory != null) ''
-                    set_mem_high "$cg" ${cfg.buildMemory}
+                    mem_cgs+=("$cg")
+                    mem_lims+=("$build_mem_b")
                   ''}
                 else
                   ${lib.optionalString (cfg.otherMemory != null) ''
-                    set_mem_high "$cg" ${cfg.otherMemory}
+                    mem_cgs+=("$cg")
+                    mem_lims+=("$other_mem_b")
                   ''}
                 fi
               fi
               ;;
           esac
+        done
+
+        local i
+        for ((i = 0; i < ''${#mem_cgs[@]}; i++)); do
+          set_mem_high "''${mem_cgs[i]}" "''${mem_lims[i]}"
         done
       }
 
@@ -205,30 +238,21 @@
       # same (219000 times in 10 minutes, 1.2 GB of VRChat swapped out, 70 fps).
       # Ancestors carry the sum of protected children so none dilutes another.
       protect_memory() {
-        local mode=$1
+        local mode=$1 cg
         if [ "$mode" = off ]; then
           for cg in /sys/fs/cgroup/user.slice "$user_cg" "$user_svc" "$app_cg" "$app_cg"/app-steam-app*.scope "$app_cg/monado.service" "$app_cg/wayvr.service"; do
-            if [ -w "$cg/memory.min" ]; then echo 0 >"$cg/memory.min" 2>/dev/null || true; fi
+            set_mem_min "$cg" 0
           done
           return 0
         fi
-        local game_b monado_b wayvr_b parent_b
-        game_b=$(numfmt --from=iec ${cfg.gameMemory})
-        monado_b=$(numfmt --from=iec ${cfg.monadoMemory})
-        wayvr_b=$(numfmt --from=iec 256M)
-        parent_b=$((game_b + monado_b + wayvr_b))
         for cg in /sys/fs/cgroup/user.slice "$user_cg" "$user_svc" "$app_cg"; do
-          if [ -w "$cg/memory.min" ]; then echo "$parent_b" >"$cg/memory.min" 2>/dev/null || true; fi
+          set_mem_min "$cg" "$parent_mem_b"
         done
         for cg in "$app_cg"/app-steam-app*.scope; do
-          if [ -w "$cg/memory.min" ]; then echo "$game_b" >"$cg/memory.min" 2>/dev/null || true; fi
+          set_mem_min "$cg" "$game_mem_b"
         done
-        if [ -w "$app_cg/monado.service/memory.min" ]; then
-          echo "$monado_b" >"$app_cg/monado.service/memory.min" 2>/dev/null || true
-        fi
-        if [ -w "$app_cg/wayvr.service/memory.min" ]; then
-          echo "$wayvr_b" >"$app_cg/wayvr.service/memory.min" 2>/dev/null || true
-        fi
+        set_mem_min "$app_cg/monado.service" "$monado_mem_b"
+        set_mem_min "$app_cg/wayvr.service" "$wayvr_mem_b"
       }
 
       # cpu_speed PREFERENCE MIN_KHZ MAX_KHZ; "min"/"max" use hardware limits.
@@ -380,15 +404,6 @@
           restore_file "$RUNTIME_DIRECTORY/mem-high-saved" memory.high
           restore_file "$RUNTIME_DIRECTORY/weight-saved" cpu.weight
           restore_file "$RUNTIME_DIRECTORY/cpuset-saved" cpuset.cpus
-          # Fallback in case anything still carries an explicit taskset mask.
-          ${lib.optionalString (cfg.gameCpus != null) ''
-            for pid in $(ps -u ${user} -o pid=); do
-              { grep -l "^Cpus_allowed_list:[[:space:]]*${cfg.gameCpus}$" /proc/"$pid"/task/*/status 2>/dev/null || true; } |
-                while IFS=/ read -r _ _ _ _ tid _; do
-                  taskset --pid --cpu-list "$all" "$tid" >/dev/null 2>&1 || true
-                done
-            done
-          ''}
           ;;
       esac
     '';
@@ -551,6 +566,8 @@ in {
         ProtectHome = true;
         PrivateTmp = true;
         NoNewPrivileges = true;
+      } // lib.optionalAttrs (cfg.buildCpus != null) {
+        AllowedCPUs = cfg.buildCpus;
       };
     };
 
