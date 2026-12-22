@@ -327,9 +327,10 @@
   };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).
-  # Held back: sha256:4d318d7e1a00 (2026-12) refuses to start without
-  # OVERLEAF_INVITE_TOKEN_SECRET and is a big version jump; back up Mongo first.
-  desu.images.overleaf = "rigon/sharelatex-full@sha256:4d318d7e1a00da2f32554be8d92c94a1519e23808356ec5a985f48a8a2b5e4d5"; # tag latest-shell-escape
+  # Held back, and left out of the weekly image updates (update.yml): from
+  # sha256:4d318d7e1a00 (2026-12) it refuses to start without
+  # OVERLEAF_INVITE_TOKEN_SECRET, and it is a big version jump. Back up Mongo first.
+  desu.images.overleaf = "rigon/sharelatex-full@sha256:7fadaaf023399671b0393db00753f4f0747c8da7c612c1c63dee423de0487fa9"; # tag latest-shell-escape
   # Overleaf's database and cache, pinned to the images running on desu
   # (`podman inspect`, 2026-12-09) so a pull can never move them under the data.
   desu.images.mongo = "docker.io/library/mongo@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208"; # tag 7.0

@@ -6,8 +6,9 @@ name: update
 #   which runs nix-update on them itself)
 #   - inputs flake.nix pins to a commit (strata, crane, fenix, nixpkgs-apps)
 #   - packages/invokeai's own flake.lock
-#   - container images pinned by digest (mongo, redis, overleaf, authentik)
-# Not tracked on purpose: Unity (VRChat pins it), Wayfire (patched locally),
+#   - container images pinned by digest (mongo, redis, authentik, bifrost)
+# Not tracked on purpose: Overleaf (upgraded by hand, see
+# hosts/desu/local.nix), Unity (VRChat pins it), Wayfire (patched locally),
 # nixpkgs-nextest (security pin), the self-built ttml/spar images.
 # One PR per item on a fixed branch, so a broken update never blocks the
 # others; a later run force-updates its branch/PR instead of opening a new one.
@@ -268,7 +269,7 @@ jobs:
             desktop before relying on it.
           labels: dependencies
 
-  # Container images pinned by digest. Mongo, Redis and Overleaf follow a fixed
+  # Container images pinned by digest. Mongo and Redis follow a fixed
   # tag (its patch releases); Authentik follows its newest stable release.
   images:
     runs-on: ubuntu-latest
@@ -276,7 +277,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [mongo, redis, overleaf, authentik, bifrost]
+        name: [mongo, redis, authentik, bifrost]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
