@@ -15,6 +15,19 @@ let
   domain = "git.desu.re";
   port = 3030;
   registryPort = 5000;
+  mirrorEnvironment = {
+    FORGEJO_API = "http://127.0.0.1:${toString port}/api/v1";
+    # The owner that is a user account; the others are organizations.
+    GITHUB_USER = "blockgameentity";
+    MIRROR_OWNERS = lib.concatStringsSep " " [
+      "blockgameentity"
+      "desu-re"
+      "ExamWatcher"
+      "O-Blocken"
+      "desu-renai"
+      "desicebreak"
+    ];
+  };
 in
 {
   services.forgejo = {
@@ -77,9 +90,10 @@ in
   '';
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ registryPort ];
 
-  # Pull mirrors of everything on GitHub: services/forgejo/github-mirror.sh
-  # creates the missing ones once a day and keeps their visibility equal to
-  # GitHub's; Forgejo then fetches each mirror every 8 hours by itself. The
+  # Everything on GitHub is here too: services/forgejo/github-mirror.sh creates what
+  # is missing once a day and keeps the visibility equal to GitHub's. Then
+  # github-sync.sh (below) keeps both sides the same whichever one was pushed to;
+  # archived repositories stay pull mirrors, fetched every 8 hours. The
   # owners are public names; the tokens live in /var/lib/secrets/github-mirror/
   # (root, 0700; see the script header for which files and scopes).
   systemd.services.github-mirror = {
@@ -87,17 +101,7 @@ in
     after = [ "forgejo.service" "network-online.target" ];
     wants = [ "network-online.target" ];
     requires = [ "forgejo.service" ];
-    environment = {
-      FORGEJO_API = "http://127.0.0.1:${toString port}/api/v1";
-      MIRROR_OWNERS = lib.concatStringsSep " " [
-        "blockgameentity"
-        "desu-re"
-        "ExamWatcher"
-        "O-Blocken"
-        "desu-renai"
-        "desicebreak"
-      ];
-    };
+    environment = mirrorEnvironment;
     serviceConfig = {
       Type = "oneshot";
       ExecStart = lib.getExe (pkgs.writeShellApplication {
@@ -120,6 +124,40 @@ in
       OnCalendar = "daily";
       RandomizedDelaySec = "1h";
       Persistent = true;
+    };
+  };
+
+  systemd.services.github-sync = {
+    description = "Synchronise the repositories on GitHub and Forgejo both ways";
+    after = [ "forgejo.service" "network-online.target" ];
+    wants = [ "network-online.target" ];
+    requires = [ "forgejo.service" ];
+    environment = mirrorEnvironment;
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = lib.getExe (pkgs.writeShellApplication {
+        name = "github-sync";
+        runtimeInputs = with pkgs; [ coreutils curl git git-lfs jq ];
+        text = builtins.readFile ../services/forgejo/github-sync.sh;
+      });
+      LoadCredential = "github-mirror:/var/lib/secrets/github-mirror";
+      DynamicUser = true;
+      StateDirectory = "github-sync";
+      StateDirectoryMode = "0700";
+      UMask = "0077";
+      TimeoutStartSec = "2h";
+      Nice = 10;
+      PrivateTmp = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      NoNewPrivileges = true;
+    };
+  };
+  systemd.timers.github-sync = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "5min";
+      OnUnitInactiveSec = "2min";
     };
   };
 }
