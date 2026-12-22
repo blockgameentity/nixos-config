@@ -15,5 +15,7 @@ New-Item $r -ItemType Directory -Force | Out-Null
 $jit = (Get-Content "$j\jit" -Raw).Trim()
 Remove-Item $j\* -Force
 for ($i = 0; $i -lt 60 -and -not (Resolve-DnsName github.com -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+# On PATH as on GitHub's image; ring, for one, compiles its ARM64 code with it.
+$env:Path += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\VC\Tools\Llvm\x64\bin"
 Set-Location $r
 & .\bin\Runner.Listener.exe run --jitconfig $jit
