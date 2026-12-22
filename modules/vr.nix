@@ -64,6 +64,7 @@
 
     MATCH_APP_IDS = {"vrchat.exe", "steam_app_438100"}
     MATCH_TITLES = {"VRChat"}
+    STARTUP_GRACE_SEC = 20.0
 
 
     def find_socket():
@@ -119,24 +120,34 @@
         return app_id in MATCH_APP_IDS or title in MATCH_TITLES
 
 
-    def minimize_once(sock_path, view, seen):
+    def minimize_view(sock_path, view, first_seen):
         if not is_vr_mirror(view):
             return
         vid = view.get("id")
-        if vid is None or vid in seen:
+        if vid is None:
             return
-        seen.add(vid)
-        if not view.get("minimized"):
-            try:
-                wf_call(sock_path, "wm-actions/set-minimized", {"id": vid, "state": True})
-            except OSError:
-                pass
+        now = time.monotonic()
+        if vid in first_seen and (now - first_seen[vid]) > STARTUP_GRACE_SEC:
+            return
+        first_seen.setdefault(vid, now)
+        if view.get("minimized") and not view.get("fullscreen"):
+            return
+        try:
+            if view.get("fullscreen"):
+                wf_call(sock_path, "wm-actions/set-fullscreen", {"id": vid, "state": False})
+            wf_call(sock_path, "wm-actions/set-minimized", {"id": vid, "state": True})
+            print(
+                f"vr-minimize-mirror: minimized view {vid} ({view.get('app-id')!r})",
+                flush=True,
+            )
+        except OSError as exc:
+            print(f"vr-minimize-mirror: ipc error: {exc}", file=sys.stderr, flush=True)
 
 
     def main():
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
-        seen = set()
+        first_seen = {}
 
         while True:
             sock_path = find_socket()
@@ -147,14 +158,21 @@
                 views = wf_call(sock_path, "window-rules/list-views")
                 if isinstance(views, list):
                     for view in views:
-                        minimize_once(sock_path, view, seen)
+                        minimize_view(sock_path, view, first_seen)
 
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as watch:
                     watch.connect(sock_path)
                     send_msg(
                         watch,
                         "window-rules/events/watch",
-                        {"events": ["view-mapped", "view-app-id-changed", "view-title-changed"]},
+                        {
+                            "events": [
+                                "view-mapped",
+                                "view-app-id-changed",
+                                "view-title-changed",
+                                "view-fullscreen",
+                            ]
+                        },
                     )
                     if recv_msg(watch) is None:
                         continue
@@ -162,8 +180,9 @@
                         ev = recv_msg(watch)
                         if ev is None:
                             break
-                        minimize_once(sock_path, ev.get("view"), seen)
-            except OSError:
+                        minimize_view(sock_path, ev.get("view"), first_seen)
+            except OSError as exc:
+                print(f"vr-minimize-mirror: reconnect after {exc}", file=sys.stderr, flush=True)
                 time.sleep(1.0)
 
 
