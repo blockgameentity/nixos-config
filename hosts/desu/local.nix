@@ -109,6 +109,22 @@
         memoryMiB = 8192;
         ttlSeconds = 7200;
       };
+      # Windows (docs/windows-ci.md), labels ci-<pool>-x64.
+      cheesetool-windows = {
+        repository = "blockgameentity/cheesetool";
+        tokenFile = "/var/lib/secrets/ci-cheesetool-token";
+        guest = "windows";
+        memoryMiB = 8192;
+      };
+      examwatcher-windows = {
+        priority = 0;
+        organization = "ExamWatcher";
+        runnerGroup = "Self-hosted CI";
+        tokenFile = "/var/lib/secrets/ci-examwatcher-token";
+        guest = "windows";
+        memoryMiB = 8192;
+        ttlSeconds = 14400;
+      };
       # ExamWatcher's private repositories (desktop's macOS CI), label
       # ci-examwatcher-macos-x64; private like the examwatcher pool.
       examwatcher-macos = {

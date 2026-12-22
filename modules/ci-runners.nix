@@ -28,15 +28,22 @@ let
   });
   allSlots = if cfg.pools == { } then legacySlots else slots;
   json = pkgs.formats.json { };
+  # The golden image a macOS or Windows pool clones (docs/macos-ci.md, docs/windows-ci.md).
+  goldenDisk = pool: "${cfg.${pool.guest}.imageDir}/disk.qcow2";
   runnerConfig = pool: json.generate "runner-${pool.name}.json" {
           inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds priority tap address;
           inherit (cfg) minimumFreeGiB cpuBudget memoryBudgetMiB;
           reservationMiB = reservation pool;
           onDemand = cfg.queueCredentials != null;
-          inherit (cfg) snapshots;
+          # A Windows guest cold-boots: only the Linux and macOS images have the restore protocol.
+          snapshots = cfg.snapshots && pool.guest != "windows";
           inherit (pool) guest;
-          qemuArgs = builtins.fromJSON (builtins.readFile (if pool.guest == "macos" then ../ci/qemu-macos.json else ../ci/qemu-linux.json));
-          image = if pool.guest == "macos" then "${cfg.macos.imageDir}/disk.qcow2" else cfg.image;
+          qemuArgs = builtins.fromJSON (builtins.readFile ../ci/qemu-${pool.guest}.json);
+          image = if pool.guest == "linux" then cfg.image else goldenDisk pool;
+          windows = if pool.guest != "windows" then null else {
+            runner = "${cfg.windows.runner}";
+            jobScript = "${../ci/windows/run.ps1}";
+          };
           macos = if pool.guest != "macos" then null else {
             ovmfCode = "${cfg.macos.imageDir}/OVMF_CODE.fd";
             ovmfVars = "${cfg.macos.imageDir}/vars.fd";
@@ -145,15 +152,16 @@ let
       runnerGroup = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Required named organization runner group; its repository and workflow policies are authorization boundaries."; };
       tokenFile = lib.mkOption { type = lib.types.str; description = "Host-only token scoped to this repository (repository Administration: write) or organization (organization Self-hosted runners: write)."; };
       guest = lib.mkOption {
-        type = lib.types.enum [ "linux" "macos" ];
+        type = lib.types.enum [ "linux" "macos" "windows" ];
         default = "linux";
         description = ''
           The guest each job boots. "linux": the NixOS image (ci/guest.nix). "macos": a
-          clone of the golden macOS image under macos.imageDir (docs/macos-ci.md); the
-          service waits until that image exists.
+          clone of the golden macOS image under macos.imageDir (docs/macos-ci.md).
+          "windows": a clone of the golden Windows image under windows.imageDir
+          (docs/windows-ci.md). The service waits until its golden image exists.
         '';
       };
-      labels = lib.mkOption { type = lib.types.listOf lib.types.str; default = if config.guest == "macos" then [ "self-hosted" "macOS" "X64" "ci-${name}-x64" ] else [ "self-hosted" "Linux" "X64" "ci-${name}-x64" ]; };
+      labels = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "self-hosted" { linux = "Linux"; macos = "macOS"; windows = "Windows"; }.${config.guest} "X64" "ci-${name}-x64" ]; };
       cpus = lib.mkOption { type = lib.types.ints.between 1 8; default = 4; };
       memoryMiB = lib.mkOption { type = lib.types.ints.between 1024 16384; default = 12288; };
       diskGiB = lib.mkOption { type = lib.types.ints.between 20 100; default = 80; };
@@ -202,6 +210,21 @@ in {
         and no older run is waiting (desmonika seats), so projects queued at once take
         turns at full width instead of oversubscribing the host. Null: no host limit.
       '';
+    };
+    windows = {
+      imageDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/var/lib/ci-windows/image";
+        description = "Holds the golden Windows image that Windows pools clone, disk.qcow2: readable by ci-vm, replaced only by a rename (docs/windows-ci.md).";
+      };
+      runner = lib.mkOption {
+        type = lib.types.path;
+        default = pkgs.fetchurl {
+          url = "https://github.com/actions/runner/releases/download/v2.339.0/actions-runner-win-x64-2.339.0.zip";
+          hash = "sha256-SeIkNJhbVa+6E+FzAb2ypn7uBD9VKPZfJhpufdor/e0=";
+        };
+        description = "The GitHub Actions runner a Windows job runs, sent on its job disk.";
+      };
     };
     macos = {
       imageDir = lib.mkOption {
@@ -265,7 +288,7 @@ in {
           SupplementaryGroups = [ "kvm" ];
           StateDirectory = "ci-snapshots";
           StateDirectoryMode = "0700";
-          ExecStart = "${lib.getExe pkgs.desmonika} snapshots ${lib.concatMapStringsSep " " (pool: toString (runnerConfig pool)) allSlots}";
+          ExecStart = "${lib.getExe pkgs.desmonika} snapshots ${lib.concatMapStringsSep " " (pool: toString (runnerConfig pool)) (lib.filter (pool: pool.guest != "windows") allSlots)}";
           TimeoutStartSec = "30min";
           PrivateNetwork = true;
           PrivateTmp = true;
@@ -331,9 +354,9 @@ in {
       bindsTo = [ "ci-network.service" ];
       after = [ "ci-network.service" "network-online.target" ];
       wants = [ "network-online.target" ];
-      # A macOS pool waits for its published golden image (docs/macos-ci.md).
-      unitConfig = lib.optionalAttrs (pool.guest == "macos") {
-        ConditionPathExists = "${cfg.macos.imageDir}/disk.qcow2";
+      # A macOS or Windows pool waits for its published golden image.
+      unitConfig = lib.optionalAttrs (pool.guest != "linux") {
+        ConditionPathExists = goldenDisk pool;
       };
       serviceConfig = {
         User = "ci-vm";
