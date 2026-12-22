@@ -174,6 +174,13 @@ in {
     pkgs.lighthouse-steamvr
   ];
 
+  # Keep Valve's Index internal USB hubs (28de:2613, 0424:2744) and Watchman
+  # dongles awake so waking trackers or polling USB never stalls on autosuspend.
+  services.udev.extraRules = ''
+    ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="28de", TEST=="power/control", ATTR{power/control}="on"
+    ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="0424", ATTR{idProduct}=="2744", TEST=="power/control", ATTR{power/control}="on"
+  '';
+
   # Also set at boot: a game reads these before it connects, so while they name
   # SteamVR it never reaches Monado's socket, and the links Monado makes at its
   # own start come too late.

@@ -47,6 +47,8 @@
     modesetting.enable = true;
     # Ada (4090) runs the open kernel modules.
     open = true;
+    # Keeps the GPU driver state resident across clock locks and VR sessions.
+    nvidiaPersistenced = true;
     # The 4090 is always the primary GPU, never a render-offload helper: the
     # iGPU (UHD 770) stays bound to i915 but nothing is routed to it. Both
     # PRIME modes are off on purpose - `offload` would make the dGPU on-demand

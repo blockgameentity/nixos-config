@@ -1,11 +1,13 @@
 # While VR runs (monado.service active): VR (Steam games, Monado, WayVR) gets
-# the P-cores at full speed, and every other user slice/scope plus system build
-# units are confined to the E-cores via cgroup v2 cpuset (instantaneous on fork,
-# no polling race). E-cores are frequency-capped to leave the 125 W package
-# budget for the P-cores, GPU clocks get a floor, VR memory is pinned against
-# swap, background slices get individual memory.high limits, THP switches to
-# madvise to stop kcompactd storms, and scx_bpfland is paused for BORE/EEVDF.
-# Everything is saved and restored when Monado stops. See docs/vr.md.
+# the P-cores at 4.5-5.6 GHz with deep C-states disabled (C1 only) and nvidia +
+# xhci_hcd IRQs pinned to dedicated P-cores; every other user slice/scope plus
+# system build units are confined to the E-cores via cgroup v2 cpuset
+# (instantaneous on fork, no polling race). E-cores are frequency-capped to
+# leave the 125 W package budget for the P-cores, GPU clocks get a floor, VR
+# memory is pinned against swap, background slices get individual memory.high
+# limits, THP switches to madvise to stop kcompactd storms, and scx_bpfland is
+# paused for BORE/EEVDF. Everything is saved and restored when Monado stops.
+# See docs/vr.md.
 #
 # Both need root and Monado is a user service, so:
 #   user   vr-performance.service follows monado.service and only starts/stops
@@ -39,10 +41,10 @@
   cpuList = cpus: lib.concatMap (part: let
     ends = map lib.toInt (lib.splitString "-" part);
   in lib.range (lib.head ends) (lib.last ends)) (lib.splitString "," cpus);
-  gameCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}/cpufreq") (cpuList cfg.gameCpus);
+  gameCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}") (cpuList cfg.gameCpus);
   buildCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}/cpufreq") (cpuList cfg.buildCpus);
   slowBuilds = cfg.buildCpus != null;
-  tuneCpus = cfg.gameCpus != null && cfg.gameCpuMaxMHz != null;
+  tuneCpus = cfg.gameCpus != null && (cfg.gameCpuMaxMHz != null || cfg.gameCpuMinMHz != null);
   gameRe = lib.concatStringsSep "|" (map lib.escapeRegex cfg.gameProcesses);
 
   script = pkgs.writeShellApplication {
@@ -229,14 +231,57 @@
         fi
       }
 
-      # cpu_speed PREFERENCE KHZ; "max" is the hardware's own limit.
+      # cpu_speed PREFERENCE MIN_KHZ MAX_KHZ; "min"/"max" use hardware limits.
+      # Write max before min when raising, and min before max when lowering, so
+      # the kernel never rejects min > max.
       cpu_speed() {
+        local pref=$1 min_arg=$2 max_arg=$3 dir freq_dir min_khz max_khz
         for dir in ${lib.escapeShellArgs (lib.optionals tuneCpus gameCpuDirs)}; do
-          khz=$2
-          [ "$khz" != max ] || khz=$(cat "$dir/cpuinfo_max_freq")
-          echo "$1" >"$dir/energy_performance_preference" || true
-          echo "$khz" >"$dir/scaling_max_freq" || true
+          freq_dir="$dir/cpufreq"
+          min_khz=$min_arg
+          max_khz=$max_arg
+          [ "$min_khz" != min ] || min_khz=$(cat "$freq_dir/cpuinfo_min_freq")
+          [ "$max_khz" != max ] || max_khz=$(cat "$freq_dir/cpuinfo_max_freq")
+          echo "$pref" >"$freq_dir/energy_performance_preference" || true
+          echo "$max_khz" >"$freq_dir/scaling_max_freq" 2>/dev/null || true
+          echo "$min_khz" >"$freq_dir/scaling_min_freq" 2>/dev/null || true
+          echo "$max_khz" >"$freq_dir/scaling_max_freq" 2>/dev/null || true
         done
+      }
+
+      # Disable deep cpuidle states (latency > 10 us: C2 127 us, C3 1048 us) on
+      # P-cores only, leaving C1 (1 us) active on P-cores and full sleep states
+      # on E-cores.
+      set_cstates() {
+        local mode=$1 dir state lat cur
+        if [ "$mode" = off ]; then
+          for dir in ${lib.escapeShellArgs (lib.optionals (cfg.gameCpus != null) gameCpuDirs)}; do
+            for state in "$dir"/cpuidle/state*; do
+              [ -w "$state/disable" ] && [ -r "$state/latency" ] || continue
+              lat=$(cat "$state/latency" 2>/dev/null || echo 0)
+              if [ "$lat" -gt 10 ]; then
+                cur=$(cat "$state/disable" 2>/dev/null || echo 0)
+                save_once "$RUNTIME_DIRECTORY/cstate-saved" "$state" "$cur"
+                echo 1 >"$state/disable" 2>/dev/null || true
+              fi
+            done
+          done
+        else
+          restore_file "$RUNTIME_DIRECTORY/cstate-saved" disable
+        fi
+      }
+
+      # Pin GPU (nvidia) and USB Lighthouse (xhci_hcd) interrupts to dedicated
+      # P-cores: by default nvidia IRQ 180 landed on E-core 18 (1.5-2.0 GHz,
+      # saturated by builds).
+      pin_irqs() {
+        local name=$1 cpu=$2 irq cur
+        while read -r irq; do
+          [ -n "$irq" ] && [ -w "/proc/irq/$irq/smp_affinity_list" ] || continue
+          cur=$(cat "/proc/irq/$irq/smp_affinity_list" 2>/dev/null || true)
+          save_once "$RUNTIME_DIRECTORY/irq-saved" "/proc/irq/$irq" "$cur"
+          echo "$cpu" >"/proc/irq/$irq/smp_affinity_list" 2>/dev/null || true
+        done < <(awk -v n="$name" '$NF ~ n { gsub(/:/, "", $1); print $1 }' /proc/interrupts)
       }
 
       # build_speed GOVERNOR PREFERENCE KHZ. The governor "performance" refuses
@@ -279,8 +324,19 @@
             build_speed powersave balance_power ${if cfg.buildCpuMaxMHz != null then toString (cfg.buildCpuMaxMHz * 1000) else "max"}
           ''}
           ${lib.optionalString tuneCpus ''
-            cat ${lib.head gameCpuDirs}/energy_performance_preference >"$RUNTIME_DIRECTORY/epp"
-            cpu_speed performance ${toString (cfg.gameCpuMaxMHz * 1000)}
+            cat ${lib.head gameCpuDirs}/cpufreq/energy_performance_preference >"$RUNTIME_DIRECTORY/epp"
+            cpu_speed performance \
+              ${if cfg.gameCpuMinMHz != null then toString (cfg.gameCpuMinMHz * 1000) else "min"} \
+              ${if cfg.gameCpuMaxMHz != null then toString (cfg.gameCpuMaxMHz * 1000) else "max"}
+          ''}
+          ${lib.optionalString (cfg.gameCpus != null) ''
+            set_cstates off
+          ''}
+          ${lib.optionalString (cfg.nvidiaIrqCpu != null) ''
+            pin_irqs '^nvidia$' ${toString cfg.nvidiaIrqCpu}
+          ''}
+          ${lib.optionalString (cfg.usbIrqCpu != null) ''
+            pin_irqs '^xhci_hcd$' ${toString cfg.usbIrqCpu}
           ''}
           ${lib.optionalString scx "scxctl stop || true"}
           if [ -w /sys/kernel/mm/transparent_hugepage/enabled ]; then
@@ -309,8 +365,12 @@
               "$(cat "$RUNTIME_DIRECTORY/build-epp" 2>/dev/null || echo balance_performance)" max
           ''}
           ${lib.optionalString tuneCpus ''
-            cpu_speed "$(cat "$RUNTIME_DIRECTORY/epp" 2>/dev/null || echo balance_performance)" max
+            cpu_speed "$(cat "$RUNTIME_DIRECTORY/epp" 2>/dev/null || echo balance_performance)" min max
           ''}
+          ${lib.optionalString (cfg.gameCpus != null) ''
+            set_cstates on
+          ''}
+          restore_file "$RUNTIME_DIRECTORY/irq-saved" smp_affinity_list
           ${lib.optionalString scx "scxctl restore || true"}
           if [ -r "$RUNTIME_DIRECTORY/thp-enabled" ] && [ -w /sys/kernel/mm/transparent_hugepage/enabled ]; then
             thp=$(cat "$RUNTIME_DIRECTORY/thp-enabled" 2>/dev/null || echo always)
@@ -348,7 +408,7 @@ in {
       type = lib.types.nullOr lib.types.ints.positive;
       # All cores share the board's 125 W PL1. At 2.7 GHz, 12 busy E-cores pull
       # ~45-55 W and force P-cores down to 4.37 GHz; capping them at 2.0 GHz
-      # cuts their dynamic power sharply so P-cores hold 5.4 GHz.
+      # cuts their dynamic power sharply so P-cores hold full turbo.
       default = 2000;
       description = "Clock ceiling (MHz) on buildCpus while VR runs; null leaves it uncapped.";
     };
@@ -387,16 +447,39 @@ in {
       description = "Process names whose cgroups are kept on gameCpus.";
     };
 
+    gameCpuMinMHz = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      # Prevents idle P-cores from dropping to 800 MHz between frames and
+      # paying HWP ramp latency on every thread wakeup.
+      default = 4500;
+      description = "Clock floor (MHz) on gameCpus while VR runs; null leaves it at hardware min.";
+    };
+
     gameCpuMaxMHz = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
       # With background work off the P-cores and E-cores capped at 2.0 GHz,
-      # VRChat's 2-4 active P-core threads fit cleanly inside the 125 W PL1 at
-      # 5.4 GHz (+8% single-thread clock over the old 5.0 GHz cap).
-      default = 5400;
+      # live P-core vrbench at loadavg 75.9 ran at 63-67 C; full 5.6 GHz turbo
+      # fits comfortably inside the 125 W PL1 for VRChat's 2-4 active P-cores.
+      default = 5600;
       description = ''
         Clock limit of gameCpus while VR runs, with the energy preference set to
-        performance; null leaves both alone.
+        performance; null leaves it at hardware max.
       '';
+    };
+
+    nvidiaIrqCpu = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.unsigned;
+      # Dedicated physical P-core 7 (cpu14) for RTX 4090 interrupts; default
+      # routing landed IRQ 180 on saturated 1.5-2.0 GHz E-core 18.
+      default = 14;
+      description = "P-core CPU number for nvidia IRQs while VR runs; null leaves routing alone.";
+    };
+
+    usbIrqCpu = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.unsigned;
+      # Separate physical P-core 6 (cpu12) for xhci_hcd (Index + Lighthouse dongles).
+      default = 12;
+      description = "P-core CPU number for xhci_hcd IRQs while VR runs; null leaves routing alone.";
     };
 
     gameMemory = lib.mkOption {
