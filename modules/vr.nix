@@ -27,6 +27,12 @@ in {
     forceDefaultRuntime = true;
   };
 
+  # With any VRR-capable monitor connected (the AW3425DW), even with VRR off, the
+  # NVIDIA driver shows headset frames at once instead of at the vblank: a
+  # horizontal tear line at a fixed height. Hiding VRR support restores vsync. It
+  # also means no VRR on the monitors. See docs/vr.md.
+  boot.kernelParams = [ "nvidia-modeset.conceal_vrr_caps=1" ];
+
   systemd.user.services.monado = {
     # SteamVR rewrites this file whenever it runs.
     preStart = ''

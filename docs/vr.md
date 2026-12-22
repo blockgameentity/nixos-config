@@ -62,6 +62,16 @@ have no relation to the vblank. Monado then follows its own echo and drifts up t
 5 ms off the real vblank, visible as heavy jitter (December 2026). Before trying
 it again, compare its times with the vblank events.
 
+## Horizontal tear line
+
+NVIDIA's driver ignores vsync (FIFO) on the headset while any connected monitor
+supports VRR, even if VRR is off. Frames are finished about 5 ms before the vblank, so the
+picture changes halfway down the panel. Measured on 620.85.02: 257 frames per
+second accepted on the 90 Hz headset with two swapchain images. No Vulkan or
+`__GL_*` setting helped. `nvidia-modeset.conceal_vrr_caps=1` hides VRR support;
+with it the same test stays at 90. It needs a reboot and turns VRR off for the
+monitors too.
+
 ## Tuning
 
 Monado takes the fastest mode by itself, so `XRT_COMPOSITOR_DESIRED_MODE` picks
