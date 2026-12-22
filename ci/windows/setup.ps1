@@ -23,9 +23,7 @@ try {
   }
   Say 'network up'
 
-  # A clone lives for one job: no updates, scans, sleep or prompts.
-  Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
-  Add-MpPreference -ExclusionPath 'C:\' -ErrorAction SilentlyContinue
+  # A clone lives for one job: no updates, indexing, sleep or prompts.
   foreach ($n in 'wuauserv', 'UsoSvc', 'WSearch', 'SysMain', 'DiagTrack') {
     if (Get-Service $n -ErrorAction SilentlyContinue) {
       Stop-Service $n -Force -ErrorAction SilentlyContinue
@@ -43,7 +41,9 @@ try {
   Set-LocalUser runner -PasswordNeverExpires $true
 
   Say 'installing the package manager and tools'
-  Invoke-Expression ((New-Object Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1')) | Out-Null
+  Invoke-WebRequest https://community.chocolatey.org/install.ps1 -OutFile "$env:TEMP\choco.ps1" -UseBasicParsing
+  if ((Get-AuthenticodeSignature "$env:TEMP\choco.ps1").Status -ne 'Valid') { throw 'the Chocolatey installer is not signed' }
+  & "$env:TEMP\choco.ps1" | Out-Null
   $choco = "$env:ProgramData\chocolatey\bin\choco.exe"
   foreach ($p in 'git', 'pwsh', '7zip', 'cmake', 'python', 'nodejs-lts') {
     Say "choco $p"
@@ -84,6 +84,10 @@ try {
   Set-ItemProperty $logon AutoAdminLogon 0
   Remove-ItemProperty $logon DefaultPassword -ErrorAction SilentlyContinue
   Remove-Item "$env:TEMP\*", C:\Windows\Temp\*, "$env:ProgramData\chocolatey\lib-bad" -Recurse -Force -ErrorAction SilentlyContinue
+  # Builds write thousands of small files, and a clone is thrown away after its job. On
+  # Windows Server, Defender is a feature that can be removed; it goes with the next boot.
+  Say 'removing the antivirus feature'
+  Uninstall-WindowsFeature Windows-Defender | Out-Null
   Say 'component cleanup'
   dism /online /cleanup-image /startcomponentcleanup /resetbase | Out-Null
   Optimize-Volume -DriveLetter C -ReTrim
