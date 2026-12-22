@@ -48,12 +48,16 @@
         ttlSeconds = 14400;
       };
       examwatcher = {
+        # First in the queue, ahead of every other project (owner, 2026-12-22).
+        priority = 0;
         extraSlots = 3;
         organization = "ExamWatcher";
         # Private repositories only; explicitly exclude any public repositories.
         runnerGroup = "Self-hosted CI";
         tokenFile = "/var/lib/secrets/ci-examwatcher-token";
         memoryMiB = 8192;
+        # The desktop release build allows itself 180 minutes; the default 1 h would retire it mid-job.
+        ttlSeconds = 14400;
       };
       cheesetool = {
         extraSlots = 3;
@@ -108,13 +112,14 @@
       # ExamWatcher's private repositories (desktop's macOS CI), label
       # ci-examwatcher-macos-x64; private like the examwatcher pool.
       examwatcher-macos = {
+        priority = 0;
         organization = "ExamWatcher";
         runnerGroup = "Self-hosted CI";
         tokenFile = "/var/lib/secrets/ci-examwatcher-token";
         guest = "macos";
         cpus = 6;
         memoryMiB = 8192;
-        ttlSeconds = 7200;
+        ttlSeconds = 14400;
       };
     } // builtins.listToAttrs (map (name: {
       # Two additional renai Linux pools. Named to sort after every other

@@ -14,6 +14,7 @@ let
   }) (poolList ++ burst);
   legacySlots = lib.optional (cfg.pools == { }) (cfg // {
     name = "legacy";
+    priority = 5;
     number = 1;
     tap = "ci-tap1";
     address = "10.203.1";
@@ -28,7 +29,7 @@ let
   allSlots = if cfg.pools == { } then legacySlots else slots;
   json = pkgs.formats.json { };
   runnerConfig = pool: json.generate "runner-${pool.name}.json" {
-          inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds tap address;
+          inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds priority tap address;
           inherit (cfg) minimumFreeGiB cpuBudget memoryBudgetMiB;
           reservationMiB = reservation pool;
           onDemand = cfg.queueCredentials != null;
@@ -118,6 +119,11 @@ let
         type = lib.types.ints.between 0 16;
         default = 0;
         description = "Additional on-demand controllers with this pool's exact permissions, labels and VM configuration.";
+      };
+      priority = lib.mkOption {
+        type = lib.types.ints.between 0 9;
+        default = 5;
+        description = "Place in the host's queue: 0 first, 9 last, the oldest run first within one priority. Never stops a running VM.";
       };
       allowedTcpPorts = lib.mkOption {
         type = lib.types.listOf lib.types.port;

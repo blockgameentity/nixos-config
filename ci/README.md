@@ -190,8 +190,8 @@ no repository polling. They are appended after the base controllers so that
 adding a replica leaves the base addresses unchanged.
 
 On desu all on-demand guests share 18 vCPUs and 36 GiB. Each reserves its
-configured RAM plus 1 GiB for QEMU, rounded up to 256 MiB. The oldest waiting
-job takes both reservations under the admission lock or releases both.
+configured RAM plus 1 GiB for QEMU, rounded up to 256 MiB. The waiting job
+of the pool with the lowest `priority` (ExamWatcher), and the oldest among equals, takes both reservations under the admission lock or releases both.
 Process exit releases the locks. Four 8 GiB guests or three 10 GiB guests fit.
 The budget is static and excludes production services and snapshot creation.
 Drain running guests before switching the network or controller generation.
