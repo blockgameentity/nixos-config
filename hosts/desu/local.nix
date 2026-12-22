@@ -191,6 +191,31 @@
         memoryMiB = 8192;
         ttlSeconds = 14400;
       };
+    } // {
+      # ExamWatcher/scap is public (other projects build on it), so the examwatcher pools
+      # refuse it. Same place in the queue as the rest of ExamWatcher. Named to sort last,
+      # as above.
+      y-scap = {
+        priority = 0;
+        extraSlots = 2;
+        repository = "ExamWatcher/scap";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-scap-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-scap-x64" ];
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+      y-scap-macos = {
+        priority = 0;
+        repository = "ExamWatcher/scap";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-scap-token";
+        guest = "macos";
+        labels = [ "self-hosted" "macOS" "X64" "ci-scap-macos-x64" ];
+        cpus = 6;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
     };
     # Reserve roughly 10 GiB of the 46 GiB host for production and the OS.
     # A busy repository can use spare seats without borrowing another token.
