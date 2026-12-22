@@ -24,6 +24,8 @@
     ../../modules/nix-cache-projects.nix
   ];
   networking.hostName = "worker";
+  # Always full CPU speed: power saving is for laptops only.
+  powerManagement.cpuFreqGovernor = "performance";
   desu.nixCacheClient.enable = true;
   desu.nixCache.projects.enable = true;
   # Pulls the deploy branch (modules/deploy.nix).

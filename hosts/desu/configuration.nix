@@ -29,6 +29,8 @@
     cheesetool.nixosModules.reseed
   ];
   networking.hostName = "desu";
+  # Always full CPU speed: power saving is for laptops only.
+  powerManagement.cpuFreqGovernor = "performance";
   desu.nixCacheClient.enable = true;
   # Pulls the deploy branch, and runs the gate that moves it (modules/deploy.nix).
   desu.deploy = {

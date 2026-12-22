@@ -1,6 +1,13 @@
-# While VR runs (monado.service active): Steam games stay on the P-cores and the
-# GPU gets a clock floor; builds can also be moved to the E-cores (off). All of
-# it is undone when Monado stops. See docs/vr.md.
+# While VR runs (monado.service active): Steam games stay on the P-cores, which
+# run at full speed, and builds, coding agents and the CI VM move to the E-cores.
+# The GPU gets a clock floor, the game's memory is kept out of swap, and the
+# kernel's own CPU scheduler replaces scx_bpfland. All of it is undone when
+# Monado stops. See docs/vr.md.
+#
+# Measured in VRChat (90 Hz, standing still, 2026-12-22): with ordinary
+# background work 68 -> 90 fps, nearly all of it from the P-cores' energy
+# preference: balance_performance left them at 3.7 GHz. With every CPU saturated
+# 20 -> 89 fps.
 #
 # Measured with a Unity-like 90 Hz frame loop while real builds loaded the
 # machine, 8 interleaved rounds, median missed frames: unrestricted 33%, held to
@@ -15,10 +22,10 @@
 # a logout or a lost stop request still ends it, and ExecStopPost restores even
 # if the script is killed. All settings are runtime only: a reboot clears them.
 #
-# Affinity, not cpu.weight: scx_bpfland (1.1.5) has no cgroup callbacks and
-# ignores cgroup weights. It does honour affinity, nice and SCHED_IDLE.
+# scx_bpfland (1.1.5) is paused: with many jobs held to the E-cores it stalled
+# tasks for 5 s until the kernel removed it. Without load both are equally fast.
 # Monado's compositor threads are SCHED_FIFO (cap_sys_nice wrapper), above
-# every sched_ext task, so they need no placement.
+# every ordinary task, so they need no placement.
 #
 # Anti-cheat: for the game this only sets CPU affinity from outside, what a task
 # manager does. Nothing is injected, traced, read or hidden, and no file changes.
@@ -33,6 +40,15 @@
   systemctl = "${config.systemd.package}/bin/systemctl";
   nvidia-smi = lib.getExe' config.hardware.nvidia.package.bin "nvidia-smi";
   unit = "vr-performance.service";
+  scx = config.services.scx-loader.enable;
+  # "0-15" -> [ 0 1 .. 15 ]
+  cpuList = cpus: lib.concatMap (part: let
+    ends = map lib.toInt (lib.splitString "-" part);
+  in lib.range (lib.head ends) (lib.last ends)) (lib.splitString "," cpus);
+  gameCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}/cpufreq") (cpuList cfg.gameCpus);
+  buildCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}/cpufreq") (cpuList cfg.buildCpus);
+  slowBuilds = cfg.buildCpus != null;
+  tuneCpus = cfg.gameCpus != null && cfg.gameCpuMaxMHz != null;
   # CPU list -> names of the processes whose trees are held to it.
   groups =
     lib.optional (cfg.buildCpus != null) { cpus = cfg.buildCpus; names = cfg.buildProcesses; }
@@ -41,7 +57,7 @@
 
   script = pkgs.writeShellApplication {
     name = "vr-performance";
-    runtimeInputs = [ pkgs.coreutils pkgs.procps pkgs.util-linux pkgs.gawk config.systemd.package ];
+    runtimeInputs = [ pkgs.coreutils pkgs.procps pkgs.util-linux pkgs.gawk pkgs.gnugrep pkgs.findutils config.systemd.package ] ++ lib.optional scx pkgs.scx-loader;
     text = ''
       all="0-$(($(nproc --all) - 1))"
 
@@ -54,6 +70,55 @@
               for (q = p; q in parent; q = parent[q])
                 if (q in hit) { print p; break }
           }'
+      }
+
+      user_cg=/sys/fs/cgroup/user.slice/user-$(id -u ${user}).slice
+      app_cg=$user_cg/user@$(id -u ${user}).service/app.slice
+
+      # Everything in the user's build slices and services.
+      cgroup_pids() {
+        for u in ${lib.escapeShellArgs cfg.buildUserUnits}; do
+          find "$app_cg/$u" -name cgroup.procs -exec cat {} + 2>/dev/null || true
+        done
+      }
+
+      # hold CPUS PID...: set the affinity of the processes that lack it.
+      hold() {
+        local cpus=$1
+        shift
+        [ $# -gt 0 ] || return 0
+        { awk -v c="$cpus" '/^Pid:/ { p = $2 } /^Cpus_allowed_list:/ && $2 != c { print p }' \
+            "''${@/%//status}" 2>/dev/null || true; } |
+          while read -r pid; do
+            taskset --all-tasks --pid --cpu-list "$cpus" "$pid" >/dev/null 2>&1 || true
+          done
+      }
+
+      # memory.low counts only as far as every parent grants it too.
+      protect_memory() {
+        for cg in /sys/fs/cgroup/user.slice "$user_cg" "''${app_cg%/app.slice}" "$app_cg" "$app_cg"/app-steam-app*.scope; do
+          if [ -e "$cg/memory.low" ]; then echo "$1" >"$cg/memory.low" || true; fi
+        done
+      }
+
+      # cpu_speed PREFERENCE KHZ; "max" is the hardware's own limit.
+      cpu_speed() {
+        for dir in ${lib.escapeShellArgs (lib.optionals tuneCpus gameCpuDirs)}; do
+          khz=$2
+          [ "$khz" != max ] || khz=$(cat "$dir/cpuinfo_max_freq")
+          echo "$1" >"$dir/energy_performance_preference" || true
+          echo "$khz" >"$dir/scaling_max_freq" || true
+        done
+      }
+
+      # build_speed GOVERNOR PREFERENCE. The governor "performance" refuses any
+      # other preference, so leave it first and return to it last.
+      build_speed() {
+        for dir in ${lib.escapeShellArgs (lib.optionals slowBuilds buildCpuDirs)}; do
+          echo powersave >"$dir/scaling_governor" || true
+          echo "$2" >"$dir/energy_performance_preference" || true
+          echo "$1" >"$dir/scaling_governor" || true
+        done
       }
 
       set_units() {
@@ -69,16 +134,29 @@
           ''}
           ${lib.optionalString (cfg.buildCpus != null) ''
             set_units ${cfg.buildCpus}
+            cat ${lib.head buildCpuDirs}/scaling_governor >"$RUNTIME_DIRECTORY/build-governor"
+            cat ${lib.head buildCpuDirs}/energy_performance_preference >"$RUNTIME_DIRECTORY/build-epp"
+            build_speed powersave balance_power
           ''}
+          ${lib.optionalString tuneCpus ''
+            cat ${lib.head gameCpuDirs}/energy_performance_preference >"$RUNTIME_DIRECTORY/epp"
+            cpu_speed performance ${toString (cfg.gameCpuMaxMHz * 1000)}
+          ''}
+          ${lib.optionalString scx "scxctl stop || true"}
           while pgrep -u ${user} -x monado-service >/dev/null; do
             # Again each round: a game or build can start at any time. New
             # children inherit the mask, so this mostly finds nothing to change.
             ${eachGroup (cpus: names: ''
-              for pid in $(tree_pids '${names}'); do
-                [ "$(awk '/^Cpus_allowed_list/ {print $2}' "/proc/$pid/status" 2>/dev/null)" = "${cpus}" ] ||
-                  taskset --all-tasks --pid --cpu-list ${cpus} "$pid" >/dev/null 2>&1 || true
-              done
+              mapfile -t pids < <(tree_pids '${names}')
+              hold ${cpus} "''${pids[@]/#//proc/}"
             '')}
+            ${lib.optionalString (cfg.buildCpus != null) ''
+              mapfile -t pids < <(cgroup_pids)
+              hold ${cfg.buildCpus} "''${pids[@]/#//proc/}"
+            ''}
+            ${lib.optionalString (cfg.gameMemory != null) ''
+              protect_memory ${cfg.gameMemory}
+            ''}
             sleep 3
           done
           ;;
@@ -88,7 +166,14 @@
           ''}
           ${lib.optionalString (cfg.buildCpus != null) ''
             set_units ""
+            build_speed "$(cat "$RUNTIME_DIRECTORY/build-governor" 2>/dev/null || echo powersave)" \
+              "$(cat "$RUNTIME_DIRECTORY/build-epp" 2>/dev/null || echo balance_performance)"
           ''}
+          ${lib.optionalString tuneCpus ''
+            cpu_speed "$(cat "$RUNTIME_DIRECTORY/epp" 2>/dev/null || echo balance_performance)" max
+          ''}
+          ${lib.optionalString scx "scxctl restore || true"}
+          ${lib.optionalString (cfg.gameMemory != null) "protect_memory 0"}
           # By mask, not by name: children and daemons (the sccache server) keep
           # the mask after the process that was matched is gone.
           ${eachGroup (cpus: _: ''
@@ -107,11 +192,12 @@ in {
   options.desu.vrPerformance = {
     buildCpus = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      # Off: with the game already on the P-cores, the further gain was within
-      # the noise, and builds lose about half their speed.
-      default = null;
-      example = "16-27";
-      description = "CPUs for builds while VR runs; null leaves them alone.";
+      default = "16-27";
+      description = ''
+        CPUs for builds while VR runs, set to save power: all cores share the
+        board's 125 W, and at full speed these slow the game's (4.7 instead of
+        5.0 GHz, 10.1 instead of 9.2 ms per VRChat frame). null leaves them alone.
+      '';
     };
 
     buildUnits = lib.mkOption {
@@ -123,12 +209,19 @@ in {
     buildProcesses = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       # sccache: its server, not cargo, is the parent of the compilers.
-      default = [ "cargo" "rustc" "sccache" "ninja" "make" "cmake" "cc1" "cc1plus" "clang" "ld" "mold" "rust-lld" ];
+      default = [ "claude" "codex" "cargo" "rustc" "sccache" "ninja" "make" "cmake" "cc1" "cc1plus" "clang" "ld" "mold" "rust-lld" ];
       description = ''
         Process names (as in /proc/PID/comm) of the user's builds; they and
         their children are held to buildCpus. By name because builds share
         app.slice with Steam and are scattered over terminal scopes.
       '';
+    };
+
+    buildUserUnits = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      # T3 Code's agents with all they start, and the Windows CI VM.
+      default = [ "app-t3code.slice" "ci-windows-build.service" "ci-windows-www.service" ];
+      description = "The user's units in app.slice held to buildCpus.";
     };
 
     gameCpus = lib.mkOption {
@@ -144,6 +237,24 @@ in {
       # daemons. The Steam client itself is not matched.
       default = [ "reaper" ];
       description = "Process names whose trees are held to gameCpus.";
+    };
+
+    gameCpuMaxMHz = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      # Unlimited (5.6 GHz) took 160-175 W; the board holds 125 W for longer than
+      # a minute, and then the clock drops anyway. 5.0 GHz fits and is steady.
+      default = 5000;
+      description = ''
+        Clock limit of gameCpus while VR runs, with the energy preference set to
+        performance; null leaves both alone.
+      '';
+    };
+
+    gameMemory = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      # Best effort, so it cannot cause an out-of-memory kill by itself.
+      default = "8G";
+      description = "Memory of Steam games kept from being swapped out; null for none.";
     };
 
     gpuMinClock = lib.mkOption {
@@ -166,12 +277,13 @@ in {
 
   config = {
     systemd.services.vr-performance = {
-      description = "CPU placement and a GPU clock floor while VR runs";
+      description = "CPU, GPU and memory settings while VR runs";
       # A switch during VR must not drop and re-apply the settings.
       restartIfChanged = false;
       serviceConfig = {
         ExecStart = "${lib.getExe script} run";
         ExecStopPost = "${lib.getExe script} restore";
+        RuntimeDirectory = "vr-performance";
         ProtectSystem = "strict";
         ProtectHome = true;
         PrivateTmp = true;

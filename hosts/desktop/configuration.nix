@@ -23,6 +23,8 @@
   ];
 
   networking.hostName = "desktop";
+  # Always full CPU speed: power saving is for laptops only.
+  powerManagement.cpuFreqGovernor = "performance";
   # Rootless podman, for scripts/publish-image.sh (builds the TTML and SPAR images and
   # pushes them to the private GHCR) and for the ExamWatcher `ew dev` stack. Not used
   # to run any system service on this machine.

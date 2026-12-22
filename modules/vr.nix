@@ -49,6 +49,9 @@ in {
       # 90 Hz (mode 0). Monado would take 144, which VRChat cannot hold and which
       # runs the headset hotter.
       XRT_COMPOSITOR_DESIRED_MODE = "0";
+      # Render resolution per axis (default 140): three times the pixels. VRChat is limited
+      # by the CPU, so the RTX 4090 has room for it.
+      XRT_COMPOSITOR_SCALE_PERCENTAGE = "240";
       # Start compositing 5 ms before the vblank. With the default 3, a GPU that has
       # clocked down finishes 8% of frames too late (0.4% with 5).
       U_PACING_COMP_MIN_TIME_MS = "5";

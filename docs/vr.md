@@ -86,6 +86,23 @@ The journal should say `Created pacer (non-feedback version aka "fake")`. The na
 only means that the driver reports nothing about shown frames; the pacer does run
 on the real vblank.
 
+90 Hz is the best mode for VRChat here. A frame that misses a refresh waits for the
+next one: at 144 Hz (6.9 ms) its 9-10 ms frames are shown after 13.9 ms, so it ran
+at 71-76 fps.
+
+`XRT_COMPOSITOR_SCALE_PERCENTAGE` is the render resolution per axis; upstream caps
+it at 200, our fork at 300. Average RTX 4090 load in a nearly empty world, all at
+about 87-90 fps:
+
+| scale | GPU | video memory |
+|---|---|---|
+| 140 (default) | 37% | 5.2 GB |
+| 200 | 60% | 6.5 GB |
+| 240 (ours) | 63% | 6.9 GB |
+| 280 | 80% | 8.1 GB |
+
+Leave room: the compositor needs the GPU at every refresh, and crowded worlds need more.
+
 ## Our xrizer
 
 [`packages/xrizer`](../packages/xrizer/default.nix) builds the `desu` branch of
@@ -96,10 +113,31 @@ session restarts. Its `main` branch is untouched upstream.
 ## While VR runs
 
 [`modules/vr-performance.nix`](../modules/vr-performance.nix) follows
-`monado.service`: Steam games are held to the P-cores (CPUs 0-15) and the GPU
-core clock gets a floor of 2235 MHz. Both are undone when Monado stops.
-`desu.vrPerformance.buildCpus = "16-27"` also holds builds (nix-daemon,
-sccache-dist, cargo and friends) to the E-cores, at about half their speed.
+`monado.service` and undoes everything when Monado stops:
+
+- Steam games are held to the P-cores (CPUs 0-15). Those get the energy
+  preference `performance` and a limit of 5.0 GHz.
+- Builds, coding agents and the Windows CI VM are held to the E-cores, which run
+  at about 2.7 GHz: all cores share 125 W, and fast E-cores slow the P-cores down.
+- Up to 8 GB of a game's memory is protected from being swapped out.
+- `scx_bpfland` is paused. With many jobs on the E-cores it stalled tasks for 5
+  seconds, and the kernel removed it.
+- The GPU core clock gets a floor of 2235 MHz.
+
+VRChat needs 9-12 ms of CPU time per frame and 90 Hz allows 11.1, so CPU speed
+decides. Measured standing still in one world (medians, background work varied):
+
+| | fps | missed frames |
+|---|---|---|
+| ordinary background work, before | 68 | 32% |
+| the same with these settings | 90 | 0.3% |
+| every CPU saturated, before | 20 | 98% |
+| the same with these settings | 89 | 0.5% |
+
+The energy preference does most of it: `balance_performance` left the P-cores at
+3.7 GHz. Without the 5.0 GHz limit the CPU takes 160-175 W, but the board sustains
+125 W. The limit can be raised from Linux, which gained nothing here; at
+253 W the CPU passed 95 °C within seconds.
 
 Check: `systemctl status vr-performance` and, with a game running,
 `grep Cpus_allowed_list /proc/$(pgrep -f 'VRChat\.exe' | head -1)/status`.
