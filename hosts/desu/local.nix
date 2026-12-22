@@ -30,6 +30,8 @@
     };
   };
   services.disposableRunners = {
+    # Room for the running guests; the golden images and the reseed node take most of the rest.
+    minimumFreeGiB = 100;
     # These pools are trust = "private" (the default): the controller refuses jobs if a
     # repository is public or an organization group allows public repositories. A
     # public repository gets its own trust = "public" pool instead (ci/README.md).
