@@ -141,11 +141,11 @@
     "desmonika": {
       "flake": false,
       "locked": {
-        "lastModified": 1797859463,
-        "narHash": "sha256-ZBsUHmfjlie/SiKb+z6bkvJeMEzMAJv70AgsnaMeoDk=",
+        "lastModified": 1797932120,
+        "narHash": "sha256-bdc82pn972b0EarZ9pRpiFuMCPNL6PYb1s3ZOzZBrro=",
         "owner": "blockgameentity",
         "repo": "desmonika",
-        "rev": "345aa29598cf5cd0f1ac07643588bf72bc56926c",
+        "rev": "cffc151d1ff9b8e9aae30ec9842631caa9ed67a8",
         "type": "github"
       },
       "original": {
