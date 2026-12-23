@@ -147,7 +147,7 @@ in
       systemd.timers.worker-backup = timer "*-*-* 02:15:00";
       systemd.services.worker-backup = {
         description = "Pull worker snapshot over Tailscale SSH into encrypted restic";
-        unitConfig.RequiresMountsFor = [ "/srv/bulk" ];
+        unitConfig.RequiresMountsFor = [ config.desu.backup.repository ];
         serviceConfig = base // {
           StateDirectory = "hub-worker-backup";
           StateDirectoryMode = "0700";
@@ -174,7 +174,7 @@ in
       systemd.timers.fleet-restore-test = timer "Sun *-*-* 05:30:00";
       systemd.services.fleet-restore-test = {
         description = "Verify real restic restores of PostgreSQL, Vaultwarden and worker";
-        unitConfig.RequiresMountsFor = [ "/srv/bulk" ];
+        unitConfig.RequiresMountsFor = [ config.desu.backup.repository ];
         serviceConfig = base // {
           RuntimeDirectory = "fleet-restore";
           RuntimeDirectoryMode = "0700";

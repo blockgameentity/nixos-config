@@ -124,8 +124,8 @@ flowchart TB
     snap --> restic["Encrypted restic"]
     dumps --> restic
     workerdata["Worker export"] --> restic
-    restic --> bulk["/srv/bulk · mergerfs"]
-    disks["Local disks"] --> bulk
+    restic --> repo["/srv/restic/desu · encrypted HDD pool"]
+    disks["Local disks"] --> bulk["/srv/bulk · mergerfs"]
     bulk -->|NFS over Tailscale| consumers["Workstations"]
     bulk -.->|cold files| crypt["rclone crypt"]
     crypt --> drive["Google Drive"]
@@ -273,7 +273,7 @@ Shared files are copied into each repository so local-only Actions policies work
 | Worker state | `desu` pulls a worker export over Tailscale SSH and stores it in restic. |
 | Bulk files | [mergerfs](modules/bulk.nix) presents local disks and [encrypted cloud branches](modules/bulk-cloud.nix) at `/srv/bulk`. The workstations mount the same path over NFS. |
 | Uploads | `/srv/zipline` is a separate Btrfs subvolume. Check upload coverage separately from database backups. |
-| Backup repository | `/srv/bulk/backups/desu` holds encrypted restic data. Tiering moves files, so a cloud branch alone does not guarantee a complete off-site copy. |
+| Backup repository | `/srv/restic/desu` holds the encrypted repository on `@restic`. It stays outside mergerfs and cloud tiering. |
 
 The [weekly restore drill](modules/fleet-recovery.nix) checks Vaultwarden, the worker archive, and a PostgreSQL restore in an isolated cluster. Review the latest result before relying on a backup. For disk work, compare [recovery procedures](docs/storage-recovery.md) with the [current mount configuration](hosts/desu/local.nix). Older storage plans describe different hardware.
 

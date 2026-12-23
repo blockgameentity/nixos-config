@@ -29,7 +29,7 @@ on bare metal, plus LUKS and Secure Boot/TPM2 (`desu.trustedBoot`) on both works
   `worker`, `wsl`), plus the preflight, storage, and hosting eval/unit tests.
 - **Maintenance & backups**: `modules/maintenance.nix` runs weekly store GC and store optimisation on
   every NixOS host via `modules/base.nix`. On `desu`, `modules/backup.nix` runs nightly encrypted
-  restic backups to `/srv/bulk/backups/desu` using read-only btrfs snapshots (for near-zero service
+  restic backups to `/srv/restic/desu` using read-only btrfs snapshots (for near-zero service
   downtime), nightly `pg_dumpall` dumps, and `--read-data-subset=5%` verification.
 - **Trusted boot**: `modules/trusted-boot.nix` (Secure Boot via `sbctl` + TPM2 LUKS unlock) is
   enabled on `desktop` and `laptop` (`hub trusted-boot`).

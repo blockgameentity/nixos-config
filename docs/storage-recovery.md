@@ -58,6 +58,9 @@ fallback uploads.
 
 RAID1 handles some single-device failures only. It does not protect against deletion, ransomware,
 controller corruption, catastrophic server loss, simultaneous disk failures or encryption-key loss.
-Encrypted Google Drive overflow is another primary storage location, not an independent backup
-unless written through an encrypted backup tool (`modules/backup.nix` runs nightly encrypted restic
-snapshots to `/srv/bulk/backups/desu`, which `desu.bulk` syncs to cloud storage).
+Encrypted Google Drive overflow is primary storage. The nightly encrypted Restic repository
+lives at `/srv/restic/desu` on the pool's `@restic` subvolume, outside cloud tiering and NFS.
+Keep a separate off-site backup. On recovery, unlock the pool and confirm that
+`findmnt /srv/restic` shows `@restic` before using `restic-desu snapshots` and
+`restic-desu check --read-data`. Automatic repository initialization is disabled.
+Restore the complete repository and its original password before restarting the timers.

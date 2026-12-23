@@ -223,16 +223,16 @@
     cpuBudget = 18;
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
-  # The sites' data (Authentik, Forgejo, Overleaf, PostgreSQL, ...) stays live
-  # on the NVMe; every night restic copies it, encrypted, into the pool
-  # (/srv/bulk/backups/desu), whose old files then move to the cloud: the
-  # Vault's second, off-site copy (docs/storage-plan.md). The key comes from
-  # `sudo bulk-cloud-setup`.
+  # Keep the whole repository on the encrypted pool, outside mergerfs,
+  # NFS and cloud tiering. Never initialize over a missing repository.
   desu.backup = {
     enable = true;
-    repository = "/srv/bulk/backups/desu";
+    repository = "/srv/restic/desu";
   };
-  systemd.services.restic-backups-desu.unitConfig.RequiresMountsFor = [ "/srv/bulk" ];
+  services.restic.backups.desu.initialize = lib.mkForce false;
+  systemd.services.restic-backups-desu.unitConfig.RequiresMountsFor = [
+    config.desu.backup.repository
+  ];
   # Identity first (Discord -> Authentik -> OIDC for Zipline). Until the
   # data disks are migrated, /srv/storage is a plain directory on the root NVMe;
   # move it to the pool and drop requireStoragePool = false once that exists.
@@ -296,6 +296,7 @@
     # The pool also carries Zipline (every upload, big ones included); grow it
     # with scripts/pool-add-drive.sh and an extraDevices line.
     mounts."/srv/zipline" = "@zipline";
+    mounts."/srv/restic" = "@restic";
     # Read only during the one-time NVMe migration. Keep for rollback.
     mounts."/srv/attic" = "@attic";
     hddDevice = "/dev/disk/by-id/ata-WDC_WD10EZEX-21WN4A0_WCC6Y6SZJYLR-part1";
