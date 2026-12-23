@@ -313,17 +313,14 @@
       "100.91.128.79"
       "100.97.84.3"
     ];
-    # Google Drive, encrypted, as the cold tier (modules/bulk-cloud.nix): old
-    # files from the HDDs move there when a disk passes 85%.
+    # Both encrypted branches stay accessible. Automatic moves are disabled
+    # so the optional subscription never becomes the only copy.
     cloud = {
       remotes = {
         gdrive20.rcPort = 5581;
         gdrive4.rcPort = 5582;
       };
-      tierFrom = [
-        "hdd"
-        "cold"
-      ];
+      tierFrom = [ ];
     };
   };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";

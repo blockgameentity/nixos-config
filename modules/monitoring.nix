@@ -412,6 +412,8 @@ in
     ];
     systemd.services.restic-backups-desu.serviceConfig.ExecStopPost =
       lib.mkAfter [ "-+${recordBackup "restic"}" ];
+    systemd.services.bulk-history.serviceConfig.ExecStopPost = [ "-+${recordBackup "bulk-history"}" ];
+    systemd.services.bulk-vault.serviceConfig.ExecStopPost = [ "-+${recordBackup "bulk-vault"}" ];
     systemd.services.worker-backup.serviceConfig.ExecStopPost = [ "-+${recordBackup "worker"}" ];
     systemd.services.fleet-restore-test.serviceConfig.ExecStopPost = [ "-+${recordBackup "restore"}" ];
     systemd.services.postgresqlBackup.serviceConfig.ExecStopPost =

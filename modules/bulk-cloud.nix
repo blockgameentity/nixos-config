@@ -251,7 +251,7 @@ in
           };
         };
       };
-    systemd.timers.hub-cloud-tier = {
+    systemd.timers.hub-cloud-tier = lib.mkIf (cfg.tierFrom != [ ]) {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = "*-*-* 01:00";

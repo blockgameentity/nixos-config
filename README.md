@@ -272,6 +272,7 @@ Shared files are copied into each repository so local-only Actions policies work
 | Service state | [Backup jobs](modules/backup.nix) quiesce selected writers, take Btrfs snapshots, and include consistent PostgreSQL and Vaultwarden dumps. |
 | Worker state | `desu` pulls a worker export over Tailscale SSH and stores it in restic. |
 | Bulk files | [mergerfs](modules/bulk.nix) presents local disks and [encrypted cloud branches](modules/bulk-cloud.nix) at `/srv/bulk`. The workstations mount the same path over NFS. |
+| File recovery | [Local Btrfs history and a separate encrypted Restic vault](docs/storage-recovery.md#bulk-file-recovery) protect local files. Automatic cloud moves are disabled. |
 | Uploads | `/srv/zipline` is a separate Btrfs subvolume. Check upload coverage separately from database backups. |
 | Backup repository | `/srv/restic/desu` holds the encrypted repository on `@restic`. It stays outside mergerfs and cloud tiering. |
 

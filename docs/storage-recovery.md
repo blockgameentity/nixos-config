@@ -64,3 +64,38 @@ Keep a separate off-site backup. On recovery, unlock the pool and confirm that
 `findmnt /srv/restic` shows `@restic` before using `restic-desu snapshots` and
 `restic-desu check --read-data`. Automatic repository initialization is disabled.
 Restore the complete repository and its original password before restarting the timers.
+
+## Bulk file recovery
+
+On desu, look under `/mnt/bulk/{cold,games,hdd}/.desu-history` as root. The
+read-only snapshots use UTC names. Copy the file to a staging directory and
+compare it before replacing anything. Hourly snapshots last one day, daily
+snapshots 91 days and monthly snapshots 366 days. They share space and failure
+risk with the original disk. Check free space after large changes.
+
+`bulk-vault.service` copies the server and worker Restic snapshots, then backs
+up the three local branches to a separate encrypted repository on the 5 TB
+account. It runs after boot and daily at 05:45, retries failures hourly and
+checks 1% of pack data per completed run. Look for each branch's latest
+snapshot before relying on coverage. A running initial upload can take days.
+The old cold-disk repository, local history and unchanged known damaged
+files are excluded. The bootstrap snapshot preserves metadata and salvage.
+Files stored only on cloud mounts are outside this job. Automatic moves are off.
+
+From a trusted root shell with Restic and rclone on PATH, use a private empty
+directory on a disk with enough free space for the selected files.
+
+```bash
+export RCLONE_CONFIG=/var/lib/secrets/rclone.conf
+export RESTIC_PASSWORD_FILE=/var/lib/secrets/restic-password
+export RESTIC_REPOSITORY=rclone:gdrive4-drive:desu-vault
+restic snapshots
+restic ls "$snapshot_id"
+restic restore "$snapshot_id" --include "$absolute_file_path" --target "$staging_dir" --verify
+```
+
+Keep the password and Drive recovery credentials separately on encrypted
+offline media. The service checks the repository ID in
+`/var/lib/secrets/bulk-vault.id`. Never initialize a replacement over an
+unavailable repository. No automatic cloud pruning is enabled. Check remaining
+quota with `rclone about gdrive4-drive:` and plan retention before it fills.

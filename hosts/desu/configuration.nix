@@ -13,6 +13,7 @@
     ../../modules/storage.nix
     ../../modules/bulk.nix
     ../../modules/bulk-cloud.nix
+    ../../modules/bulk-vault.nix
     ../../modules/hosting.nix
     ../../modules/nix-cache.nix
     ../../modules/nix-cache-client.nix
