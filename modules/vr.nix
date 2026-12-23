@@ -63,6 +63,7 @@
     import time
 
     MATCH_APP_IDS = {"vrchat.exe", "steam_app_438100"}
+    IGNORE_APP_IDS = {"start_protected_game.exe"}
     MATCH_TITLES = {"VRChat"}
     STARTUP_GRACE_SEC = 20.0
 
@@ -116,6 +117,8 @@
         if view.get("role") != "toplevel":
             return False
         app_id = (view.get("app-id") or "").lower()
+        if app_id in IGNORE_APP_IDS:
+            return False
         title = view.get("title") or ""
         return app_id in MATCH_APP_IDS or title in MATCH_TITLES
 
@@ -292,6 +295,9 @@ in {
       ExecStart = "${lib.getExe pkgs.wayvr} --openxr --wait --replace";
       Restart = "on-failure";
       RestartSec = 3;
+      # WayVR does not exit cleanly on SIGTERM while Monado tears down; cap
+      # stop wait so monado.service does not stall for systemd's 90 s default.
+      TimeoutStopSec = 5;
     };
   };
 
