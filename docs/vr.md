@@ -148,21 +148,26 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
 [`modules/vr-performance.nix`](../modules/vr-performance.nix) follows
 `monado.service` and undoes everything when Monado stops:
 
-- Steam games, Monado and WayVR are held to the P-cores (CPUs 0-15) with high
-  `cpu.weight`, energy preference `performance`, HWP dynamic boost enabled, and
-  the full 5.6 GHz ceiling. Idle P-cores stay free to enter deep C-states so
-  Intel's few-core 5.5-5.6 GHz turbo bins engage inside the 125 W PL1.
-- `nvidia` and `xhci_hcd` (Index + Watchman dongles) interrupts are pinned to
-  dedicated physical P-cores (CPUs 14 and 12), moving the GPU IRQ off saturated
-  E-cores (`nvidia` previously landed on E-core 18).
+- P-cores are partitioned cleanly: Steam games get physical P-cores 0-5
+  (CPUs 0-11, paired with `WINE_CPU_TOPOLOGY=6:0,2,4,6,8,10` so Wine uses only
+  one thread per physical core with zero SMT contention), while Monado, WayVR,
+  and the pinned `xhci_hcd` (CPU 12) and `nvidia` (CPU 14) interrupts get
+  physical P-cores 6-7 (CPUs 12-15) so Monado's `SCHED_FIFO` compositor threads
+  and GPU/USB IRQs never preempt VRChat's main loop. All P-cores run with
+  energy preference `performance`, HWP dynamic boost enabled, and the full
+  5.6 GHz ceiling; idle P-cores stay free to enter deep C-states inside the
+  125 W PL1.
 - Every other user slice/scope (agents, Steam/`steamwebhelper`, `victory.slice`,
   `icebreaklive.slice`, Electron, terminals, transient `run-*.scope`), the login
   `session-*.scope` (Wayfire, Firefox, Ghostty, ironbar; with higher `cpu.weight`
-  200 so WayVR desktop peeking stays responsive), and system build units (plus
-  `vr-performance.service` itself) are confined to the E-cores (CPUs 16-27) via
-  cgroup v2 `cpuset` (instantaneous on `fork()`, no polling escape window).
-  E-cores are capped at 1.1 GHz so the board's 125 W PL1 stays available for
-  VRChat's active P-cores.
+  200 so WayVR desktop peeking stays responsive), background `system.slice`
+  daemons (`nix-daemon`, `sccache-dist-server`, `attic-upload`, `tailscaled`,
+  `systemd-journal-upload`, Prometheus exporters, `hub-capacity`), and unbound
+  kernel workqueues (`/sys/devices/virtual/workqueue/cpumask`, keeping
+  `kcryptd`/`btrfs-endio`/`writeback` off P-cores) are confined to the E-cores
+  (CPUs 16-27) via cgroup v2 `cpuset` (instantaneous on `fork()`, no polling
+  escape window). E-cores are capped at 1.1 GHz so the board's 125 W PL1 stays
+  available for VRChat's active P-cores.
 - `vr-minimize-mirror.service` follows `monado.service` and automatically
   minimizes VRChat's 2D desktop mirror once via Wayfire IPC when it maps (VRChat
   ignores `-screen-width`/`-screen-height` and forces a fullscreen 2D mirror,
@@ -181,10 +186,11 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   seconds, and the kernel removed it.
 - The GPU core clock gets a floor of 2235 MHz (with `nvidiaPersistenced` enabled
   in [`modules/desktop.nix`](../modules/desktop.nix)), Steam's NVIDIA shader
-  cache is raised to 4 GB with cleanup disabled, `WINE_CPU_TOPOLOGY=8:0,2,4,6,8,10,12,14`
-  exposes only the 8 physical P-cores to Wine/Proton (cutting Unity `Job.Worker`
-  threads from ~24 to 7 and eliminating SMT sibling contention), and udev rules
-  disable USB autosuspend on the Valve Index internal hubs and Watchman dongles.
+  cache is raised to 4 GB with cleanup disabled, `WINE_CPU_TOPOLOGY=6:0,2,4,6,8,10`
+  exposes the 6 dedicated physical game P-cores to Wine/Proton (cutting Unity
+  `Job.Worker` threads from ~24 to 5 with zero SMT or Monado/IRQ contention),
+  and udev rules disable USB autosuspend on the Valve Index internal hubs and
+  Watchman dongles.
 
 VRChat is single-thread CPU-bound on Unity's main thread (~9-10 ms total CPU per
 frame vs ~4.5-5.0 ms RTX 4090 GPU at 240% scale), so P-core clock and isolation

@@ -43,10 +43,14 @@
   cpuList = cpus: lib.concatMap (part: let
     ends = map lib.toInt (lib.splitString "-" part);
   in lib.range (lib.head ends) (lib.last ends)) (lib.splitString "," cpus);
-  gameCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}") (cpuList cfg.gameCpus);
+  vrCpus = lib.unique (
+    lib.optionals (cfg.gameCpus != null) (cpuList cfg.gameCpus)
+    ++ lib.optionals (cfg.compositorCpus != null) (cpuList cfg.compositorCpus)
+  );
+  vrCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}") vrCpus;
   buildCpuDirs = map (n: "/sys/devices/system/cpu/cpu${toString n}/cpufreq") (cpuList cfg.buildCpus);
   slowBuilds = cfg.buildCpus != null;
-  tuneCpus = cfg.gameCpus != null && (cfg.gameCpuMaxMHz != null || cfg.gameCpuMinMHz != null);
+  tuneCpus = vrCpuDirs != [ ] && (cfg.gameCpuMaxMHz != null || cfg.gameCpuMinMHz != null);
   gameRe = lib.concatStringsSep "|" (map lib.escapeRegex cfg.gameProcesses);
 
   script = pkgs.writeShellApplication {
@@ -213,14 +217,14 @@
               ''}
               ;;
             monado.service)
-              ${lib.optionalString (cfg.gameCpus != null) ''
-                set_cpuset "$cg" ${cfg.gameCpus}
+              ${lib.optionalString (cfg.compositorCpus != null) ''
+                set_cpuset "$cg" ${cfg.compositorCpus}
                 set_weight "$cg" 1000
               ''}
               ;;
             wayvr.service)
-              ${lib.optionalString (cfg.gameCpus != null) ''
-                set_cpuset "$cg" ${cfg.gameCpus}
+              ${lib.optionalString (cfg.compositorCpus != null) ''
+                set_cpuset "$cg" ${cfg.compositorCpus}
                 set_weight "$cg" 500
               ''}
               ;;
@@ -286,7 +290,7 @@
       # the kernel never rejects min > max.
       cpu_speed() {
         local pref=$1 min_arg=$2 max_arg=$3 dir freq_dir min_khz max_khz
-        for dir in ${lib.escapeShellArgs (lib.optionals tuneCpus gameCpuDirs)}; do
+        for dir in ${lib.escapeShellArgs (lib.optionals tuneCpus vrCpuDirs)}; do
           freq_dir="$dir/cpufreq"
           min_khz=$min_arg
           max_khz=$max_arg
@@ -299,14 +303,14 @@
         done
       }
 
-      ${lib.optionalString (cfg.gameCpus != null && cfg.disableDeepCStates) ''
+      ${lib.optionalString (vrCpuDirs != [ ] && cfg.disableDeepCStates) ''
       # Optional: disable deep cpuidle states (latency > 10 us) on P-cores. Off
       # by default because keeping idle P-cores in C1 eats into the 125 W PL1
       # and blocks Intel's few-core 5.5-5.6 GHz turbo bins.
       set_cstates() {
         local mode=$1 dir state lat cur
         if [ "$mode" = off ]; then
-          for dir in ${lib.escapeShellArgs gameCpuDirs}; do
+          for dir in ${lib.escapeShellArgs vrCpuDirs}; do
             for state in "$dir"/cpuidle/state*; do
               [ -w "$state/disable" ] && [ -r "$state/latency" ] || continue
               lat=$(cat "$state/latency" 2>/dev/null || echo 0)
@@ -322,6 +326,30 @@
         fi
       }
       ''}
+
+      # Convert a Linux CPU list (e.g. "16-27") to a kernel hex cpumask
+      # (comma-separated 32-bit hex words, high word first) for workqueue/cpumask.
+      cpulist_to_mask() {
+        awk -v list="$1" 'BEGIN {
+          n = split(list, parts, ",")
+          max_w = 0
+          for (i = 1; i <= n; i++) {
+            if (split(parts[i], r, "-") == 2) { a = r[1] + 0; b = r[2] + 0 }
+            else { a = b = parts[i] + 0 }
+            for (c = a; c <= b; c++) {
+              w = int(c / 32)
+              if (w > max_w) max_w = w
+              word[w] += 2 ^ (c % 32)
+            }
+          }
+          out = ""
+          for (w = max_w; w >= 0; w--) {
+            if (w == max_w) out = sprintf("%x", word[w] + 0)
+            else out = out "," sprintf("%08x", word[w] + 0)
+          }
+          print out
+        }'
+      }
 
       # Pin GPU (nvidia) and USB Lighthouse (xhci_hcd) interrupts to dedicated
       # P-cores: by default nvidia IRQ 180 landed on E-core 18 (1.5-2.0 GHz,
@@ -374,9 +402,13 @@
             cat ${lib.head buildCpuDirs}/scaling_governor >"$RUNTIME_DIRECTORY/build-governor"
             cat ${lib.head buildCpuDirs}/energy_performance_preference >"$RUNTIME_DIRECTORY/build-epp"
             build_speed powersave balance_power ${if cfg.buildCpuMaxMHz != null then toString (cfg.buildCpuMaxMHz * 1000) else "max"}
+            if [ -w /sys/devices/virtual/workqueue/cpumask ]; then
+              cat /sys/devices/virtual/workqueue/cpumask >"$RUNTIME_DIRECTORY/wq-cpumask" 2>/dev/null || true
+              cpulist_to_mask ${cfg.buildCpus} >/sys/devices/virtual/workqueue/cpumask 2>/dev/null || true
+            fi
           ''}
           ${lib.optionalString tuneCpus ''
-            cat ${lib.head gameCpuDirs}/cpufreq/energy_performance_preference >"$RUNTIME_DIRECTORY/epp"
+            cat ${lib.head vrCpuDirs}/cpufreq/energy_performance_preference >"$RUNTIME_DIRECTORY/epp"
             cpu_speed performance \
               ${if cfg.gameCpuMinMHz != null then toString (cfg.gameCpuMinMHz * 1000) else "min"} \
               ${if cfg.gameCpuMaxMHz != null then toString (cfg.gameCpuMaxMHz * 1000) else "max"}
@@ -385,7 +417,7 @@
             cat /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost >"$RUNTIME_DIRECTORY/hwp-boost" 2>/dev/null || true
             echo 1 >/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
           fi
-          ${lib.optionalString (cfg.gameCpus != null && cfg.disableDeepCStates) ''
+          ${lib.optionalString (vrCpuDirs != [ ] && cfg.disableDeepCStates) ''
             set_cstates off
           ''}
           ${lib.optionalString (cfg.nvidiaIrqCpu != null) ''
@@ -417,6 +449,10 @@
           ''}
           ${lib.optionalString (cfg.buildCpus != null) ''
             set_units ""
+            if [ -r "$RUNTIME_DIRECTORY/wq-cpumask" ] && [ -w /sys/devices/virtual/workqueue/cpumask ]; then
+              wq=$(cat "$RUNTIME_DIRECTORY/wq-cpumask" 2>/dev/null || true)
+              [ -n "$wq" ] && echo "$wq" >/sys/devices/virtual/workqueue/cpumask 2>/dev/null || true
+            fi
             build_speed "$(cat "$RUNTIME_DIRECTORY/build-governor" 2>/dev/null || echo powersave)" \
               "$(cat "$RUNTIME_DIRECTORY/build-epp" 2>/dev/null || echo balance_performance)" max
           ''}
@@ -427,7 +463,7 @@
             hwp=$(cat "$RUNTIME_DIRECTORY/hwp-boost" 2>/dev/null || echo 0)
             [ -n "$hwp" ] && echo "$hwp" >/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
           fi
-          ${lib.optionalString (cfg.gameCpus != null && cfg.disableDeepCStates) ''
+          ${lib.optionalString (vrCpuDirs != [ ] && cfg.disableDeepCStates) ''
             set_cstates on
           ''}
           restore_file "$RUNTIME_DIRECTORY/irq-saved" smp_affinity_list
@@ -450,8 +486,9 @@ in {
       type = lib.types.nullOr lib.types.str;
       default = "16-27";
       description = ''
-        CPUs for all non-VR user slices/scopes and system build units while VR
-        runs, enforced via cgroup v2 cpuset. null leaves them alone.
+        CPUs for all non-VR user slices/scopes, system build/background units,
+        and unbound kernel workqueues while VR runs, enforced via cgroup v2
+        cpuset. null leaves them alone.
       '';
     };
 
@@ -467,7 +504,16 @@ in {
 
     buildUnits = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ "nix-daemon.service" "sccache-dist-server.service" ];
+      default = [
+        "nix-daemon.service"
+        "sccache-dist-server.service"
+        "attic-upload.service"
+        "tailscaled.service"
+        "systemd-journal-upload.service"
+        "prometheus-node-exporter.service"
+        "prometheus-smartctl-exporter.service"
+        "hub-capacity.service"
+      ];
       description = "System units held to buildCpus (the whole cgroup).";
     };
 
@@ -486,9 +532,20 @@ in {
 
     gameCpus = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      # i7-14700K: P-core threads 0-15, E-cores 16-27.
-      default = "0-15";
-      description = "CPUs for Steam games, Monado and WayVR while VR runs; null leaves them alone.";
+      # i7-14700K: physical P-cores 0-5 (threads 0-11) dedicated to Steam games,
+      # kept clear of Monado's SCHED_FIFO RT threads and nvidia/xhci_hcd IRQs
+      # on physical P-cores 6-7 (12-15). Paired with WINE_CPU_TOPOLOGY=6:0,2,4,6,8,10.
+      default = "0-11";
+      description = "CPUs for Steam games while VR runs; null leaves them alone.";
+    };
+
+    compositorCpus = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      # i7-14700K: physical P-cores 6-7 (threads 12-15) for Monado, WayVR, and
+      # the pinned xhci_hcd (cpu12) and nvidia (cpu14) IRQs. Moving Monado off
+      # VRChat's cores cut Unity CPU from 8.43 -> 8.28 ms and main preemptions.
+      default = "12-15";
+      description = "CPUs for Monado and WayVR while VR runs; null leaves them alone.";
     };
 
     gameProcesses = lib.mkOption {

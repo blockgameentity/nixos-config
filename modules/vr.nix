@@ -321,10 +321,12 @@ in {
       # VRChat worlds and avatars quickly evict NVIDIA's default 1 GB shader cache.
       export __GL_SHADER_DISK_CACHE_SIZE=4294967296
       export __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
-      # Expose only the 8 physical P-cores of the i7-14700K to Wine/Proton (no
-      # E-cores, no SMT sibling contention). Stops Unity from spawning ~24
-      # Job.Worker threads across 28 logical CPUs (drops to 7, -0.23 ms CPU).
-      export WINE_CPU_TOPOLOGY=8:0,2,4,6,8,10,12,14
+      # Expose only the 6 dedicated physical game P-cores of the i7-14700K to
+      # Wine/Proton (no E-cores, no SMT sibling contention, and completely off
+      # physical P-cores 6-7 where Monado RT threads + nvidia/xhci_hcd IRQs run).
+      # Matches vr-performance.nix gameCpus ("0-11") so Unity spawns 5 Job.Worker
+      # threads with zero oversubscription; overridable per game in Launch Options.
+      export WINE_CPU_TOPOLOGY="''${WINE_CPU_TOPOLOGY:-6:0,2,4,6,8,10}"
     '';
   };
 
