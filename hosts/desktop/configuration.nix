@@ -14,6 +14,7 @@
     ../../modules/wayfire.nix
     ../../modules/cachyos.nix
     ./cooling.nix
+    ../../modules/lights-off.nix
     ../../modules/btrfs.nix
     ../../modules/memory.nix
     ../../modules/bulk-client.nix

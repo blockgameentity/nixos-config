@@ -19,6 +19,7 @@
     ../../modules/nix-cache-client.nix
     ../../modules/monitoring.nix
     ../../modules/disks.nix
+    ../../modules/lights-off.nix
     ../../modules/vaultwarden.nix
     ../../modules/hub-setup.nix
     ../../modules/memory.nix
