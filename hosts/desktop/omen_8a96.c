@@ -127,14 +127,23 @@ static const struct hwmon_chip_info chip = { .ops = &ops, .info = channels };
 static ssize_t airflow_store(struct device *dev, struct device_attribute *attr,
 			     const char *buf, size_t count)
 {
+	static const u8 quiet[] = { 27, KEEP, KEEP, 24, 27, 27, 27 };
+	static const u8 medium[] = { 33, KEEP, KEEP, 31, 33, 33, 33 };
 	static const u8 base[] = { 40, KEEP, KEEP, 38, 40, 40, 40 };
+	static const u8 balanced[] = { 46, KEEP, KEEP, 44, 46, 46, 46 };
 	static const u8 load[] = { 55, KEEP, KEEP, 53, 56, 56, 56 };
 	static const u8 hot[] = { 60, KEEP, KEEP, 60, 65, 65, 65 };
 	const u8 *preset;
 	int ret;
 
-	if (sysfs_streq(buf, "base"))
+	if (sysfs_streq(buf, "quiet"))
+		preset = quiet;
+	else if (sysfs_streq(buf, "medium"))
+		preset = medium;
+	else if (sysfs_streq(buf, "base"))
 		preset = base;
+	else if (sysfs_streq(buf, "balanced"))
+		preset = balanced;
 	else if (sysfs_streq(buf, "load"))
 		preset = load;
 	else if (sysfs_streq(buf, "hot"))

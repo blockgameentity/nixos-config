@@ -47,33 +47,32 @@ class CoolingTests(unittest.TestCase):
         for _ in range(30):
             power, cool = power_step(power, cool, 12, power, 65, False, True)
         self.assertEqual(power, MID)
-        self.assertEqual(power_step(210, 0, 12, 210, 70, False, True)[0], MID)
-        self.assertEqual(power_step(210, 0, 17, 210, 70, False, True)[0], 210)
+        self.assertEqual(power_step(CEILING, 0, 12, CEILING, 70, False, True)[0], MID)
+        self.assertEqual(
+            power_step(CEILING, 0, 17, CEILING, 70, False, True)[0], CEILING
+        )
         self.assertEqual(power_step(MID, 1, 17, MID, 70, False, True)[0], MID)
 
     def test_drop_between_firmware_polls(self):
         # A brief 12-thread interval, recovery, then a thermal event.
-        samples = [
-            (0, 0, 0),
-            (0.2, 240, 0),
-            (0.4, 800, 0),
-            (0.6, 1360, 1),
-            (0.8, 1920, 1),
-            (1, 2480, 1),
+        samples = [(0, 0, 0)] + [
+            (i / 20, 60 + (i - 1) * 140, int(i >= 3)) for i in range(1, 21)
         ]
         with (
             patch.object(cpu_power, "HZ", 100),
-            patch.object(cpu_power.time, "sleep"),
+            patch.object(cpu_power.time, "sleep") as pause,
             patch.object(cpu_power, "activity", side_effect=samples),
-            patch.object(cpu_power, "read", side_effect=[210000000, 160000000]),
+            patch.object(cpu_power, "read", side_effect=[CEILING * 1000000, 160000000]),
             patch.object(cpu_power, "set_limit", side_effect=lambda _, w: w) as write,
         ):
             self.assertEqual(
-                cpu_power.guard_load(210, None, 0, 253, 10**9), (BASE, False)
+                cpu_power.guard_load(CEILING, None, 0, 253, 10**9), (BASE, False)
             )
             self.assertEqual(
                 [call.args[1] for call in write.call_args_list], [MID, BASE]
             )
+            self.assertEqual(pause.call_count, 20)
+            pause.assert_called_with(0.05)
 
     def test_fast_burst_across_energy_wrap(self):
         with (
@@ -87,17 +86,68 @@ class CoolingTests(unittest.TestCase):
             )
 
     def test_fan_hysteresis(self):
-        self.assertEqual(airflow_step("load", 5, 2, 120, 60, True), ("hot", 0))
-        self.assertEqual(airflow_step("base", 0, 20, 110, 53)[0], "load")
-        self.assertEqual(airflow_step("base", 0, 1, 60, 83)[0], "hot")
-        profile, quiet = "hot", 0
-        for expected in ["hot"] * 9 + ["load"] * 25 + ["base"]:
-            profile, quiet = airflow_step(profile, quiet, 2, 60, 52)
+        profile, quiet = "base", 0
+        for expected in ["base"] * 11 + ["quiet"]:
+            profile, quiet = airflow_step(profile, quiet, 85, 52, 52, False, 4)
             self.assertEqual(profile, expected)
+        self.assertEqual(airflow_step("base", 10, 170, 72, 74, False, 4), ("base", 0))
+        self.assertEqual(airflow_step("hot", 4, 125, 64, 65, True, 4), ("medium", 0))
+
+    def test_quiet_desktop_and_stable_vr(self):
+        self.assertEqual(airflow_step(None, 0, 80, 52, 55, False, 4)[0], "quiet")
+        for watts, temp, peak in [(80, 52, 55), (125, 65, 83), (130, 69, 71)]:
+            self.assertEqual(
+                airflow_step("medium", 0, watts, temp, peak, True, 4)[0], "medium"
+            )
+        self.assertEqual(airflow_step("quiet", 0, 165, 63, 65, False, 24)[0], "base")
+
+    def test_lightly_threaded_boost_in_vr(self):
+        # A main thread with a handful of helpers can use stock turbo even
+        # when its brief temperature spikes would previously make fans race.
+        for peak in (65, 75, 82):
+            self.assertEqual(cpu_power.turbo_step(253, 4, 140, peak, False), 253)
+            self.assertEqual(
+                airflow_step("medium", 0, 130, 68, peak, True, 4)[0], "medium"
+            )
+        self.assertEqual(cpu_power.turbo_step(195, 4, 95, 70, False), 253)
+        self.assertEqual(airflow_step("medium", 0, 160, 67, 69, True, 15)[0], "medium")
+        self.assertEqual(airflow_step("medium", 0, 160, 67, 69, True, 24)[0], "base")
+
+    def test_throttle_events_between_temperature_samples(self):
+        for events, expected in [(1, "medium"), (4, "balanced"), (5, "hot")]:
+            samples = [cpu_power.fan_temperature(65, i < events) for i in range(5)]
+            self.assertEqual(
+                airflow_step(
+                    "medium", 0, 120, sum(samples) / len(samples), 65, True, 4
+                )[0],
+                expected,
+            )
+        self.assertEqual(cpu_power.fan_temperature(88, True), 88)
+
+    def test_hot_overrides_both_modes(self):
+        for vr in (True, False):
+            for temp, peak, expected in [
+                (77, 78, "balanced"),
+                (80, 81, "load"),
+                (82, 83, "hot"),
+                (60, 87, "hot"),
+            ]:
+                self.assertEqual(
+                    airflow_step("quiet", 0, 120, temp, peak, vr, 4)[0], expected
+                )
 
     def test_each_tachometer_matters(self):
+        quiet = [900, 1600, 1600, 700, 800, 700]
+        medium = [1100, 2300, 2000, 1000, 1000, 1000]
+        self.assertTrue(airflow_ok("quiet", quiet))
+        self.assertFalse(airflow_ok("medium", quiet))
+        self.assertTrue(airflow_ok("medium", medium))
+        self.assertEqual(cpu_power.airflow_cap("quiet", "medium", medium), BASE)
+        self.assertEqual(cpu_power.airflow_cap("medium", "medium", medium), MID)
+        self.assertEqual(cpu_power.airflow_cap("medium", "base", medium), MID)
         idle = [1400, 2300, 2500, 1300, 1300, 1300]
         self.assertTrue(airflow_ok("base", idle))
+        self.assertEqual(cpu_power.airflow_cap("base", "base", idle), cpu_power.WARMUP)
         self.assertFalse(airflow_ok("load", idle))
         load = [2100, 3100, 3300, 1900, 1900, 1800]
         self.assertTrue(airflow_ok("load", load))
@@ -105,3 +155,36 @@ class CoolingTests(unittest.TestCase):
             stalled = load.copy()
             stalled[index] = 0
             self.assertFalse(airflow_ok("load", stalled))
+            self.assertEqual(cpu_power.airflow_cap("load", "load", stalled), BASE)
+
+    def test_pump_warmup_and_recovery(self):
+        for pump, expected in [
+            (0, BASE),
+            (1600, MID),
+            (2300, cpu_power.WARMUP),
+            (3100, CEILING),
+            (2300, cpu_power.WARMUP),
+        ]:
+            rpm = [1400, pump, 2500, 1300, 1300, 1300]
+            self.assertEqual(cpu_power.airflow_cap("base", "base", rpm), expected)
+
+    def test_sustained_power_after_thermal_reset(self):
+        step = cpu_power.recovery_step
+        # A burst at the stock limit does not affect the next parallel job.
+        self.assertEqual(step(CEILING, 0, 10, BASE, 84, True), (CEILING, 0))
+        for peak, throttled in [(74, True), (83, False)]:
+            cap, deadline = step(CEILING, 0, 10, CEILING, peak, throttled)
+            self.assertEqual((cap, deadline), (200, 130))
+            self.assertEqual(step(cap, deadline, 129, 200, 65, False), (200, 130))
+            self.assertEqual(step(cap, deadline, 130, 200, 65, False), (CEILING, 0))
+
+    def test_hot_workload_backs_off_from_actual_limit(self):
+        step = cpu_power.recovery_step
+        # A pump-limited job can trip at 200 W before reaching 208 W.
+        cap, deadline = step(CEILING, 0, 10, 200, 76, True)
+        self.assertEqual((cap, deadline), (190, 130))
+        for now, expected in [(40, 180), (70, 170), (100, MID)]:
+            cap, deadline = step(cap, deadline, now, cap, 83, False)
+            self.assertEqual((cap, deadline), (expected, now + 120))
+        self.assertEqual(step(cap, deadline, 210, BASE, 60, False), (MID, 220))
+        self.assertEqual(step(cap, deadline, 220, MID, 65, False), (CEILING, 0))
