@@ -2,8 +2,14 @@
 # the Mac (home/darwin.nix). Home Manager merges these keys into the existing
 # settings.json (mutableUserSettings) instead of replacing it, so whatever Zed
 # writes there itself - API keys, SSH hosts - stays local and out of this repo.
-{ ... }:
+{ config, lib, pkgs, ... }:
 let
+  # Where Zed unpacks the extensions it downloads, below the home directory.
+  zedExtensions =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      "Library/Application Support/Zed/extensions/installed"
+    else
+      ".local/share/zed/extensions/installed";
   p = import ../palette.nix;
   t = p.tokens;
   syntax = {
@@ -46,6 +52,13 @@ let
   };
 in
 {
+  # Blood is not in Zed's extension list, so programs.zed-editor.extensions
+  # cannot install it. Not on WSL (package = null, home/windows.nix): the Zed
+  # there is the Windows one, which does not read this folder.
+  home.file."${zedExtensions}/blood" = lib.mkIf (config.programs.zed-editor.package != null) {
+    source = pkgs.callPackage ../packages/zed-blood.nix { };
+  };
+
   programs.zed-editor = {
     enable = true;
     userSettings.theme = { mode = "dark"; dark = "Renai"; light = "Renai"; };

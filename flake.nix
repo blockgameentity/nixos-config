@@ -536,6 +536,14 @@
                 python3 -m unittest -v test_preflight test_public_secrets test_storage
                 touch $out
               '';
+          desktop-cooling-tests =
+            pkgs.runCommand "desktop-cooling-tests" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                cp ${./hosts/desktop/cpu_power.py} cpu_power.py
+                cp ${./hosts/desktop/test_cpu_power.py} test_cpu_power.py
+                python3 -B -m unittest -v test_cpu_power
+                touch $out
+              '';
           storage-benchmark-tests =
             pkgs.runCommand "storage-benchmark-tests"
               { nativeBuildInputs = [ pkgs.python3 ]; }

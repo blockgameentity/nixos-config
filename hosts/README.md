@@ -15,6 +15,8 @@ UEFI + btrfs subvolume layout - no `@docker`/`@lib` outside the server, LUKS on
 the laptop, a shared ESP with Windows on the desktop - so treat these files as
 reviewed config, not as raw generator output.
 
+See [desktop cooling](desktop/cooling.md) for OMEN fan control, CPU thermal limits and verification.
+
 ## Adding a host
 
 1. Install the machine with the plain NixOS ISO.
