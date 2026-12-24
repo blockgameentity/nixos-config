@@ -216,6 +216,31 @@
         memoryMiB = 8192;
         ttlSeconds = 7200;
       };
+    } // builtins.listToAttrs (map (name: {
+      # Mirrordweller (blockgameentity/mirrordweller, public) builds its nightly on pushes to
+      # `nightly`: AppImages, Windows, two APKs and, below, macOS and iOS. Two base controllers
+      # and a burst slot share ci-mirrordweller-x64. Named to sort last, as above.
+      inherit name;
+      value = {
+        extraSlots = if name == "z-mirrordweller-1" then 1 else 0;
+        repository = "blockgameentity/mirrordweller";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-mirrordweller-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-mirrordweller-x64" ];
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+    }) [ "z-mirrordweller-1" "z-mirrordweller-2" ]) // {
+      z-mirrordweller-macos = {
+        repository = "blockgameentity/mirrordweller";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-mirrordweller-token";
+        guest = "macos";
+        labels = [ "self-hosted" "macOS" "X64" "ci-mirrordweller-macos-x64" ];
+        cpus = 6;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
     };
     # Reserve roughly 10 GiB of the 46 GiB host for production and the OS.
     # A busy repository can use spare seats without borrowing another token.
