@@ -47,6 +47,100 @@
     '';
   };
 
+  # The Index microphone sends pure silence until the headset's DisplayPort audio
+  # has run, so feed that silence for as long as VR runs. PipeWire is bypassed: its
+  # profile for the graphics card has one output, and that is a monitor's.
+  vr-mic = pkgs.writeShellApplication {
+    name = "vr-mic";
+    runtimeInputs = [ pkgs.pipewire pkgs.alsa-utils pkgs.jq pkgs.gnugrep pkgs.gnused pkgs.coreutils ];
+    text = ''
+      # vr-mic vr|desktop: feed the headset and use its microphone, or go back to
+      # the microphone from before.
+      saved="''${XDG_STATE_HOME:-$HOME/.local/state}/vr-mic-previous"
+      key=default.configured.audio.source
+      index=alsa_input.usb-Valve_Corporation_Valve_VR_Radio
+
+      get_default() {
+        timeout 5 pw-metadata 0 "$key" | sed --quiet "s/.*key:'$key' value:'\(.*\)' type:.*/\1/p"
+      }
+      set_default() {
+        if [ -n "$1" ]; then
+          timeout 5 pw-metadata 0 "$key" "$1" Spa:String:JSON >/dev/null
+        else
+          timeout 5 pw-metadata --delete 0 "$key" >/dev/null
+        fi
+      }
+
+      use_index_mic() {
+        local mic previous
+        mic=$(timeout 5 pw-dump | jq --raw-output --arg index "$index" \
+          'first(.[].info?.props? | select(."media.class"? == "Audio/Source") | ."node.name" | select(startswith($index))) // empty') || return 1
+        [ -n "$mic" ] || return 1
+        previous=$(get_default) || return 1
+        # Already the Index after a crash: what was saved then is still right.
+        if [[ "$previous" != *"$index"* ]]; then
+          mkdir --parents "$(dirname "$saved")"
+          printf '%s' "$previous" >"$saved"
+        fi
+        set_default "$(jq --null-input --compact-output --arg name "$mic" '{name: $name}')" || return 1
+        echo "microphone: $mic"
+      }
+
+      # ALSA device of the headset, by the monitor name in its ELD ("Index HMD").
+      # The number changes with the connected monitors.
+      headset_output() {
+        local eld card device
+        eld=$(grep --files-with-matches --no-messages 'monitor_name.*Index HMD' /proc/asound/card*/eld* | head --lines=1) || return 0
+        card=''${eld#/proc/asound/card}
+        card=''${card%%/*}
+        for device in $(amixer --card "$card" controls | sed --quiet "s/.*name='ELD',device=\([0-9]*\).*/\1/p"); do
+          if amixer --card "$card" cget "iface=PCM,name=ELD,device=$device" | grep --quiet '0x49,0x6e,0x64,0x65,0x78,0x20,0x48,0x4d,0x44'; then
+            echo "hw:$card,$device"
+            return 0
+          fi
+        done
+      }
+
+      case "''${1:-}" in
+        vr) ;;
+        desktop)
+          [ -e "$saved" ] || exit 0
+          # Leave a microphone picked by hand during VR alone.
+          current=$(get_default)
+          if [[ "$current" == *"$index"* ]]; then set_default "$(cat "$saved")"; fi
+          rm "$saved"
+          exit 0
+          ;;
+        *) echo "usage: vr-mic vr|desktop" >&2; exit 2 ;;
+      esac
+
+      switched=
+      player=
+      playing=
+      trap '[ -z "$player" ] || kill "$player" 2>/dev/null || true' EXIT
+      trap 'exit 0' TERM INT
+      while true; do
+        if [ -z "$switched" ] && use_index_mic; then switched=1; fi
+        output=$(headset_output) || output=
+        if [ -n "$player" ] && { [ "$output" != "$playing" ] || ! kill -0 "$player" 2>/dev/null; }; then
+          kill "$player" 2>/dev/null || true
+          wait "$player" || true
+          player=
+        fi
+        if [ -z "$player" ] && [ -n "$output" ]; then
+          aplay --quiet --device="$output" --file-type=raw --format=S16_LE --rate=48000 --channels=2 \
+            --buffer-time=500000 /dev/zero &
+          player=$!
+          playing=$output
+          echo "feeding silence to $output"
+        fi
+        # In the background, so that SIGTERM is handled at once.
+        sleep 5 &
+        wait $! || true
+      done
+    '';
+  };
+
   # VRChat ignores Unity's -screen-width/-screen-height flags and forces a
   # fullscreen 2D desktop mirror, costing Wayfire ~47% of a P-core. Minimizing
   # the window via Wayfire IPC drops Wayfire to ~15% without stalling Wine's
@@ -282,6 +376,21 @@ in {
       ExecStart = "-${lib.getExe pkgs.lighthouse-steamvr} --state on";
       ExecStop = "-${lib.getExe pkgs.lighthouse-steamvr} --state standby";
       TimeoutStopSec = 60;
+    };
+  };
+
+  # Index microphone in VR, the previous one afterwards.
+  systemd.user.services.vr-mic = {
+    description = "Valve Index microphone while Monado runs";
+    wantedBy = [ "monado.service" ];
+    bindsTo = [ "monado.service" ];
+    after = [ "monado.service" "pipewire.service" "wireplumber.service" ];
+    serviceConfig = {
+      ExecStart = "${lib.getExe vr-mic} vr";
+      ExecStopPost = "${lib.getExe vr-mic} desktop";
+      Restart = "on-failure";
+      RestartSec = 3;
+      TimeoutStopSec = 15;
     };
   };
 

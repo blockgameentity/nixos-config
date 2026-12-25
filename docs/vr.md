@@ -25,6 +25,17 @@ base stations over Bluetooth (`vr-base-stations.service`, about 15 s). Thirty
 seconds after the last game is gone Monado exits, WayVR closes and the base
 stations go to standby. `systemctl --user stop monado` does it at once.
 
+## Microphone
+
+`vr-mic.service` follows Monado: the Index microphone becomes the default, and the
+one from before (the Scarlett) comes back when Monado stops. A microphone picked by
+hand during VR is left alone. Games with their own microphone setting ignore the
+default.
+
+The Index microphone sends pure silence until the headset's DisplayPort audio has
+run, so the service plays silence to it all the time. It holds that output, so the
+Index speakers cannot be used from PipeWire meanwhile; stop the service for that.
+
 ## Our Monado
 
 [`packages/monado`](../packages/monado/default.nix) builds the `desu` branch of
@@ -41,6 +52,10 @@ commits, rebased when we update. Its `main` branch is untouched upstream.
   `~/.config/monado/steamvr_lh_devices.tsv` and registers it at start even if it
   is off; it goes live when it wakes up. A new device needs one start with it on.
   Delete the file to forget devices that are gone.
+- Trackers never take a hand. Monado gives out the hands once, at start. A
+  tracker used to get the hand of a controller that was still off: both
+  controllers tracked, but one had no input until Monado restarted. Check
+  `In roles:` in the journal, `left` and `right` must both be Knuckles.
 - Idle with overlays: lets Monado count as idle while WayVR runs.
 - App pacing: a frame a little over 11.1 ms no longer drops the game to half
   rate, at the cost of 4-8 ms more latency. The time kept for compositing grows
