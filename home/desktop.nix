@@ -182,7 +182,7 @@ in
 
   home.packages = with pkgs; [
     alcomInUnityEnv
-    desu.vrcx-0 # VRChat companion; wraps the release AppImage (blockgameentity/pkgs)
+    desu.mirrordweller # VRChat companion, desktop only
     unityhub # with CJK fonts (above)
     cudaPackages.cudatoolkit # nvcc + CUDA libraries for local work
     # Comics, novels and anime (github.com/medium-gh/scancore), from source:

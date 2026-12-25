@@ -158,11 +158,16 @@ A tier is used only when the ones above it cannot install the app:
 | 2 | Microsoft Store via winget (`msstore`) | apps that were installed from the Store and should keep its updates (PowerShell, NanaZip, To Do), or that are only in the Store (NVIDIA App) | `msstore "9N..." { ... }` |
 | 3 | Scoop (`main`, `extras`, `versions`, `nerd-fonts`) | CLI and dev tools: portable, put on PATH as shims, no UAC prompt | `scoop "bucket/name"` |
 | 4 | Chocolatey | not used: everything installed today is covered by tiers 1-3, 5 or 6 | - |
-| 5 | pinned installer: a URL plus SHA-256, run silently | GitHub-only apps (VRChat tools, limusic, VRCX-0, Atlas) | `{ source = "direct"; url; sha256; args; elevated; }` |
-| 6 | manual | licensed installers behind a login (Maple, Affinity Photo 2, audio plugins), vendor hardware tools, apps with no upstream to pin | `manual "why" { ... }` |
+| 5 | pinned installer: a URL plus SHA-256, run silently | GitHub-only apps (VRChat tools, limusic, Atlas) | `{ source = "direct"; url; sha256; args; elevated; }` |
+| 6 | manual | source builds (Mirrordweller), licensed installers behind a login (Maple, Affinity Photo 2, audio plugins), vendor hardware tools | `manual "why" { ... }` |
 
 Manual apps are still declared. `apply` lists each one as installed or MISSING
 along with the reason, and the drift check counts them as expected.
+
+[Mirrordweller](https://github.com/blockgameentity/mirrordweller#building-from-source)
+has no Windows installer yet. With Rust and the Visual Studio C++ build tools
+installed, run `cargo install --locked --git https://github.com/blockgameentity/mirrordweller mirrordweller`.
+The inventory checks for `%USERPROFILE%\.cargo\bin\mirrordweller.exe`.
 
 Not declared, on purpose: runtimes, redistributables, drivers and SDK parts that
 other installers pull in; Windows' own apps; and Steam games (their Uninstall

@@ -3,7 +3,6 @@
 import os
 import socket
 import time
-from collections import deque
 from pathlib import Path
 
 BASE = 125
@@ -14,6 +13,7 @@ CEILING = 208
 # Reserve the last 8 W until the pump is fast and the CPU has recovered.
 WARMUP = 200
 RETRY_SECONDS = 120
+RETRY_COOL_SECONDS = 15
 # At 210 W, concentrating work onto ~12 threads reached TCC in under a second.
 # Keep a little hysteresis between entering and leaving the top power range.
 MID = 160
@@ -26,9 +26,6 @@ PL1 = RAPL / "constraint_0_power_limit_uw"
 PL2 = RAPL / "constraint_1_power_limit_uw"
 THROTTLES = Path("/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_count")
 HZ = os.sysconf("SC_CLK_TCK")
-# Owned by the system service that follows Monado. Merely checking this
-# directory never activates Monado or its socket.
-VR = Path("/run/vr-performance")
 
 
 def load_cap(busy):
@@ -67,10 +64,9 @@ def power_step(limit, cool, busy, watts, peak, throttled, fans_ok):
     return min(ceiling, limit + (15 if peak <= 70 else 5)), 0
 
 
-# Minimum verified RPM for exhaust, radiator and each intake, in speed order.
+# The pump is firmware controlled. Keep all five controllable fans at the
+# tested Base duty across normal loads, including idle and headset use.
 MIN_RPM = {
-    "quiet": (700, 1200, 600),
-    "medium": (900, 1600, 800),
     "base": (1200, 2200, 1100),
     "balanced": (1400, 2500, 1250),
     "load": (1700, 2800, 1500),
@@ -79,35 +75,42 @@ MIN_RPM = {
 PROFILES = tuple(MIN_RPM)
 
 
-def fan_temperature(peak, throttled):
-    # A throttle event means we hit the target between sensor reads. Count
-    # it in the average so repeated events raise airflow even if we missed
-    # the peaks. The power guard still acts on the first event.
-    return max(peak, TCC_TARGET) if throttled else peak
+class FanCurve:
+    # Each step requires sustained measured heat. A package throttle counter
+    # increment can represent a sub-millisecond spike, not a second at TCC.
+    # (entry temperature, hot seconds, exit temperature, cool seconds)
+    STEPS = ((78, 8, 73, 30), (80, 12, 75, 15), (82, 16, 77, 10))
 
+    def __init__(self):
+        self.level = 0
+        self.heat = [0.0] * len(self.STEPS)
+        self.cool = 0.0
+        self.last = None
 
-def airflow_step(profile, quiet, watts, temp, peak, vr, busy):
-    """Follow sustained heat. Power and hardware protection use raw samples."""
-    if peak >= 87 or temp >= 82:
-        desired = "hot"
-    elif temp >= 80:
-        desired = "load"
-    elif peak >= 85 or temp >= 77:
-        desired = "balanced"
-    elif temp >= 73 or watts >= 170 or (busy >= 18 and watts >= 155):
-        desired = "base"
-    elif vr or temp >= 60 or watts >= 110:
-        # Keep a steady airflow floor for the GPU throughout a headset session.
-        desired = "medium"
-    else:
-        desired = "quiet"
+    def step(self, now, peak):
+        # A delayed firmware poll must not count as a long hot or cool spell.
+        dt = min(now - self.last, 2.0) if self.last is not None else 0
+        self.last = now
+        requested = 0
+        for i, (start, duration, _, _) in enumerate(self.STEPS):
+            if peak >= start:
+                self.heat[i] = min(duration, self.heat[i] + dt)
+                if self.heat[i] >= duration:
+                    requested = i + 1
+            else:
+                self.heat[i] = max(0.0, self.heat[i] - 2 * dt)
 
-    if profile is None or PROFILES.index(desired) >= PROFILES.index(profile):
-        return desired, 0
-    # Release emergency speeds promptly. Hold the quieter tiers longer so
-    # intermittent desktop activity doesn't repeatedly change the fan pitch.
-    delay = 5 if profile in ("hot", "load") else 12
-    return (desired, 0) if quiet + 1 >= delay else (profile, quiet + 1)
+        if peak >= 87:
+            requested = len(self.STEPS)
+        if requested > self.level:
+            self.level, self.cool = requested, 0
+        elif self.level:
+            _, _, stop, duration = self.STEPS[self.level - 1]
+            self.cool = self.cool + dt if peak <= stop else 0
+            if self.cool >= duration:
+                self.level -= 1
+                self.cool = 0
+        return PROFILES[self.level]
 
 
 def airflow_ok(profile, rpm):
@@ -122,16 +125,12 @@ def airflow_ok(profile, rpm):
     )
 
 
-def airflow_cap(profile, desired, rpm):
-    """Use tachometers to authorize power, not just the requested preset."""
-    if (
-        profile in (None, "quiet")
-        or desired == "quiet"
-        or not airflow_ok("medium", rpm)
-    ):
+def airflow_cap(rpm):
+    """Require the normal airflow floor before spending extra power."""
+    if not airflow_ok("base", rpm):
         return BASE
     pump = rpm[1]
-    if desired == "medium" or not airflow_ok("base", rpm) or pump < 2000:
+    if pump < 2000:
         return MID
     return WARMUP if pump < 2800 else CEILING
 
@@ -143,6 +142,11 @@ def recovery_step(cap, retry_at, now, previous_limit, peak, throttled):
     if previous_limit > MID and (throttled or peak >= TCC_TARGET):
         cap = WARMUP if previous_limit > WARMUP else max(MID, previous_limit - 10)
         return cap, now + RETRY_SECONDS
+    # Expiry alone used to retry 208 W every two minutes on a hot build.
+    # Each trip to 125 W also cycled the firmware pump. Wait for the same
+    # temperature headroom we use for a fast power ramp before retrying.
+    if cap < CEILING and (peak > 70 or throttled):
+        retry_at = max(retry_at, now + RETRY_COOL_SECONDS)
     if now >= retry_at:
         return CEILING, 0
     return cap, retry_at
@@ -233,9 +237,8 @@ def main():
     notify.connect(os.environ["NOTIFY_SOCKET"].replace("@", "\0", 1))
     limit, cool = BASE, 0
     recovery, retry_at = CEILING, 0
-    profile, quiet, changed = None, 0, 0
-    recent_peaks = deque(maxlen=5)
-    recent_watts = deque(maxlen=5)
+    curve = FanCurve()
+    profile, changed = None, 0
     last, ticks, count = activity()
     energy = read(RAPL / "energy_uj")
     notify.send(b"READY=1")
@@ -268,24 +271,13 @@ def main():
         )
         if burst != turbo:
             turbo = set_limit(burst_marker, burst, PL2, TURBO)
-        recent_peaks.append(fan_temperature(peak, new_count != count))
-        recent_watts.append(watts)
-        vr = VR.is_dir()
-        desired, quiet = airflow_step(
-            profile,
-            quiet,
-            sum(recent_watts) / len(recent_watts),
-            sum(recent_peaks) / len(recent_peaks),
-            peak,
-            vr,
-            busy,
-        )
+        desired = curve.step(now, peak)
         rpm = [read(fans / f"fan{i}_input") for i in (1, 2, 4, 5, 6, 7)]
         fans_ok = airflow_ok(desired, rpm)
         recovery, retry_at = recovery_step(
             recovery, retry_at, now, previous_limit, peak, new_count != count
         )
-        cap = min(recovery, airflow_cap(profile, desired, rpm))
+        cap = min(recovery, airflow_cap(rpm)) if profile else BASE
         target, cool = power_step(
             limit,
             cool,
@@ -308,8 +300,6 @@ def main():
         )
         if not fans_ok:
             status += ", low pump or fan RPM"
-        if vr:
-            status += ", VR"
         notify.send(f"WATCHDOG=1\nSTATUS={status}".encode())
 
 

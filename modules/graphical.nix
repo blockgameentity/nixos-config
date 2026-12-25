@@ -5,7 +5,6 @@
   config,
   lib,
   pkgs,
-  yapfast,
   lectica,
   proton-rtsp-wayland-ge,
   ...
@@ -263,13 +262,9 @@
   systemd.services.nix-daemon.serviceConfig.Nice = 10;
 
   home-manager.users.${config.desu.primaryUser} = {
-    # Yapfast (native Discord client) comes from its own flake input, which home
-    # modules cannot see (no extraSpecialArgs), so its package is handed to
-    # home/yapfast-theme.nix, which installs it with the Renai theme chosen.
-    # Link the account with the QR code on first start.
     imports = [
       ../home/graphical.nix
-      (import ../home/yapfast-theme.nix yapfast.packages.${pkgs.stdenv.hostPlatform.system}.default)
+      ../home/icebreak-theme.nix
     ];
   };
 }

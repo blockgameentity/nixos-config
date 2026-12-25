@@ -1,14 +1,5 @@
-# Renai theme for Yapfast, generated from ../palette.nix and installed on every
-# Home Manager activation. Takes the Yapfast package because home modules can't
-# see flake inputs (see modules/graphical.nix).
-#
-# Yapfast only installs themes into its own content-addressed store
-# (~/.local/share/yapfast/themes) via `yapfast theme install FOLDER`, and pins
-# each theme id to the folder it came from. A Nix store path changes on every
-# edit, so the package is first copied to a fixed folder; reinstalling the same
-# files is a no-op. The theme is then chosen in layout.json, which Yapfast reads
-# at start-up: restart a running Yapfast to see it.
-yapfast:
+# Icebreak pins each theme ID to its source folder. Keep the path stable
+# across rebuilds, even when the palette changes.
 { config, lib, pkgs, ... }:
 let
   p = import ../palette.nix;
@@ -45,7 +36,7 @@ let
     };
     spacing.density = "roomy";
     variants.dark = {
-      # Void (near-black) supplies any colour a later Yapfast adds.
+      # Void (near-black) supplies any colour a later Icebreak adds.
       base = "void";
       colours = {
         # Grounds: the rail and chat sit on Renai's base, the sidebar and panels
@@ -89,7 +80,7 @@ let
         faint = p.borderStrong;
 
         # Accent and signals. Danger colours can't be set by a package: warnings
-        # and destructive actions always keep Yapfast's own red.
+        # and destructive actions always keep Icebreak's own red.
         accent = p.accent;
         accent-hover = "#ff6f88";
         accent-text = "#ff6f88";
@@ -102,38 +93,45 @@ let
     };
   };
 
-  themeDir = pkgs.writeTextDir "theme.json" (builtins.toJSON manifest);
-  yapfastBin = lib.getExe' yapfast "yapfast";
-  jq = lib.getExe pkgs.jq;
+  theme = (pkgs.formats.toml { }).generate "renai-theme.toml" manifest;
+  icebreak = pkgs.desu.icebreak;
+  python = pkgs.python3.withPackages (ps: [ ps.tomlkit ]);
+  selectTheme = pkgs.writeText "icebreak-select-theme.py" ''
+    import sys
+    from pathlib import Path
+    from tempfile import NamedTemporaryFile
+
+    import tomlkit
+
+    layout = Path(sys.argv[1])
+    prefs = tomlkit.parse(layout.read_text()) if layout.exists() else tomlkit.document()
+    theme = "installed:${id}"
+    if prefs.get("theme") != theme:
+        prefs["theme"] = theme
+        with NamedTemporaryFile("w", dir=layout.parent, delete=False) as tmp:
+            tmp.write(tomlkit.dumps(prefs))
+        Path(tmp.name).replace(layout)
+  '';
 in
 {
-  home.packages = [ yapfast ];
+  home.packages = [ icebreak ];
 
-  home.activation.yapfastRenaiTheme = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    src=${themeDir}
-    dest="${config.xdg.dataHome}/yapfast-themes/renai"
-    data="${config.xdg.dataHome}/yapfast"
-    if ! ${pkgs.diffutils}/bin/diff -rq "$src" "$dest" >/dev/null 2>&1; then
-      run rm -rf "$dest"
-      run mkdir -p "$dest"
-      run cp -r --no-preserve=mode "$src"/. "$dest"/
+  home.activation.icebreakRenaiTheme = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    dest="${config.xdg.dataHome}/icebreak-themes/renai"
+    data="${config.xdg.dataHome}/icebreak"
+    # Leave first-launch migration to Icebreak. Creating the new data directory
+    # here would hide an existing account on a machine that hasn't upgraded yet.
+    if [ ! -e "$data" ] && [ -d "${config.xdg.dataHome}/yapfast" ]; then
+      data="${config.xdg.dataHome}/yapfast"
     fi
-    run ${yapfastBin} theme install "$dest" \
-      || warnEcho "Yapfast: installing the Renai theme failed"
-
-    # Choose it, keeping whatever else layout.json holds.
-    layout="$data/layout.json"
-    want="installed:${id}"
-    if [ ! -e "$layout" ]; then
-      run mkdir -p "$data"
-      if [ -z "''${DRY_RUN:-}" ]; then
-        printf '{"theme": "%s"}\n' "$want" > "$layout"
-      fi
-    elif [ "$(${jq} -r '.theme // empty' "$layout")" != "$want" ]; then
-      if [ -z "''${DRY_RUN:-}" ]; then
-        ${jq} --arg t "$want" '.theme = $t' "$layout" > "$layout.hm-tmp" \
-          && mv "$layout.hm-tmp" "$layout"
-      fi
+    if ! ${pkgs.diffutils}/bin/cmp -s ${theme} "$dest/theme.toml"; then
+      run ${pkgs.coreutils}/bin/install -Dm644 ${theme} "$dest/theme.toml"
+    fi
+    if run ${lib.getExe' icebreak "icebreak"} theme install "$dest" --data-dir "$data"; then
+      run ${python}/bin/python3 ${selectTheme} "$data/layout.toml" \
+        || warnEcho "Icebreak: selecting the Renai theme failed"
+    else
+      warnEcho "Icebreak: installing the Renai theme failed"
     fi
   '';
 }

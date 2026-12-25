@@ -28,18 +28,27 @@ fan polls. It drops to at most 160 W below 16 busy CPUs and to 125 W below
 
 At 80°C the controller cuts power. At 83°C, after a thermal event, on loss of
 airflow or when parallel work ends, it releases the extra power. A thermal
-reset from above 200 W limits the next ramp to 200 W for two minutes. If
-the reset happens between 161 and 200 W, the next ramp stops 10 W below
-that limit, down to a minimum ceiling of 160 W. This avoids repeatedly
-climbing back to the same power and dropping to 125 W every 35 seconds
-on a hot workload. Short turbo is independent of this recovery period.
+reset from above 200 W limits the next ramp to 200 W for at least two
+minutes. If the reset happens between 161 and 200 W, the next ramp stops
+10 W below that limit, down to a minimum ceiling of 160 W. Retrying also
+requires 15 seconds at or below 70°C without a new thermal event. Retrying
+on a timer alone repeatedly took a busy build from 200 W to 208 W and back
+to 125 W. The firmware pump then fell from 3,100 to 2,300 RPM and spun up
+again. Short turbo is independent of this recovery period.
 The hardware thermal target remains active independently. The supervisor
 also restores both power limits if the controller exits or misses its watchdog.
 
-## Fan settings
+## Steady fan speed
+
+The controller uses **Base** for normal desktop work, VR and parallel builds.
+The radiator stays near 2,500 RPM, the three intakes near 1,300 RPM and the
+exhaust near 1,400–1,500 RPM. This trades the lowest idle noise for a steady
+pitch. The pump remains firmware-controlled and can change speed independently.
 
 The board-specific driver accepts only the presets below. Percentages are fan
-duty commands. RPM varies by channel. The pump remains firmware-controlled.
+duty commands. Quiet and Medium remain available in the driver for testing.
+The automatic policy starts at Base and verifies that airflow before raising
+the sustained power limit.
 
 | Preset | Radiator | Each intake | Exhaust | Measured RPM, radiator / intake / exhaust |
 | --- | ---: | ---: | ---: | --- |
@@ -50,22 +59,28 @@ duty commands. RPM varies by channel. The pump remains firmware-controlled.
 | Load | 53% | 56% | 55% | 3,300 / 1,800–1,900 / 2,100 |
 | Hot | 60% | 65% | 60% | 3,600 / 2,100–2,200 / 2,300 |
 
-Fans follow a rolling average of the last five temperature and power samples.
-When the CPU reports a thermal event between reads, that sample counts as
-at least 83°C in the average. This lets repeated events raise airflow without
-sending the fans to maximum on every short burst. The controller still uses
-individual samples and events for power protection. Sustained
-heat steps up airflow at 60, 73, 77, 80 and 82°C. A single reading at 85°C
-requests at least Balanced and 87°C requests Hot immediately. Power demand
-can also raise fan speed before the CPU heats up. Cooldown takes five samples
-from Load or Hot and twelve from lower speeds. Measured fan speeds must reach
-Medium before PL1 rises and Base before PL1 can exceed 160 W.
+CPU use, package power and missed temperature spikes can change the power
+limits without changing fan speed. The previous five-sample average treated
+each interval containing a throttle event as at least 83°C. That could lead
+to a fan surge after the cores had already cooled. A few busy P-cores can
+also run hot while overall CPU use is low.
 
-The existing system `vr-performance.service` owns `/run/vr-performance`
-while Monado runs. The controller checks that directory without starting
-anything. Medium is the minimum during VR to keep air moving past the GPU
-and avoid repeated speed changes. The P-core frequency ceiling stays at
-5.6 GHz. The [VR performance settings](../../modules/vr-performance.nix)
+Only sustained *measured* heat raises normal fan speed. An emergency
+reading of 87°C or higher still requests Hot immediately. The independent
+83°C hardware target and the power cuts above do not wait for fan timers.
+
+| Step up to | At or above | Hot time | Step down one level at or below | Continuous cool time |
+| --- | ---: | ---: | ---: | ---: |
+| Balanced | 78°C | 8 s | 73°C | 30 s |
+| Load | 80°C | 12 s | 75°C | 15 s |
+| Hot | 82°C | 16 s | 77°C | 10 s |
+
+Each threshold has an independent timer. Below the threshold the timer
+loses two seconds per second. A single delayed sensor read contributes at
+most two seconds. Cooling down always takes one step at a time.
+
+The P-core frequency ceiling stays at 5.6 GHz.
+The [VR performance settings](../../modules/vr-performance.nix)
 still reserve separate P-cores for the game and compositor, enable HWP
 dynamic boost and limit background E-cores to 1.1 GHz. This leaves package
 power available for VRChat's main thread. The actual clock depends on the
@@ -90,7 +105,22 @@ To stop adaptive power and leave the base fan preset active, run
 the policy. The controller does not attempt to stop fans or release them
 using undocumented zero-duty commands.
 
-## Quieter presets on this desktop
+## Measurements on this desktop
+
+During mixed work the old controller took the radiator from 2,000 to
+2,900 RPM and back down within one minute. It requested Balanced around
+five busy logical CPUs, and the radiator was still at 2,900 RPM when the
+controller reported 58°C. Replaying those temperature readings through the
+steady controller kept Base throughout.
+
+After the switch, the radiator reached 2,500 RPM in four seconds. All 373
+readings over the next six minutes showed 2,500 RPM as CPU activity ranged
+from about 13% to full load. The exhaust stayed at 1,400–1,500 RPM and all
+three intakes at 1,200–1,300 RPM. The pump varied from 2,300 to 3,200 RPM.
+Brief thermal events still triggered the power guard. This was live desktop
+and build activity, without a headset session or an acoustic measurement.
+
+### Fixed-power tests
 
 The CPU-only tests used zlib workers pinned to logical CPUs. Other builds
 shared the machine. To reduce the effect of scheduling, the comparison sums
@@ -111,15 +141,14 @@ pressure.
 
 These fixed-power runs used all 28 logical CPUs. The table shows the mean
 temperature over the settled portion of each run and throughput over the
-whole run. The controller uses Medium at a steady 125 W to keep some cooling
-headroom. It reserves Quiet for lighter use.
+whole run. These figures describe individual presets tested during tuning.
 
 The final two series compared Base at 208 W with Load at 210 W. Base
 averaged 0.6% lower throughput and peaked at 77°C. Medium at 208 W reached
-80°C, so the controller requires Base airflow above 160 W. The pump varied
-between runs. In earlier comparisons, 200–205 W cost about 1.6% relative to
-210 W. A single 207 W run was close, so 208 W is the lowest setting with
-repeat results within about 1% of the previous performance.
+80°C. The pump varied between runs. In earlier comparisons, 200–205 W
+cost about 1.6% relative to 210 W. A single 207 W run was close, so 208 W
+is the lowest setting with repeat results within about 1% of the previous
+performance.
 
 With one worker pinned to CPU 4 and unrelated builds keeping both core
 groups over 98% busy, CPU 4 averaged 3.92 GHz at 115 W and 4.06 GHz at

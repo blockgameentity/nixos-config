@@ -75,18 +75,16 @@
       url = "github:blockgameentity/cheesetool?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Yapfast: native Discord client (Rust), for the workstations. No `follows`:
-    # its flake pins its own nixpkgs and Rust toolchain (rust-toolchain.toml via
-    # rust-overlay), and building it against unstable is untested upstream.
-    # Compiled from source; there is no binary cache for it.
-    yapfast.url = "github:yapfast/yapfast";
+    # Keep each app's own nixpkgs and Rust toolchain to match its upstream build.
+    icebreak.url = "github:desicebreak/icebreak";
+    mirrordweller.url = "github:blockgameentity/mirrordweller";
     # GTK4 file manager used by both Wayfire workstations.
     strata = {
       url = "github:lgse/strata/bdd56a345c6bf255aa4078e33f67106e7b21994d"; # v1.5.0
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
-    # The packages maintained outside nixpkgs (alcom, ame, hub, limusic, vrcx-0,
+    # The packages maintained outside nixpkgs (alcom, ame, hub, limusic,
     # wayfire 0.11): github.com/blockgameentity/pkgs, cached at nix.desu.re.
     # Its overlay puts them under pkgs.desu on every host (desuPkgsOverlay).
     desmonika = { url = "github:blockgameentity/desmonika"; flake = false; };
@@ -95,6 +93,7 @@
       url = "github:blockgameentity/pkgs";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.ame.follows = "ame";
+      inputs.icebreak.follows = "icebreak";
     };
     # Declarative partitioning: new machines are installed from the desktop with
     # nixos-anywhere (hosts/worker/disk.nix, docs/hub.md).
@@ -111,7 +110,7 @@
     # Lectica: Studica client (Rust, Rune UI), for the workstations. PRIVATE, in
     # the O-Blocken org like spar, so the same `access-tokens` entry covers it.
     # No `follows`: its flake pins its own nixpkgs and Rust toolchain
-    # (rust-toolchain.toml via rust-overlay), like yapfast. Built from source.
+    # (rust-toolchain.toml via rust-overlay), like Icebreak. Built from source.
     lectica.url = "github:O-Blocken/lectica";
     # Private, and in its own org: needs a second `access-tokens` entry (see above).
     renai.url = "github:desu-renai/renai";
@@ -173,7 +172,8 @@
       ttml,
       spar,
       cheesetool,
-      yapfast,
+      icebreak,
+      mirrordweller,
       lectica,
       desu-pkgs,
       desmonika,
@@ -208,7 +208,10 @@
       # pkgs.desu.<name> everywhere, Home Manager included (useGlobalPkgs).
       fleetOverlay = final: prev: {
         desmonika = final.callPackage (desmonika + "/package.nix") { };
-        desu = prev.desu // { hub = final.callPackage (hub-src + "/package.nix") { }; };
+        desu = prev.desu // { hub = final.callPackage (hub-src + "/package.nix") { }; }
+          // nixpkgs.lib.optionalAttrs (final.stdenv.hostPlatform.system == "x86_64-linux") {
+            inherit (self.packages.x86_64-linux) icebreak mirrordweller;
+          };
         # The CLI from the same deploy-rs as the activation in `deploy.nodes`.
         deploy-rs = deploy-rs.packages.${final.stdenv.hostPlatform.system}.default or prev.deploy-rs;
       };
@@ -253,7 +256,6 @@
               spar
               cheesetool
               chaotic
-              yapfast
               lectica
               desu-pkgs
               tsgo
@@ -359,8 +361,9 @@
             ame
             hub
             limusic
-            vrcx-0
             ;
+          icebreak = icebreak.packages.x86_64-linux.default;
+          mirrordweller = callPackage ./packages/mirrordweller.nix { inherit mirrordweller; };
           # The installer USB (hosts/installer.nix): nix build .#installer-iso
           installer-iso = self.nixosConfigurations.installer.config.system.build.isoImage;
         };

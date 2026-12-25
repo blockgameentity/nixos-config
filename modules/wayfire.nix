@@ -264,7 +264,6 @@ in
     # FileChooser (Firefox/Electron/flatpak "Open file" dialogs) and Settings,
     # which serves the prefer-dark color-scheme from dconf to libadwaita apps.
     extraPortals = [
-      pkgs.xdg-desktop-portal-wlr
       pkgs.xdg-desktop-portal-gtk
       strataPackage.fileChooserPortal
     ];
@@ -290,6 +289,8 @@ in
     # silently hand back no stream at all, which reads as "screensharing is
     # broken". This is upstream's own documented invocation: slurp draws a picker
     # over every output and prints the chosen connector name.
+    # This adds the wlr portal; without it NixOS ignores the settings below.
+    wlr.enable = true;
     wlr.settings.screencast = {
       max_fps = 60;
       chooser_type = "simple";

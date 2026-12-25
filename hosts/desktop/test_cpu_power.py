@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import cpu_power
-from cpu_power import BASE, CEILING, MID, airflow_ok, airflow_step, power_step
+from cpu_power import BASE, CEILING, MID, FanCurve, airflow_ok, power_step
 
 
 class CoolingTests(unittest.TestCase):
@@ -85,77 +85,79 @@ class CoolingTests(unittest.TestCase):
                 cpu_power.guard_load(BASE, None, 0, 253, 10**9), (BASE, True)
             )
 
-    def test_fan_hysteresis(self):
-        profile, quiet = "base", 0
-        for expected in ["base"] * 11 + ["quiet"]:
-            profile, quiet = airflow_step(profile, quiet, 85, 52, 52, False, 4)
-            self.assertEqual(profile, expected)
-        self.assertEqual(airflow_step("base", 10, 170, 72, 74, False, 4), ("base", 0))
-        self.assertEqual(airflow_step("hot", 4, 125, 64, 65, True, 4), ("medium", 0))
-
-    def test_quiet_desktop_and_stable_vr(self):
-        self.assertEqual(airflow_step(None, 0, 80, 52, 55, False, 4)[0], "quiet")
-        for watts, temp, peak in [(80, 52, 55), (125, 65, 83), (130, 69, 71)]:
-            self.assertEqual(
-                airflow_step("medium", 0, watts, temp, peak, True, 4)[0], "medium"
-            )
-        self.assertEqual(airflow_step("quiet", 0, 165, 63, 65, False, 24)[0], "base")
+    def test_steady_fans_through_bursts_and_power_resets(self):
+        curve = FanCurve()
+        # Alternate idle, gaming, near-TCC bursts and sudden cooldowns.
+        # The old five-sample window would request maximum airflow, even
+        # while power was already falling and individual readings were cool.
+        trace = [45] * 30 + [66, 75, 79, 81, 83, 84, 83, 81, 60, 53] * 8
+        for now, peak in enumerate(trace):
+            self.assertEqual(curve.step(now, peak), "base")
+        # A throttle event still cancels extra power immediately.
+        self.assertEqual(power_step(190, 1, 25, 190, 65, True, True)[0], BASE)
+        self.assertEqual(curve.step(len(trace), 65), "base")
 
     def test_lightly_threaded_boost_in_vr(self):
-        # A main thread with a handful of helpers can use stock turbo even
-        # when its brief temperature spikes would previously make fans race.
         for peak in (65, 75, 82):
             self.assertEqual(cpu_power.turbo_step(253, 4, 140, peak, False), 253)
-            self.assertEqual(
-                airflow_step("medium", 0, 130, 68, peak, True, 4)[0], "medium"
-            )
         self.assertEqual(cpu_power.turbo_step(195, 4, 95, 70, False), 253)
-        self.assertEqual(airflow_step("medium", 0, 160, 67, 69, True, 15)[0], "medium")
-        self.assertEqual(airflow_step("medium", 0, 160, 67, 69, True, 24)[0], "base")
 
-    def test_throttle_events_between_temperature_samples(self):
-        for events, expected in [(1, "medium"), (4, "balanced"), (5, "hot")]:
-            samples = [cpu_power.fan_temperature(65, i < events) for i in range(5)]
-            self.assertEqual(
-                airflow_step(
-                    "medium", 0, 120, sum(samples) / len(samples), 65, True, 4
-                )[0],
-                expected,
-            )
-        self.assertEqual(cpu_power.fan_temperature(88, True), 88)
+    def test_sustained_heat_and_emergency(self):
+        for peak, expected in [
+            (77, "base"),
+            (78, "balanced"),
+            (80, "load"),
+            (82, "hot"),
+        ]:
+            curve = FanCurve()
+            for now in range(21):
+                actual = curve.step(now, peak)
+                if now < 8:
+                    self.assertEqual(actual, "base")
+            self.assertEqual(actual, expected)
+        self.assertEqual(FanCurve().step(0, 87), "hot")
 
-    def test_hot_overrides_both_modes(self):
-        for vr in (True, False):
-            for temp, peak, expected in [
-                (77, 78, "balanced"),
-                (80, 81, "load"),
-                (82, 83, "hot"),
-                (60, 87, "hot"),
-            ]:
-                self.assertEqual(
-                    airflow_step("quiet", 0, 120, temp, peak, vr, 4)[0], expected
-                )
+    def test_cooldown_is_gradual_and_requires_cooler_readings(self):
+        curve = FanCurve()
+        self.assertEqual(curve.step(0, 87), "hot")
+        for now in range(1, 20):
+            self.assertEqual(curve.step(now, 78), "hot")
+        expected = ["hot"] * 9 + ["load"] * 15 + ["balanced"] * 30 + ["base"]
+        for now, profile in enumerate(expected, start=20):
+            self.assertEqual(curve.step(now, 65), profile)
+
+    def test_short_dip_does_not_restart_the_whole_heat_window(self):
+        curve = FanCurve()
+        for now in range(8):
+            self.assertEqual(curve.step(now, 80), "base")
+        self.assertEqual(curve.step(8, 70), "base")
+        self.assertEqual(curve.step(10, 79), "base")
+        self.assertEqual(curve.step(11, 79), "balanced")
+        for now in range(12, 100):
+            self.assertEqual(curve.step(now, 75), "balanced")
+
+    def test_late_poll_is_not_a_sustained_temperature(self):
+        curve = FanCurve()
+        self.assertEqual(curve.step(0, 55), "base")
+        self.assertEqual(curve.step(40, 84), "base")
+        self.assertEqual(curve.step(41, 87), "hot")
+        self.assertEqual(curve.step(100, 55), "hot")
 
     def test_each_tachometer_matters(self):
-        quiet = [900, 1600, 1600, 700, 800, 700]
-        medium = [1100, 2300, 2000, 1000, 1000, 1000]
-        self.assertTrue(airflow_ok("quiet", quiet))
-        self.assertFalse(airflow_ok("medium", quiet))
-        self.assertTrue(airflow_ok("medium", medium))
-        self.assertEqual(cpu_power.airflow_cap("quiet", "medium", medium), BASE)
-        self.assertEqual(cpu_power.airflow_cap("medium", "medium", medium), MID)
-        self.assertEqual(cpu_power.airflow_cap("medium", "base", medium), MID)
-        idle = [1400, 2300, 2500, 1300, 1300, 1300]
-        self.assertTrue(airflow_ok("base", idle))
-        self.assertEqual(cpu_power.airflow_cap("base", "base", idle), cpu_power.WARMUP)
-        self.assertFalse(airflow_ok("load", idle))
+        normal = [1400, 2300, 2500, 1300, 1300, 1300]
+        self.assertTrue(airflow_ok("base", normal))
+        self.assertEqual(cpu_power.airflow_cap(normal), cpu_power.WARMUP)
+        self.assertFalse(airflow_ok("load", normal))
         load = [2100, 3100, 3300, 1900, 1900, 1800]
         self.assertTrue(airflow_ok("load", load))
         for index in range(len(load)):
             stalled = load.copy()
             stalled[index] = 0
             self.assertFalse(airflow_ok("load", stalled))
-            self.assertEqual(cpu_power.airflow_cap("load", "load", stalled), BASE)
+            self.assertEqual(cpu_power.airflow_cap(stalled), BASE)
+        self.assertEqual(
+            cpu_power.airflow_cap([1100, 2300, 2000, 1000, 1000, 1000]), BASE
+        )
 
     def test_pump_warmup_and_recovery(self):
         for pump, expected in [
@@ -166,7 +168,7 @@ class CoolingTests(unittest.TestCase):
             (2300, cpu_power.WARMUP),
         ]:
             rpm = [1400, pump, 2500, 1300, 1300, 1300]
-            self.assertEqual(cpu_power.airflow_cap("base", "base", rpm), expected)
+            self.assertEqual(cpu_power.airflow_cap(rpm), expected)
 
     def test_sustained_power_after_thermal_reset(self):
         step = cpu_power.recovery_step
@@ -188,3 +190,18 @@ class CoolingTests(unittest.TestCase):
             self.assertEqual((cap, deadline), (expected, now + 120))
         self.assertEqual(step(cap, deadline, 210, BASE, 60, False), (MID, 220))
         self.assertEqual(step(cap, deadline, 220, MID, 65, False), (CEILING, 0))
+
+    def test_hot_build_does_not_retry_on_a_timer(self):
+        step = cpu_power.recovery_step
+        cap, retry = step(CEILING, 0, 0, CEILING, 72, True)
+        # Repeated short dips below 70 C during a long 200 W job.
+        for now in range(1, 361):
+            peak = 68 if now % 10 == 1 else 73
+            cap, retry = step(cap, retry, now, 200, peak, False)
+            self.assertEqual(cap, 200)
+        self.assertEqual(step(cap, retry, 374, 200, 70, False)[0], 200)
+        self.assertEqual(step(cap, retry, 375, 200, 70, False), (CEILING, 0))
+        # A thermal event between cool readings also interrupts recovery.
+        cap, retry = step(cap, retry, 374, BASE, 60, True)
+        self.assertEqual((cap, retry), (200, 389))
+        self.assertEqual(step(cap, retry, 389, BASE, 60, False), (CEILING, 0))

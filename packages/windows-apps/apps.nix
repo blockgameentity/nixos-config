@@ -278,15 +278,6 @@ in
       args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART";
       elevated = true;
     };
-    vrcx-0 = {
-      source = "direct";
-      name = "VRCX-0";
-      detect = [ "^VRCX-0$" ];
-      # The Map1en fork; winget's VRCX.VRCX is upstream VRCX, a different app.
-      url = "https://github.com/Map1en/VRCX-0/releases/download/v2.36.0/VRCX-0_2.36.0_windows_x86_64_setup.exe";
-      sha256 = "b606802a19a6b9e8cae8140e179f9899c980c77a9f534fac53283dccf2c119ff";
-      args = "/S";
-    };
 
     # --- Tier 6: manual ------------------------------------------------------
     # Declared so the drift check expects them; `windows-apps apply` only lists them.
@@ -311,6 +302,10 @@ in
     };
     maple = manual "licensed: installer and activation behind the Maplesoft account (as on the Mac)" {
       name = "Maple 2026";
+    };
+    mirrordweller = manual "no installer yet; build from https://github.com/blockgameentity/mirrordweller#building-from-source" {
+      name = "Mirrordweller";
+      paths = [ "%USERPROFILE%\\.cargo\\bin\\mirrordweller.exe" ];
     };
     mumuplayer = manual "NetEase only offers it from mumuplayer.com; no stable download URL to pin" {
       name = "MuMuPlayer";

@@ -1,7 +1,7 @@
 name: update
 
 # Weekly update PRs, built on GitHub's runners (not on any of our machines):
-#   - flake.lock: every flake input (nixpkgs, home-manager, yapfast, lig, ...)
+#   - flake.lock: every flake input (nixpkgs, home-manager, icebreak, mirrordweller, ...)
 #   (the packages maintained outside nixpkgs live in github.com/blockgameentity/pkgs,
 #   which runs nix-update on them itself)
 #   - inputs flake.nix pins to a commit (strata, crane, fenix, nixpkgs-apps)
