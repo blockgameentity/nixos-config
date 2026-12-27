@@ -23,7 +23,9 @@ Starting a VR game starts Monado through its socket, or start it by hand with
 `systemctl --user start monado`. With it come WayVR (`wayvr.service`) and the
 base stations over Bluetooth (`vr-base-stations.service`, about 15 s). Thirty
 seconds after the last game is gone Monado exits, WayVR closes and the base
-stations go to standby. `systemctl --user stop monado` does it at once.
+stations go to standby. `systemctl --user stop monado` does it at once. Controllers
+and trackers switch off with it (`LH_STANDBY_ON_EXIT`); switch them on by hand, in any
+order and at any time (see Remembered devices).
 
 No screens in WayVR: `sets_on_watch` in `~/.config/wayvr/conf.d/zz-saved-config.json5`
 must be `false` (Dashboard > Settings > Sets on watch). The watch then has a button
@@ -54,6 +56,10 @@ commits, rebased when we update. Its `main` branch is untouched upstream.
   machine, so they are filtered, and no two frames may aim for the same vblank.
   Measured on the Index at 90 Hz: 0.01 ms spread around the real vblank with CPU
   and GPU fully loaded.
+- Full queue: one frame that missed its vblank used to leave the queue to the
+  headset full, so every later frame was shown one refresh (11 ms) late, for up to
+  75 s at a time (December 2026). Monado now leaves out one refresh to empty it. The
+  journal counts it: `emptied the queue N times`.
 - Remembered devices: Monado and xrizer read the device list once, so
   devices had to be on first. This stores each one in
   `~/.config/monado/steamvr_lh_devices.tsv` and registers it at start even if it

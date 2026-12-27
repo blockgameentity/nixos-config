@@ -322,6 +322,9 @@ in {
       VIT_SYSTEM_LIBRARY_PATH = null;
       # Our fork: known controllers and trackers may be off at start.
       LH_REMEMBER_DEVICES = "1";
+      # Controllers and trackers switch themselves off when Monado stops. Nothing can
+      # switch them on again from here: their radio is off too.
+      LH_STANDBY_ON_EXIT = "1";
       # DRM lease from Wayfire: the headset is ours alone, with its vblank events.
       XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT = "1";
       # 90 Hz (mode 0). Monado would take 144, which VRChat cannot hold and which

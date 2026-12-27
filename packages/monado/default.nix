@@ -9,8 +9,8 @@ monado.overrideAttrs {
   src = fetchFromGitHub {
     owner = "blockgameentity";
     repo = "monado";
-    rev = "55988bb268d73150590dc0fe933124a359d0cc02";
-    hash = "sha256-moHTPMeuY6mizsJdHBZdUJ80P4lxhnuoGssFMWBvfX0=";
+    rev = "fb67fb1d7aef8854f8983f24d6074f0203d7e07b";
+    hash = "sha256-wzFu4o0g0ZzeQbjdxNPbeccPEut+z5O+hVhSe0yWLfo=";
   };
   # nixpkgs' one patch is a backport from main.
   patches = [ ];
