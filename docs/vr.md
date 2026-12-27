@@ -25,6 +25,13 @@ base stations over Bluetooth (`vr-base-stations.service`, about 15 s). Thirty
 seconds after the last game is gone Monado exits, WayVR closes and the base
 stations go to standby. `systemctl --user stop monado` does it at once.
 
+No screens in WayVR: `sets_on_watch` in `~/.config/wayvr/conf.d/zz-saved-config.json5`
+must be `false` (Dashboard > Settings > Sets on watch). The watch then has a button
+per monitor; otherwise it only has numbered sets, which may be empty. WayVR captures
+monitors itself (capture method Auto), so the desktop portal and its picker play no
+part. `packages/wayvr` patches a WayVR bug that left those screens blank or frozen: its
+capture thread could wait forever for events that only it could read.
+
 ## Microphone
 
 `vr-mic.service` follows Monado: the Index microphone becomes the default, and the
@@ -62,9 +69,9 @@ commits, rebased when we update. Its `main` branch is untouched upstream.
   when frames need it.
 - Lens mask: games skip the 15% of each eye the Index lenses never show.
   `LH_HIDDEN_AREA_MESH=0` turns it off if black edges are visible.
-- Motion smoothing (experimental, off): `XRT_COMPOSITOR_MOTION_SMOOTHING=1` moves
-  things along in repeated frames. Outlines of moving objects may smear, and it
-  helps less when the GPU is the limit.
+- Motion smoothing (experimental): `XRT_COMPOSITOR_MOTION_SMOOTHING=1`
+  in `modules/vr.nix` moves things along in repeated frames. Outlines of moving
+  objects may smear, and it helps less when the GPU is the limit.
 - `XRT_METRICS_MAX_MB` bounds the frame timing recording. The last session is in
   `~/.local/state/monado/last-session.pb`; `tools/vr-report` in the fork reads it.
 
@@ -115,11 +122,15 @@ about 87-90 fps:
 | scale | GPU | video memory |
 |---|---|---|
 | 140 (default) | 37% | 5.2 GB |
-| 200 | 60% | 6.5 GB |
-| 240 (ours) | 63% | 6.9 GB |
+| 200 (ours) | 60% | 6.5 GB |
+| 240 | 63% | 6.9 GB |
 | 280 | 80% | 8.1 GB |
 
 Leave room: the compositor needs the GPU at every refresh, and crowded worlds need more.
+In a 4-hour session at 240 (December 2026) VRChat ran at 48 fps on average, and the GPU
+alone took over 10 ms for 26-46% of the frames, so it is 200 now. The freezes over 0.2 s
+were mostly VRChat's own CPU work while an avatar loaded; its limit on how many avatars
+are shown is what helps there.
 
 ## Our xrizer
 

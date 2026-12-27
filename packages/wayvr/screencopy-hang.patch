@@ -1,0 +1,44 @@
+diff -ru a/wlx-capture/src/wayland.rs b/wlx-capture/src/wayland.rs
+--- a/wlx-capture/src/wayland.rs	2026-12-25 02:26:18.777290366 +0100
++++ b/wlx-capture/src/wayland.rs	2026-12-25 02:26:18.794854212 +0100
+@@ -158,10 +158,12 @@
+     }
+ 
+     /// Dispatch pending events and block until finished.
+-    pub fn dispatch(&mut self) {
++    /// Returns false when the connection is broken.
++    pub fn dispatch(&mut self) -> bool {
+         if let Ok(mut queue_mut) = self.queue.clone().lock() {
+-            let _ = queue_mut.blocking_dispatch(self);
++            return queue_mut.blocking_dispatch(self).is_ok();
+         }
++        false
+     }
+ 
+     /// Dispatch pending events without blocking.
+diff -ru a/wlx-capture/src/wlr_screencopy.rs b/wlx-capture/src/wlr_screencopy.rs
+--- a/wlx-capture/src/wlr_screencopy.rs	2026-12-25 02:26:18.777290366 +0100
++++ b/wlx-capture/src/wlr_screencopy.rs	2026-12-25 02:26:18.821291885 +0100
+@@ -225,7 +225,7 @@
+     let mut maybe_dmabuf = None;
+ 
+     'receiver: loop {
+-        for event in rx.iter() {
++        for event in rx.try_iter() {
+             match event {
+                 ScreenCopyEvent::Buffer { .. } => {
+                     log::trace!("{name}: ScreenCopy Buffer event received");
+@@ -365,6 +365,13 @@
+                 }
+             };
+         }
++
++        // Nobody else reads this queue, so waiting on rx alone would never end
++        // if the compositor sent its events in more than one batch.
++        if !client.dispatch() {
++            log::error!("{name}: Wayland connection lost during ScreenCopy.");
++            break 'receiver;
++        }
+     }
+ 
+     (client, user_data)

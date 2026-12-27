@@ -17,6 +17,7 @@
     runtime = [ "${xrizer}/lib/xrizer" ];
   });
   xrizer = pkgs.callPackage ../packages/xrizer { };
+  wayvr = pkgs.callPackage ../packages/wayvr { };
 
   # The RTX 4090 has four display heads and the AW3425DW at 240 Hz seems to take
   # two, so with all three monitors on none is left for the headset: it stays dark
@@ -319,9 +320,9 @@ in {
       # 90 Hz (mode 0). Monado would take 144, which VRChat cannot hold and which
       # runs the headset hotter.
       XRT_COMPOSITOR_DESIRED_MODE = "0";
-      # Render resolution per axis (default 140): three times the pixels. VRChat is limited
-      # by the CPU, so the RTX 4090 has room for it.
-      XRT_COMPOSITOR_SCALE_PERCENTAGE = "240";
+      # Render resolution per axis (default 140): twice the pixels. At 240 the RTX 4090
+      # alone took over 11 ms for up to half the frames in busy worlds.
+      XRT_COMPOSITOR_SCALE_PERCENTAGE = "200";
       # Floor for our fork's adaptive compositor time (adapt_comp_time). With
       # gpuMinClock active, compositing finishes in ~0.3 ms GPU / ~1.4 ms total;
       # a 5 ms floor pinned it at 5.00 ms and wasted ~3 ms of latency and app
@@ -331,6 +332,10 @@ in {
       # Activates our fork's anti-half-rate app pacer (commit 92b649ac): frames
       # slightly over 11.1 ms keep their slot instead of dropping to 45 fps.
       U_PACING_APP_USE_MIN_FRAME_PERIOD = "1";
+      # Our fork: moves things along in refreshes for which the game was
+      # late, with the GPU's optical flow unit. No added latency; outlines of
+      # moving objects may smear. "0" turns it off.
+      XRT_COMPOSITOR_MOTION_SMOOTHING = "1";
       # Lists the headset's modes in the journal, for XRT_COMPOSITOR_DESIRED_MODE.
       XRT_COMPOSITOR_PRINT_MODES = "1";
       XRT_COMPOSITOR_LOG = "info";
@@ -401,7 +406,7 @@ in {
     bindsTo = [ "monado.service" ];
     after = [ "monado.service" ];
     serviceConfig = {
-      ExecStart = "${lib.getExe pkgs.wayvr} --openxr --wait --replace";
+      ExecStart = "${lib.getExe wayvr} --openxr --wait --replace";
       Restart = "on-failure";
       RestartSec = 3;
       # WayVR does not exit cleanly on SIGTERM while Monado tears down; cap
@@ -446,7 +451,7 @@ in {
   };
 
   environment.systemPackages = [
-    pkgs.wayvr # wayvrctl, and to start it by hand
+    wayvr # wayvrctl, and to start it by hand
     vr-displays
     pkgs.lighthouse-steamvr
   ];
