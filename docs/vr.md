@@ -34,6 +34,12 @@ monitors itself (capture method Auto), so the desktop portal and its picker play
 part. `packages/wayvr` patches a WayVR bug that left those screens blank or frozen: its
 capture thread could wait forever for events that only it could read.
 
+Theme: [`home/wayvr.nix`](../home/wayvr.nix) sets the Renai palette and our watch, with
+music buttons (playerctl) in place of the clocks of two other cities. The watch is a patch
+on WayVR's own layout; if an update of WayVR breaks it, the build fails and
+`home/files/wayvr/watch.patch` has to be redone. Look at a layout without the headset:
+`TESTBED=dashboard PALETTE=renai.json uidev`, or `TESTBED=/path/to/watch.xml`.
+
 ## Microphone
 
 `vr-mic.service` follows Monado: the Index microphone becomes the default, and the

@@ -1,0 +1,72 @@
+--- a/gui/watch.xml
++++ b/gui/watch.xml
+@@ -1,22 +1,22 @@
+ <layout version="2">
+   <vars>
+-    <var key="clock0_size" value="46" />
+-    <var key="clock0_date_size" value="16" />
+-    <var key="clock0_dow_size" value="16" />
+-    <var key="clock_alt_size" value="24" />
+-    <var key="clock_alt_tz_size" value="14" />
++    <var key="clock0_size" value="66" />
++    <var key="clock0_date_size" value="18" />
++    <var key="clock0_dow_size" value="18" />
+   </vars>
+ 
+   <macro name="decorative_rect"
+     padding="8" color="background"
+-    border="2" border_color="outline" round="8" />
++    border="2" border_color="outline" round="10" />
+ 
+-  <macro name="button_style" padding="8" border="2" round="8" align_items="center" justify_content="center" />
++  <macro name="button_style" padding="8" border="2" round="10"
++    hover_color="background_contrast" hover_border_color="primary"
++    sticky_color="primary(rgb-mult-0.45)" sticky_border_color="primary" align_items="center" justify_content="center" />
+ 
+   <template name="Device">
+     <rectangle macro="decorative_rect" padding_top="4" padding_bottom="4" align_items="center" gap="8">
+       <sprite width="32" height="32" src_builtin="${src}" color="on_background" />
+-      <label _source="battery" _device="${idx}" size="24" weight="bold" _low_color="danger" _normal_color="primary" _charging_color="tertiary" />
++      <label _source="battery" _device="${idx}" size="24" weight="bold" _low_color="danger" _normal_color="on_background" _charging_color="tertiary" />
+     </rectangle>
+   </template>
+ 
+@@ -77,25 +77,26 @@
+     </Button>
+   </template>
+ 
++  <template name="MediaButton">
++    <Button macro="button_style" padding="4" _press="::ShellExec @playerctl@ ${command}">
++      <sprite width="30" height="30" src="@/watch/${icon}.svg" color="primary" />
++    </Button>
++  </template>
++
+   <template name="Clock">
+     <div gap="12" flex_direction="column" padding="4">
+       <div flex_direction="column" >
+-        <label text="11:22 PM" _source="clock" _display="time" color="on_background" size="~clock0_size" weight="bold" align="center" />
++        <label text="23:59" _source="clock" _display="time" color="on_background" size="~clock0_size" weight="bold" align="center" />
+         <div padding_left="2" gap="16" flex_direction="row" justify_content="center">
+-          <label text="Tue" _source="clock" _display="dow_short" color="on_background_variant" size="~clock0_dow_size" weight="bold" />
++          <label text="Tue" _source="clock" _display="dow_short" color="primary" size="~clock0_dow_size" weight="bold" />
+           <label text="22/2/2022" _source="clock" _display="date" color="on_background_variant" size="~clock0_date_size" weight="bold" />
+         </div>
+       </div>
+-      <div flex_direction="row" gap="8" justify_content="space_around">
+-        <!-- Timezone names here are only placeholders. Set your timezones via ~/.config/wayvr/conf.d -->
+-        <div flex_direction="column">
+-          <label text="Paris" _source="clock" _display="name" _timezone="0" color="secondary" size="~clock_alt_tz_size" weight="bold" align="center" />
+-          <label text="23:59" _source="clock" _display="time" _timezone="0" color="secondary" size="~clock_alt_size" weight="bold" align="center" />
+-        </div>
+-        <div flex_direction="column">
+-          <label text="New York" _source="clock" _display="name" _timezone="1" color="tertiary" size="~clock_alt_tz_size" weight="bold" align="center" />
+-          <label text="23:59" _source="clock" _display="time" _timezone="1" color="tertiary" size="~clock_alt_size" weight="bold" align="center" />
+-        </div>
++      <!-- Music, whatever player is playing -->
++      <div flex_direction="row" gap="6" justify_content="center">
++        <MediaButton icon="media-previous" command="previous" />
++        <MediaButton icon="media-play-pause" command="play-pause" />
++        <MediaButton icon="media-next" command="next" />
+       </div>
+     </div>
+   </template>

@@ -67,6 +67,8 @@ let
 
 in
 {
+  imports = [ ./wayvr.nix ];
+
   # Install the editor where Unity Hub installs editors, so Hub and ALCOM both
   # find it without configuration. It must be a writable copy, not a link into
   # the store: Unity's package manager copies built-in packages out of the
