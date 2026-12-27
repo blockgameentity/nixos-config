@@ -190,8 +190,10 @@ no repository polling. They are appended after the base controllers so that
 adding a replica leaves the base addresses unchanged.
 
 All QEMU runners and snapshot builders run inside `ci-runners.slice`, and
-disposable per-job overlay disks (`disk.qcow2`) use `cache=unsafe,discard=unmap`
-since every guest disk is deleted when its job exits. The Linux guest image
+disposable Linux/Windows virtio overlay disks (`disk.qcow2`) use
+`cache=unsafe,discard=unmap` since every guest disk is deleted when its job
+exits (macOS keeps default caching because its AHCI snapshot path hits an
+`ahci_commit_buf` segfault in QEMU 10.2 with `cache=unsafe`). The Linux guest image
 (`ci/guest.nix`) enables zstd `zramSwap` (50% of RAM), higher Docker pull/push
 concurrency (10), and pre-bakes `sccache`, `mold`, `lld`, `cargo-nextest`,
 `pkg-config`, `cmake`, `ninja`, and `zstd` so jobs skip downloading them.
