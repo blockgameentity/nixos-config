@@ -106,13 +106,21 @@ it again, compare its times with the vblank events.
 ## Freezes while programs start on the GPU
 
 Every program that opens or closes the GPU (a test run, `nvidia-smi`, a
-screenshot tool) holds a lock of the whole NVIDIA driver for a moment. Monado made
-and freed a driver object on every frame to learn the time of the vblank, waited
-for that lock each time, and its presents waited along: the headset picture stood
-still for 60-200 ms at a time. Monado now asks 24 times at the start and then twice
-every 1 to 30 seconds (December 2026). With four short GPU programs starting over
-and over the picture stood still 27-48% of the time before and 0.7% after.
+screenshot tool) holds a lock of the whole NVIDIA driver for a moment, up to 20 ms.
+Monado waited for it in two places, and the headset picture stood still for
+60-200 ms at a time in a crowded world (December 2026):
+
+- It made and freed a driver object on every frame to learn the time of the
+  vblank. Our fork now asks 24 times at the start and then twice every 1 to 30
+  seconds, and works out the display's exact period in between.
+- Its realtime GPU queue makes the driver call "restart runlist" after every
+  submit, about six times a frame. Our driver patch
+  ([`packages/nvidia-patched.nix`](../packages/nvidia-patched.nix)) skips
+  the call while the lock is taken. It needs a reboot to be active.
+
 A long-running program that uses the GPU is fine; starting one many times is not.
+`~/.local/share/vr-test/gpu-stall/with.sh` on `desktop` measures this: a test
+client in Monado while four short GPU programs start over and over.
 
 ## Horizontal tear line
 
@@ -243,7 +251,7 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   VRChat never reclaims for them and several GB stay free to keep `kswapd0` and
   page compaction quiet.
 - Always on, not only in VR: the NVIDIA module allocates its screen-update state
-  with `kvzalloc` ([`packages/nvidia-kvzalloc.nix`](../packages/nvidia-kvzalloc.nix)),
+  with `kvzalloc` ([`packages/nvidia-patched.nix`](../packages/nvidia-patched.nix)),
   and the kernel starts freeing memory at 1 % left instead of 0.1 %. Before that,
   Wayfire's screen updates made the kernel kill a process 19 times between
   2026-12-23 and 27, once in the middle of a VR session.

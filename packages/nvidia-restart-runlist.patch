@@ -1,0 +1,31 @@
+--- a/src/nvidia/arch/nvalloc/unix/src/escape.c
++++ b/src/nvidia/arch/nvalloc/unix/src/escape.c
+@@ -53,6 +53,7 @@
+ #include <ctrl/ctrl00fd.h>
+ 
+ #include <ctrl/ctrl00e0.h>
++#include <ctrl/ctrla06f/ctrla06fgpfifo.h>
+ 
+ #define NV_CTL_DEVICE_ONLY(nv)                 \
+ {                                              \
+@@ -797,6 +798,20 @@
+ 
+             NV_CTL_DEVICE_ONLY(nv);
+ 
++            // Only a hint to switch to this channel sooner, its work is already
++            // queued: do not make a realtime client wait for the API lock.
++            if (pApi->cmd == NVA06F_CTRL_CMD_RESTART_RUNLIST)
++            {
++                if (rmapiLockAcquire(RMAPI_LOCK_FLAGS_READ | RMAPI_LOCK_FLAGS_COND_ACQUIRE,
++                                     RM_LOCK_MODULES_CLIENT) != NV_OK)
++                {
++                    pApi->status = NV_OK;
++                    rmStatus = NV_OK;
++                    goto done;
++                }
++                rmapiLockRelease();
++            }
++
+             rmStatus = RmGetDeviceFd(pApi, &fd, &bSkipDeviceRef);
+             if (rmStatus != NV_OK)
+             {

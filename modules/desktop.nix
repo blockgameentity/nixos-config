@@ -48,7 +48,7 @@
     # Ada (4090) runs the open kernel modules.
     open = true;
     # Screen updates without contiguous memory: no more processes killed for them.
-    package = import ../packages/nvidia-kvzalloc.nix {
+    package = import ../packages/nvidia-patched.nix {
       nvidia = config.boot.kernelPackages.nvidiaPackages.${config.hardware.nvidia.branch};
     };
     # Keeps the GPU driver state resident across clock locks and VR sessions.
