@@ -1,4 +1,5 @@
-# Plugins built against the same Wayfire 0.11 derivation as the compositor.
+# Plugins built against the same Wayfire derivation as the compositor. Both are
+# master branches; move them together.
 # winshadows lives in a separate repository; supply the pinned subproject source
 # so the build never clones an unpinned HEAD through Meson's wrap file.
 {
@@ -31,13 +32,13 @@
 }:
 stdenv.mkDerivation rec {
   pname = "wayfire-plugins-extra";
-  version = "0.11.2";
+  version = "0.12.0-unstable-2026-12-19";
 
   src = fetchFromGitHub {
     owner = "WayfireWM";
     repo = "wayfire-plugins-extra";
-    rev = "v${version}";
-    hash = "sha256-auQykajJ4AZkgxGv5G3IySS+atGCN8h3uD2tICWqGms=";
+    rev = "a2dbbf06494fca33c91785bcddc720dcb30af44b";
+    hash = "sha256-cO/iHmzcT/DuonWPZzP5VKp2n9sg1JS41Reet8UYqXU=";
   };
 
   shadowsSrc = fetchFromGitHub {
@@ -50,6 +51,8 @@ stdenv.mkDerivation rec {
   postPatch = ''
     mkdir -p subprojects/wayfire-shadows
     cp -r ${shadowsSrc}/. subprojects/wayfire-shadows/
+    chmod -R u+w subprojects/wayfire-shadows
+    patch -d subprojects/wayfire-shadows -p1 < ${../patches/wayfire-shadows-overlap.patch}
 
     # Upstream installs metadata into Wayfire's own output, which is read-only
     # under Nix. Keep it with the plugin package instead.

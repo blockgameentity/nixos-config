@@ -35,12 +35,26 @@ let
   # allocated and Wayfire aborts on a dassert, ending the session (five times
   # 2026-12-15..18). With the patch it renders that effect into a 1x1 buffer
   # and retries next frame. Output swapchain failures already skip the frame.
-  wayfire = pkgs.desu.wayfire.overrideAttrs (old: {
+  wayfireUnwrapped = pkgs.desu.wayfire.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ../patches/wayfire-xwayland-transient-popup-focus.patch
       ../patches/wayfire-survive-vram-exhaustion.patch
     ];
   }); # github.com/blockgameentity/pkgs, pkgs/wayfire
+  # winshadows (GTK's shadow for the windows Wayfire decorates), focus-change and
+  # hide-cursor live in a separate tree; Wayfire finds it through these variables.
+  wayfirePlugins = pkgs.callPackage ../packages/wayfire-plugins-extra.nix { wayfire = wayfireUnwrapped; };
+  wayfire = pkgs.symlinkJoin {
+    inherit (wayfireUnwrapped) name passthru;
+    meta = wayfireUnwrapped.meta // { outputsToInstall = [ "out" ]; };
+    paths = [ wayfireUnwrapped wayfireUnwrapped.man ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram $out/bin/wayfire \
+        --prefix WAYFIRE_PLUGIN_PATH : ${wayfirePlugins}/lib/wayfire \
+        --prefix WAYFIRE_PLUGIN_XML_PATH : ${wayfirePlugins}/share/wayfire/metadata
+    '';
+  };
   ironbarPackage = ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
   strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
   palette = import ../palette.nix;

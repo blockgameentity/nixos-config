@@ -1,0 +1,67 @@
+Shadow pieces were rounded outwards one by one, so neighbours overlapped by a
+row of pixels that was blended twice: a dark line through the shadow.
+
+diff --git a/node.cpp b/node.cpp
+index b639521..ee5c273 100644
+--- a/node.cpp
++++ b/node.cpp
+@@ -57,11 +57,7 @@ void shadow_node_t::gen_render_instances(std::vector<wf::scene::render_instance_
+             wf::regionf_t paint_region{self->shadow_region + self->frame_offset};
+             paint_region &= data.damage;
+ 
+-            for (const auto& box : paint_region)
+-
+-            {
+-                self->shadow.render(data, self->frame_offset, box, self->view->activated);
+-            }
++            self->shadow.render(data, self->frame_offset, paint_region, self->view->activated);
+             self->_was_activated = self->view->activated;
+         }
+     };
+diff --git a/renderer.cpp b/renderer.cpp
+index c134faa..277c55f 100644
+--- a/renderer.cpp
++++ b/renderer.cpp
+@@ -64,7 +64,7 @@ shadow_renderer_t::~shadow_renderer_t() {
+     });
+ }
+ 
+-void shadow_renderer_t::render(const wf::scene::render_instruction_t& data, wf::pointf_t window_origin, const pixman_box64f_t& scissor, const bool glow) {
++void shadow_renderer_t::render(const wf::scene::render_instruction_t& data, wf::pointf_t window_origin, const wf::regionf_t& paint_region, const bool glow) {
+     float radius = shadow_radius_option;
+ 
+     wf::color_t color = shadow_color_option;
+@@ -94,7 +94,6 @@ void shadow_renderer_t::render(const wf::scene::render_instruction_t& data, wf::
+             data.pass->custom_gles_subpass(data.target,[&]
+             {
+ 
+-                wf::gles::render_target_logic_scissor(data.target, scissor);
+     program.use(wf::TEXTURE_TYPE_RGBA);
+ 
+     // Compute vertex rectangle geometry
+@@ -143,7 +142,11 @@ void shadow_renderer_t::render(const wf::scene::render_instruction_t& data, wf::
+ 
+     GL_CALL(glEnable(GL_BLEND));
+     GL_CALL(glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA));
+-    GL_CALL(glDrawArrays(GL_TRIANGLE_FAN, 0, 4));
++    // Whole pixels, each of them once: blending a pixel twice leaves a dark line.
++    wf::gles::for_each_scissor_rect(data.target, paint_region, [&]
++    {
++        GL_CALL(glDrawArrays(GL_TRIANGLE_FAN, 0, 4));
++    });
+ 
+     program.deactivate();
+     });
+diff --git a/renderer.hpp b/renderer.hpp
+index 733a958..a5005cf 100644
+--- a/renderer.hpp
++++ b/renderer.hpp
+@@ -16,7 +16,7 @@ class shadow_renderer_t {
+         ~shadow_renderer_t();
+ 
+         void recompile_shaders();
+-        void render(const wf::scene::render_instruction_t& data, wf::pointf_t origin, const pixman_box64f_t& scissor, const bool glow);
++        void render(const wf::scene::render_instruction_t& data, wf::pointf_t origin, const wf::regionf_t& paint_region, const bool glow);
+         void resize(const int width, const int height);
+         wf::regionf_t calculate_region() const;
+         wf::geometry_t get_geometry() const;

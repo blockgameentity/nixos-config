@@ -246,8 +246,10 @@ Wayland driver asks only when the compositor offers **version 2** of `xdg-decora
 Wayfire's side is [#3035](https://github.com/WayfireWM/wayfire/pull/3035).
 
 `wayfire-renai-decorations.patch` draws libadwaita's buttons in the colours of `home/gui-theme.nix`
-and rounds the top corners (`decoration/corner_radius`, not on tiled windows). The sizes in
-`[decoration]` are those of a GTK 4 title bar.
+rounds the top corners (`decoration/corner_radius`) and adds GTK's outline (`outline_color`), both
+not on tiled windows. The sizes in `[decoration]` are those of a GTK 4 title bar. The shadow comes
+from `winshadows`, only for windows Wayfire decorates. Apps that draw their own bar (Electron, Zed,
+Steam) are not affected.
 
 ## Packaging 0.11 (nixpkgs is behind)
 
@@ -387,12 +389,9 @@ runtime checklist above. Per item:
    trusting it. The script already refuses to run on a machine without that panel, which is what
    keeps it a no-op on the laptop — so if the staging turns out not to be needed, `outputs.sh` can be
    dropped entirely and the layout left to Wayfire.
-3. **`wayfire-plugins-extra` is not packaged** (`winshadows`, `focus-request`,
-   `focus-steal-prevent`, `annotate`, `mag`, `view-shot`, `pixdecor`, `filters`). Upstream has
-   `v0.11.2`; the cost is that this tree pulls its plugins as meson **wraps** (`.wrap` files
-   pointing at separate repos) rather than submodules, so a sandboxed build needs each wrap target
-   fetched and pre-unpacked into `subprojects/` before configure. Two derivations
-   (`wayfire-shadows`, `focus-request`) would restore everything this config asks for.
+3. **`focus-request` and `pixdecor` are not packaged.** `packages/wayfire-plugins-extra.nix` builds the
+   rest of that tree plus `winshadows` against our Wayfire; `modules/wayfire.nix` adds it to the plugin
+   path. Move its commit together with Wayfire's.
 4. **`wayfire.ini` is read-only.** It is a symlink into the store, so `wcm` saves will not persist.
    Edit the repo instead; switch to `home.activation` copy semantics if in-place editing is wanted.
 5. **Wallpapers.** Not in the repo. Drop images into `/srv/bulk/wallpapers` (desu's bulk pool);
