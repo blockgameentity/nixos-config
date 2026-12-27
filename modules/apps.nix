@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, ttml, ... }:
 let
   cfg = config.desu;
   # Private images on our own Forgejo (git.desu.re/registry/..., a private
@@ -96,7 +96,12 @@ in {
       containers = {
         # Defined by the ttml and spar flake modules; only the registry login is added here.
         ttml-fixer-api.login = registryLogin;
-        ttml-fixer-worker.login = registryLogin;
+        ttml-fixer-worker = {
+          login = registryLogin;
+          # The pinned image never renews the worker's lock and crashes every five
+          # minutes. Drop this once desu.images.ttml is built from 2026-12-27 or later.
+          volumes = [ "${ttml}/backend/src/ttml_fixer/worker.py:/app/backend/src/ttml_fixer/worker.py:ro" ];
+        };
         overleaf-mongo = {
           image = cfg.images.mongo;
           cmd = [ "--replSet" "overleaf" ];

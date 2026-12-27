@@ -1180,11 +1180,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795762669,
-        "narHash": "sha256-g/4DFXj3PGUyEUkGIJm0UaI+PsZ2DYmX5mFuqF/OnwQ=",
+        "lastModified": 1798368919,
+        "narHash": "sha256-blgyjsXTwnxgotKTpGHEIF865BhIQGkFw1CL+8VYKCI=",
         "owner": "blockgameentity",
         "repo": "ttml-fixer",
-        "rev": "23003b8e5e51f9731802f644fbc9271a5731c1fb",
+        "rev": "1913f28b1ac9be629d76b4598b58e98fafff0112",
         "type": "github"
       },
       "original": {
