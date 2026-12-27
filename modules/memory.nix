@@ -130,6 +130,12 @@ in {
         MemoryHigh = "75%";
         OOMScoreAdjust = 500;
       };
+
+      # Start freeing memory in the background at 1 % of RAM left (about 370 MB
+      # on 32 GB) instead of 0.1 % (95 MB). At 0.1 % a burst of allocations
+      # reached the 64 MB floor first, where every program has to free memory
+      # itself before it can go on, and where drivers get none at all.
+      boot.kernel.sysctl."vm.watermark_scale_factor" = 100;
     })
     {
       # Hard rule, not a default: a host that tries `zramSwap.enable = true`
