@@ -210,6 +210,11 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   get their own caps (10 GB for agent/CI units, 4 GB for other slices/scopes) so
   VRChat never reclaims for them and several GB stay free to keep `kswapd0` and
   page compaction quiet.
+- Always on, not only in VR: the NVIDIA module allocates its screen-update state
+  with `kvzalloc` ([`packages/nvidia-kvzalloc.nix`](../packages/nvidia-kvzalloc.nix)),
+  and the kernel starts freeing memory at 1 % left instead of 0.1 %. Before that,
+  Wayfire's screen updates made the kernel kill a process 19 times between
+  2026-12-23 and 27, once in the middle of a VR session.
 - Transparent Huge Pages switch to `madvise` during VR to prevent proactive
   `kcompactd` defrag wakeups from background builds.
 - `scx_bpfland` is paused. With many jobs on the E-cores it stalled tasks for 5

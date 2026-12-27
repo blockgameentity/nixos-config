@@ -47,6 +47,10 @@
     modesetting.enable = true;
     # Ada (4090) runs the open kernel modules.
     open = true;
+    # Screen updates without contiguous memory: no more processes killed for them.
+    package = import ../packages/nvidia-kvzalloc.nix {
+      nvidia = config.boot.kernelPackages.nvidiaPackages.${config.hardware.nvidia.branch};
+    };
     # Keeps the GPU driver state resident across clock locks and VR sessions.
     nvidiaPersistenced = true;
     # The 4090 is always the primary GPU, never a render-offload helper: the
