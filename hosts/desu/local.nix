@@ -37,6 +37,7 @@
     # public repository gets its own trust = "public" pool instead (ci/README.md).
     snapshots = true;
     queueCredentials = "/home/desu/.config/gh/hosts.yml";
+    serveQueuePort = 9277;
     pools = {
       desu-renai = {
         extraSlots = 1;

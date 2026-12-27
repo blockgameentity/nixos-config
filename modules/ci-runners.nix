@@ -1,7 +1,8 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.disposableRunners;
-  poolList = lib.mapAttrsToList (name: pool: pool // { inherit name; }) cfg.pools;
+  onDemand = cfg.queueCredentials != null || cfg.queueMirror != null;
+  poolList = lib.mapAttrsToList (name: pool: pool // { inherit name; baseName = name; }) cfg.pools;
   # Append burst controllers so increasing capacity preserves existing taps.
   burst = lib.concatMap (pool: lib.genList (n: pool // {
     name = "burst-${pool.name}-${toString (n + 1)}";
@@ -14,6 +15,7 @@ let
   }) (poolList ++ burst);
   legacySlots = lib.optional (cfg.pools == { }) (cfg // {
     name = "legacy";
+    baseName = "legacy";
     priority = 5;
     number = 1;
     tap = "ci-tap1";
@@ -34,7 +36,7 @@ let
           inherit (pool) trust repository organization runnerGroup labels cpus memoryMiB diskGiB ttlSeconds priority tap address;
           inherit (cfg) minimumFreeGiB cpuBudget memoryBudgetMiB;
           reservationMiB = reservation pool;
-          onDemand = cfg.queueCredentials != null;
+          inherit onDemand;
           # A Windows guest cold-boots: only the Linux and macOS images have the restore protocol.
           snapshots = cfg.snapshots && pool.guest != "windows";
           inherit (pool) guest;
@@ -198,6 +200,34 @@ in {
       default = null;
       description = "Path to a gh hosts.yml with Actions read access. Enables on-demand VMs.";
     };
+    serveQueuePort = lib.mkOption {
+      type = lib.types.nullOr lib.types.port;
+      default = null;
+      description = "Expose /run/ci-demand/jobs.json read-only over tailscale0 on this TCP port so secondary burst hosts mirror the hub's queue without spending GitHub API quota.";
+    };
+    queueMirror = lib.mkOption {
+      type = lib.types.nullOr (lib.types.submodule {
+        options = {
+          url = lib.mkOption {
+            type = lib.types.str;
+            example = "http://desu.taile365fb.ts.net:9277/jobs.json";
+            description = "Tailnet URL of the hub's ci-demand-serve /jobs.json endpoint.";
+          };
+          remotePrefix = lib.mkOption {
+            type = lib.types.str;
+            default = "desu-ci-";
+            description = "Default prefix for unmapped pool keys on the hub.";
+          };
+          sourceMap = lib.mkOption {
+            type = lib.types.attrsOf lib.types.str;
+            default = { };
+            description = "Override map from local pool baseName to the remote key in the hub's jobs.json.";
+          };
+        };
+      });
+      default = null;
+      description = "Mirror the hub's /run/ci-demand/jobs.json instead of polling GitHub directly. Avoids doubling GitHub API rate-limit usage and inherits hub webhook responsiveness.";
+    };
     # Legacy single-pool resource settings remain available for imported users.
     count = lib.mkOption { type = lib.types.ints.between 1 2; default = 1; };
     labels = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "self-hosted" "Linux" "X64" "ci-public-x64" ]; };
@@ -259,7 +289,9 @@ in {
     assertions = [
       { assertion = cfg.blockedIPv4 != [ ] || cfg.blockedIPv4File != null; message = "Set disposableRunners.blockedIPv4File (or blockedIPv4) to production origin IPs before enabling CI."; }
       { assertion = burst == [] || cfg.memoryBudgetMiB != null; message = "Burst controllers require a memory budget."; }
-      { assertion = cfg.memoryBudgetMiB == null || (cfg.cpuBudget != null && cfg.queueCredentials != null); message = "Memory admission requires on-demand scheduling and a CPU budget."; }
+      { assertion = cfg.memoryBudgetMiB == null || (cfg.cpuBudget != null && onDemand); message = "Memory admission requires on-demand scheduling and a CPU budget."; }
+      { assertion = !(cfg.queueCredentials != null && cfg.queueMirror != null); message = "Set either queueCredentials or queueMirror, not both."; }
+      { assertion = cfg.serveQueuePort == null || cfg.queueCredentials != null; message = "serveQueuePort requires queueCredentials (only the polling hub serves the queue)."; }
       { assertion = lib.length (lib.unique (map (p: p.name) allSlots)) == lib.length allSlots; message = "CI burst controller name collision."; }
       # One-based slot N uses 10.203.N.1/30 and .2 inside the NAT /16.
       { assertion = lib.length allSlots <= 255; message = "At most 255 CI pools fit the reserved guest address range."; }
@@ -277,11 +309,12 @@ in {
       message = "CI pool ${pool.name} is public: public pools serve exactly one repository, never an organization.";
     }) allSlots;
     environment.systemPackages = lib.optional (lib.any (pool: pool.guest == "macos") allSlots) ciMacos;
+    networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.optional (cfg.serveQueuePort != null) cfg.serveQueuePort;
     boot.kernelModules = [ "kvm-intel" "tun" ];
     boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
     users.groups.ci-vm = { };
     users.users.ci-vm = { isSystemUser = true; group = "ci-vm"; extraGroups = [ "kvm" ]; };
-    systemd.tmpfiles.rules = lib.optional (cfg.queueCredentials != null)
+    systemd.tmpfiles.rules = lib.optional onDemand
       "d /run/ci-claims 0700 ci-vm ci-vm 1d";
     systemd.slices.ci-runners = {
       description = "Disposable KVM CI runners";
@@ -314,6 +347,115 @@ in {
           Nice = 15;
           CPUWeight = 10;
           IOWeight = 10;
+        };
+      };
+    } // lib.optionalAttrs (cfg.serveQueuePort != null) {
+      ci-demand-serve = {
+        description = "Read-only tailnet mirror of /run/ci-demand/jobs.json";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "ci-demand.service" "tailscaled.service" ];
+        serviceConfig = {
+          DynamicUser = true;
+          ReadOnlyPaths = [ "/run/ci-demand" ];
+          ExecStart = "${pkgs.python3}/bin/python3 ${pkgs.writeText "ci-demand-serve.py" ''
+            import http.server, os, socketserver, time
+
+            PATH = "/run/ci-demand/jobs.json"
+            PORT = ${toString cfg.serveQueuePort}
+
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    if self.path != "/jobs.json":
+                        self.send_error(404)
+                        return
+                    try:
+                        st = os.stat(PATH)
+                        if time.time() - st.st_mtime > 150:
+                            self.send_error(503, "stale queue")
+                            return
+                        with open(PATH, "rb") as f:
+                            data = f.read()
+                    except FileNotFoundError:
+                        self.send_error(503, "queue unavailable")
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                def log_message(self, fmt, *args):
+                    pass
+
+            class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+                allow_reuse_address = True
+                daemon_threads = True
+
+            Server(("0.0.0.0", PORT), Handler).serve_forever()
+          ''}";
+          Restart = "always";
+          RestartSec = 5;
+          MemoryMax = "32M";
+          ProtectHome = true;
+          ProtectSystem = "strict";
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+        };
+      };
+    } // lib.optionalAttrs (cfg.queueMirror != null) {
+      ci-demand = let
+        mapping = json.generate "ci-demand-map.json" (lib.listToAttrs (map (pool: {
+          name = "${config.networking.hostName}-ci-${pool.name}";
+          value = cfg.queueMirror.sourceMap.${pool.baseName} or "${cfg.queueMirror.remotePrefix}${pool.baseName}";
+        }) allSlots));
+      in {
+        description = "Mirror hub CI demand queue into /run/ci-demand/jobs.json";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" "tailscaled.service" ];
+        wants = [ "network-online.target" ];
+        unitConfig = lib.optionalAttrs (cfg.optionalSecrets && cfg.blockedIPv4File != null) {
+          ConditionPathExists = cfg.blockedIPv4File;
+        };
+        serviceConfig = {
+          DynamicUser = true;
+          RuntimeDirectory = "ci-demand";
+          ExecStart = "${pkgs.python3}/bin/python3 ${pkgs.writeText "ci-demand-mirror.py" ''
+            import json, os, sys, time, urllib.request
+
+            URL = ${builtins.toJSON cfg.queueMirror.url}
+            with open(${builtins.toJSON (toString mapping)}) as f:
+                MAP = json.load(f)
+            OUT = os.path.join(os.environ["RUNTIME_DIRECTORY"], "jobs.json")
+            TMP = OUT + ".tmp"
+            last_err = None
+
+            while True:
+                try:
+                    with urllib.request.urlopen(URL, timeout=10) as resp:
+                        raw = json.loads(resp.read())
+                    out = {"_order": raw.get("_order", {})}
+                    for local_key, remote_key in MAP.items():
+                        out[local_key] = raw.get(remote_key, [])
+                    with open(TMP, "w") as f:
+                        json.dump(out, f)
+                    os.chmod(TMP, 0o644)
+                    os.replace(TMP, OUT)
+                    if last_err is not None:
+                        print("Mirrored hub queue recovered", flush=True)
+                        last_err = None
+                except Exception as e:
+                    msg = str(e)
+                    if msg != last_err:
+                        print(f"Queue mirror error: {msg}", file=sys.stderr, flush=True)
+                        last_err = msg
+                time.sleep(10)
+          ''}";
+          Restart = "always";
+          RestartSec = 10;
+          MemoryMax = "32M";
+          ProtectHome = true;
+          ProtectSystem = "strict";
+          PrivateTmp = true;
+          NoNewPrivileges = true;
         };
       };
     } // lib.optionalAttrs (cfg.queueCredentials != null) {
@@ -398,8 +540,8 @@ in {
         LoadCredential = "github-token:${pool.tokenFile}";
         ExecStart = "${lib.getExe pkgs.desmonika} runner ${runnerConfig pool}";
         Restart = "always";
-        RestartSec = if cfg.queueCredentials != null then 10 else 60;
-        ReadWritePaths = lib.optional (cfg.queueCredentials != null) "/run/ci-claims";
+        RestartSec = if onDemand then 10 else 60;
+        ReadWritePaths = lib.optional onDemand "/run/ci-claims";
         TimeoutStopSec = 60;
         KillMode = "control-group";
         Nice = 10;

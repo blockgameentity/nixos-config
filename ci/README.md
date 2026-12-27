@@ -209,10 +209,13 @@ and production services.
 
 On `desktop` (i7-14700K, 32 GiB RAM), Linux pools also run as VR-aware burst
 runners (`cpuBudget = 16`, `memoryBudgetMiB = 18432`, 8 vCPU / 8 GiB per guest,
-two concurrent VMs). `services.disposableRunners.optionalSecrets = true` guards
-the units with `ConditionPathExists` until `/var/lib/secrets/ci-blocked-ipv4`,
-`/var/lib/secrets/ci-gh-hosts.yml`, and `/var/lib/secrets/ci-*-token` are copied
-from `desu` (`0600 root:root`).
+two concurrent VMs). `desktop`'s `ci-demand.service` mirrors `desu`'s
+`/run/ci-demand/jobs.json` over Tailscale (`serveQueuePort = 9277` on `desu`,
+`queueMirror` on `desktop`) every 10 s instead of polling GitHub directly —
+avoiding GitHub's 5,000 req/hr rate limit and inheriting `desu`'s webhook
+responsiveness with zero extra API calls. `services.disposableRunners.optionalSecrets = true`
+guards the units with `ConditionPathExists` until `/var/lib/secrets/ci-blocked-ipv4`
+and `/var/lib/secrets/ci-*-token` are copied from `desu` (`0600 root:root`).
 When VR starts, `modules/vr-performance.nix` stops `ci-demand.service` so no
 new VMs boot and confines any running `ci-runners.slice` VMs to E-cores and a
 cgroup memory cap, restarting `ci-demand.service` when VR exits.

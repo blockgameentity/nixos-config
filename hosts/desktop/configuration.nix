@@ -132,9 +132,17 @@
     minimumFreeGiB = 40;
     cpuBudget = 16;
     memoryBudgetMiB = 18432;
-    # Desktop gh stores its token in the user keyring, not ~/.config/gh/hosts.yml,
-    # so ci-demand reads a dedicated root-only hosts.yml copied from desu.
-    queueCredentials = "/var/lib/secrets/ci-gh-hosts.yml";
+    # Mirror desu's /run/ci-demand/jobs.json over tailscale instead of polling
+    # GitHub directly: avoids doubling GitHub API rate-limit usage (5000 req/hr)
+    # and inherits desu's instant webhook wakeups.
+    queueMirror = {
+      url = "http://desu.taile365fb.ts.net:9277/jobs.json";
+      sourceMap = {
+        lectica = "desu-ci-lectica-1";
+        x-icebreak = "desu-ci-x-icebreak-1";
+        z-mirrordweller = "desu-ci-z-mirrordweller-1";
+      };
+    };
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
     pools = {
       examwatcher = {
