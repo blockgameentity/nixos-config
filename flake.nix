@@ -418,7 +418,7 @@
         let
           stableShell = mkRustShell stable [ nixpkgs-nextest.legacyPackages.${system}.cargo-nextest ];
           nightlyShell = mkRustShell nightly (with pkgs; [ cargo-udeps cargo-expand cargo-public-api ]);
-          coverageShell = mkRustShell stable [ pkgs.cargo-llvm-cov ];
+          coverageShell = mkRustShell stable [ (pkgs.callPackage ./packages/cargo-llvm-cov.nix { }) ];
         in
         rec {
           stable = stableShell;

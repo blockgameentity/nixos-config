@@ -62,7 +62,7 @@ in
     cargo-udeps
     cargo-about
     nextest
-    cargo-llvm-cov
+    (callPackage ../packages/cargo-llvm-cov.nix { })
     cargo-hack
     cargo-mutants
 
