@@ -11,7 +11,10 @@ let
   theme = pkgs.runCommand "wayvr-theme-renai" { } ''
     install -D -m 644 ${wayvr.src}/wayvr/src/assets/gui/watch.xml $out/gui/watch.xml
     patch $out/gui/watch.xml < ${./files/wayvr/watch.patch}
-    substituteInPlace $out/gui/watch.xml --replace-fail @playerctl@ ${lib.getExe pkgs.playerctl}
+    # WayVR looks for "@/…" among its own files, not in the theme: use full paths.
+    substituteInPlace $out/gui/watch.xml \
+      --replace-fail @playerctl@ ${lib.getExe pkgs.playerctl} \
+      --replace-fail @icons@ $out/watch
     cp -r ${./files/wayvr/watch} $out/watch
   '';
 in

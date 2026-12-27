@@ -37,7 +37,7 @@
  
 +  <template name="MediaButton">
 +    <Button macro="button_style" padding="4" _press="::ShellExec @playerctl@ ${command}">
-+      <sprite width="30" height="30" src="@/watch/${icon}.svg" color="primary" />
++      <sprite width="30" height="30" src_ext="@icons@/${icon}.svg" color="primary" />
 +    </Button>
 +  </template>
 +
