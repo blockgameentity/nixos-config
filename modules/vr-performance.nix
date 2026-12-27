@@ -600,8 +600,9 @@ in {
     gameMemory = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       # A hard guarantee for what the game really uses, up to this much; the rest
-      # of the system has to do with the remaining RAM and swap.
-      default = "8G";
+      # of the system has to do with the remaining RAM and swap. VRChat with 80
+      # players needs 11 GB: at 8G, builds pushed 3.8 GB of it to disk (2026-12-27).
+      default = "12G";
       description = "Memory of Steam games kept from being swapped out; null for none.";
     };
 
@@ -615,8 +616,9 @@ in {
     buildMemory = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       # At 14G + 8G VRChat + desktop + other slices, free RAM fell to 273 MB
-      # and kswapd0/compaction thrashed at 59% CPU / 318 compact_stalls/s.
-      default = "10G";
+      # and kswapd0/compaction thrashed at 59% CPU / 318 compact_stalls/s. 10G was
+      # still too much next to a game that needs more than 8G.
+      default = "8G";
       description = ''
         Memory each of buildUserUnits may hold while VR runs before it has to swap
         and drop its own caches, in place of the shared limit on app.slice; null

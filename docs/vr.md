@@ -215,11 +215,11 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   ignores `-screen-width`/`-screen-height` and forces a fullscreen 2D mirror,
   which cost Wayfire ~47% of a P-core; minimizing drops Wayfire to ~15% without
   stalling Wine's Wayland loop, and leaves desktop VRChat untouched).
-- Up to 8 GB of a game's memory plus Monado (512 MB) and WayVR (256 MB) cannot
+- Up to 12 GB of a game's memory plus Monado (512 MB) and WayVR (256 MB) cannot
   be swapped out (`memory.min`; with `memory.low` 1.2 GB of VRChat still was,
   and Monado swapped 58.7 MB without it).
 - `app.slice` loses its shared `memory.high` while individual background slices
-  get their own caps (10 GB for agent/CI units, 4 GB for other slices/scopes) so
+  get their own caps (8 GB for agent/CI units, 4 GB for other slices/scopes) so
   VRChat never reclaims for them and several GB stay free to keep `kswapd0` and
   page compaction quiet.
 - Always on, not only in VR: the NVIDIA module allocates its screen-update state
@@ -255,6 +255,11 @@ The energy preference does most of it: `balance_performance` left the P-cores at
 board's 125 W sustained limit (dropping P-cores to 4.37 GHz); capping E-cores at
 1.1 GHz and letting idle P-cores sleep frees the package power budget for active
 P-cores up to 5.6 GHz. At 253 W the CPU passed 95 °C within seconds.
+
+With 80 players (2026-12-27) VRChat runs at about 54 fps, 18 ms of CPU per frame. Its
+main thread spends about half of its time waiting for RAM. Two things that did not
+help: other layouts of its threads on the cores (within 2%, or worse), and merging its
+memory into 2 MB pages from outside (no free blocks, no change per player).
 
 Check: `systemctl status vr-performance` and, with a game running,
 `grep Cpus_allowed_list /proc/$(pgrep -f 'VRChat\.exe' | head -1)/status`.
