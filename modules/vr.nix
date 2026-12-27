@@ -474,6 +474,10 @@ in {
       # Matches vr-performance.nix gameCpus ("0-11") so Unity spawns 5 Job.Worker
       # threads with zero oversubscription; overridable per game in Launch Options.
       export WINE_CPU_TOPOLOGY="''${WINE_CPU_TOPOLOGY:-6:0,2,4,6,8,10}"
+      # Cap DXVK shader-compiler threads on those 6 game P-cores so avatar loads
+      # in crowds do not starve Unity's main + worker threads, and keep Graphics
+      # Pipeline Library enabled to minimize pipeline-creation hitches.
+      export DXVK_CONFIG="''${DXVK_CONFIG:-dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True}"
     '';
   };
 

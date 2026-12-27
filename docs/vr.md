@@ -31,8 +31,10 @@ No screens in WayVR: `sets_on_watch` in `~/.config/wayvr/conf.d/zz-saved-config.
 must be `false` (Dashboard > Settings > Sets on watch). The watch then has a button
 per monitor; otherwise it only has numbered sets, which may be empty. WayVR captures
 monitors itself (capture method Auto), so the desktop portal and its picker play no
-part. `packages/wayvr` patches a WayVR bug that left those screens blank or frozen: its
-capture thread could wait forever for events that only it could read.
+part.   `packages/wayvr` patches a WayVR bug that left those screens blank or frozen (its
+  capture thread could wait forever for events that only it could read), makes it
+  exit cleanly on `SIGTERM` instead of timing out during Monado teardown, and
+  builds without unused OpenVR or Whisper support.
 
 Theme: [`home/wayvr.nix`](../home/wayvr.nix) sets the Renai palette and our watch, with
 music buttons (playerctl) in place of the clocks of two other cities. The watch is a patch
@@ -90,7 +92,12 @@ commits, rebased when we update. Its `main` branch is untouched upstream.
   Outlines of moving objects may still smear, and it helps less when the GPU is the limit.
   If the newest motion is not ready it uses the one before. Motion up to
   `XRT_SMOOTHING_MAX_PIXELS` (160) counts; at 48, the limit until December 2026,
-  anything over about 8 m/s at 2 m was not smoothed.
+  anything over about 8 m/s at 2 m was not smoothed. Resolve runs on a dedicated
+  non-realtime async compute queue so smoothing never contends on `main_queue` or
+  triggers NVIDIA RT runlist restarts.
+- Unused camera/SLAM/other-HMD drivers (OpenCV, ONNXRuntime, GStreamer, RealSense,
+  Libsurvive, UVC/V4L2, SDL2) are disabled in `packages/monado` to keep RSS and
+  shared-library load minimal.
 - `XRT_METRICS_MAX_MB` bounds the frame timing recording. The last session is in
   `~/.local/state/monado/last-session.pb`; `tools/vr-report` in the fork reads it.
 
@@ -180,8 +187,10 @@ are shown is what helps there.
 
 [`packages/xrizer`](../packages/xrizer/default.nix) builds the `desu` branch of
 [our fork](https://github.com/blockgameentity/xrizer): upstream main plus fixes to the frame
-timing it reports to games, stalls in `SetTrackingSpace` and event polling, and a
-crash when a session restarts. Its `main` branch is untouched upstream.
+timing it reports to games, stalls in `SetTrackingSpace` and event polling, a
+crash when a session restarts, a Vulkan swapchain destination barrier fix
+(`TRANSFER_WRITE` + `UNDEFINED` on full-eye overwrite), and zero-allocation
+steady-state `end_frame` / view-cache paths. Its `main` branch is untouched upstream.
 
 ## Our Proton
 
@@ -264,8 +273,10 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   cache is raised to 4 GB with cleanup disabled, `WINE_CPU_TOPOLOGY=6:0,2,4,6,8,10`
   exposes the 6 dedicated physical game P-cores to Wine/Proton (cutting Unity
   `Job.Worker` threads from ~24 to 5 with zero SMT or Monado/IRQ contention),
-  and udev rules disable USB autosuspend on the Valve Index internal hubs and
-  Watchman dongles.
+  `DXVK_CONFIG` caps shader compiler threads to 2 (`dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True`)
+  so crowd avatar loads do not starve Unity's main and worker threads, and udev
+  rules disable USB autosuspend on the Valve Index internal hubs and Watchman
+  dongles.
 
 VRChat is single-thread CPU-bound on Unity's main thread (~9-10 ms total CPU per
 frame vs ~4.5-5.0 ms RTX 4090 GPU at 240% scale), so P-core clock and isolation

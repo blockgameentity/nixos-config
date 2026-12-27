@@ -1,0 +1,32 @@
+--- a/wayvr/src/backend/openxr/mod.rs	2026-12-27 15:17:31.438727960 +0100
++++ b/wayvr/src/backend/openxr/mod.rs	2026-12-27 15:17:38.068930974 +0100
+@@ -202,14 +202,10 @@
+ 
+         if !RUNNING.load(Ordering::Relaxed) {
+             log::warn!("Received shutdown signal.");
+-            match xr_state.session.request_exit() {
+-                Ok(()) => log::info!("OpenXR session exit requested."),
+-                Err(xr::sys::Result::ERROR_SESSION_NOT_RUNNING) => break 'main_loop,
+-                Err(e) => {
+-                    log::error!("Failed to request OpenXR session exit: {e}");
+-                    break 'main_loop;
+-                }
++            if session_running {
++                let _ = xr_state.session.end();
+             }
++            break 'main_loop;
+         }
+ 
+         while let Some(event) = xr_state.instance.poll_event(&mut event_storage)? {
+@@ -283,6 +279,11 @@
+ 
+         log::trace!("xrWaitFrame");
+         let xr_frame_state = frame_wait.wait()?;
++        if !RUNNING.load(Ordering::Relaxed) {
++            log::warn!("Received shutdown signal.");
++            let _ = xr_state.session.end();
++            break 'main_loop;
++        }
+         log::trace!("xrBeginFrame");
+         frame_stream.begin()?;
+ 
