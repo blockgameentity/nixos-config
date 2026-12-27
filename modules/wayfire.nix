@@ -21,10 +21,10 @@ let
   # open since 2026-10-24. 0.11 is not cosmetic: new blur renderer, wlroots 0.20,
   # the plugin/protocol split. The config in home/files/ and several fixes in
   # docs/wayfire.md depend on it, so 0.10 is not an option - pkgs/wayfire in blockgameentity/pkgs
-  # builds 0.11.0 from upstream with PR #3171 applied.
+  # builds upstream's master branch at a pinned commit.
   #
-  # When #492535 lands: delete pkgs/wayfire from blockgameentity/pkgs, use pkgs.wayfire, and check
-  # whether the patch is still needed (it targets 0.11.0 source).
+  # Going back to nixpkgs' wayfire needs a release newer than 0.11.0 and wlroots 0.21
+  # (title bars for Wine windows, see docs/wayfire.md).
   #
   # patches/wayfire-xwayland-transient-popup-focus.patch: X11 popups that are not
   # override-redirect (Unity's Add Component search) get the X input focus too,

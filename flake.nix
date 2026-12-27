@@ -85,7 +85,7 @@
     };
     tsgo.url = "github:Effect-TS/tsgo";
     # The packages maintained outside nixpkgs (alcom, ame, hub, limusic,
-    # wayfire 0.11): github.com/blockgameentity/pkgs, cached at nix.desu.re.
+    # wayfire master): github.com/blockgameentity/pkgs, cached at nix.desu.re.
     # Its overlay puts them under pkgs.desu on every host (desuPkgsOverlay).
     desmonika = { url = "github:blockgameentity/desmonika"; flake = false; };
     hub-src = { url = "github:blockgameentity/hub"; flake = false; };
