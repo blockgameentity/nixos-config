@@ -33,8 +33,10 @@ per monitor; otherwise it only has numbered sets, which may be empty. WayVR capt
 monitors itself (capture method Auto), so the desktop portal and its picker play no
 part.   `packages/wayvr` patches a WayVR bug that left those screens blank or frozen (its
   capture thread could wait forever for events that only it could read), makes it
-  exit cleanly on `SIGTERM` instead of timing out during Monado teardown, and
-  builds without unused OpenVR or Whisper support.
+  exit cleanly on `SIGTERM` instead of timing out during Monado teardown, drops
+  the dummy 0.001-scale watch quad submitted on every refresh when overlays are
+  hidden (Monado cleanly retires delivered layers on 0-layer frames), and builds
+  without unused OpenVR or Whisper support.
 
 Theme: [`home/wayvr.nix`](../home/wayvr.nix) sets the Renai palette and our watch, with
 music buttons (playerctl) in place of the clocks of two other cities. The watch is a patch
@@ -144,8 +146,9 @@ monitors too.
 Monado takes the fastest mode by itself, so `XRT_COMPOSITOR_DESIRED_MODE` picks
 90 Hz. The Index has 0: 90, 1: 80, 2: 120, 3: 144 Hz.
 
-`U_PACING_COMP_MIN_TIME_MS` is the floor for the fork's adaptive compositor time
-(`1.5` ms here). With `gpuMinClock` active, compositing takes ~0.3 ms GPU / ~1.4 ms
+`U_PACING_COMP_MIN_TIME_MS` (`1.5` ms) paired with `U_PACING_COMP_TIME_FRACTION_PERCENT`
+(`13.5`, overriding the 20% / 2.22 ms default) sets the floor for the fork's adaptive
+compositor time. With `gpuMinClock` active, compositing takes ~0.3 ms GPU / ~1.4 ms
 total, and `adapt_comp_time` grows immediately up to 70% of a frame if any frame runs
 late. `U_PACING_APP_USE_MIN_FRAME_PERIOD=1` enables the fork's anti-half-rate app
 pacer so frames slightly over 11.1 ms keep their slot instead of dropping to 45 fps.
@@ -189,8 +192,10 @@ are shown is what helps there.
 [our fork](https://github.com/blockgameentity/xrizer): upstream main plus fixes to the frame
 timing it reports to games, stalls in `SetTrackingSpace` and event polling, a
 crash when a session restarts, a Vulkan swapchain destination barrier fix
-(`TRANSFER_WRITE` + `UNDEFINED` on full-eye overwrite), and zero-allocation
-steady-state `end_frame` / view-cache paths. Its `main` branch is untouched upstream.
+(`TRANSFER_WRITE` + `UNDEFINED` on full-eye overwrite), single batched
+`vkQueueSubmit` for Left+Right eye copies, single-call `xrLocateViews` with
+cached `VIEW` space (cutting 4 `locate_views` IPC calls/frame to 1), and
+zero-allocation steady-state `end_frame` / view-cache paths. Its `main` branch is untouched upstream.
 
 ## Our Proton
 
@@ -273,10 +278,10 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   cache is raised to 4 GB with cleanup disabled, `WINE_CPU_TOPOLOGY=6:0,2,4,6,8,10`
   exposes the 6 dedicated physical game P-cores to Wine/Proton (cutting Unity
   `Job.Worker` threads from ~24 to 5 with zero SMT or Monado/IRQ contention),
-  `DXVK_CONFIG` caps shader compiler threads to 2 (`dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True`)
-  so crowd avatar loads do not starve Unity's main and worker threads, and udev
-  rules disable USB autosuspend on the Valve Index internal hubs and Watchman
-  dongles.
+  `DXVK_CONFIG` caps shader compiler threads to 2 (`dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True; dxvk.maxFrameLatency = 1`)
+  so crowd avatar loads do not starve Unity's main and worker threads and DXVK
+  does not queue extra frames ahead of Monado, and udev rules disable USB
+  autosuspend on the Valve Index internal hubs and Watchman dongles.
 
 VRChat is single-thread CPU-bound on Unity's main thread (~9-10 ms total CPU per
 frame vs ~4.5-5.0 ms RTX 4090 GPU at 240% scale), so P-core clock and isolation

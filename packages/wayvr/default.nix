@@ -6,6 +6,8 @@
 #   replace them.
 # - clean exit on SIGTERM without waiting for an OpenXR request_exit round-trip
 #   while Monado is already tearing down.
+# - no dummy 0.001-scale watch quad on every refresh when overlays are hidden:
+#   Monado's discard_frame now cleanly retires delivered layers on 0-layer frames.
 # - OpenVR and Whisper disabled (we run OpenXR on Monado and no Whisper model).
 { wayvr }:
 (wayvr.override {
@@ -16,5 +18,6 @@
     ./screencopy-hang.patch
     ./plain-home.patch
     ./clean-shutdown.patch
+    ./no-dummy-watch.patch
   ];
 })

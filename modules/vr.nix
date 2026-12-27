@@ -337,8 +337,10 @@ in {
       # gpuMinClock active, compositing finishes in ~0.3 ms GPU / ~1.4 ms total;
       # a 5 ms floor pinned it at 5.00 ms and wasted ~3 ms of latency and app
       # headroom every frame. adapt_comp_time grows immediately up to 70% of a
-      # frame if anything ever runs late.
+      # frame if anything ever runs late. Also lower the percentage floor from
+      # its 20% (2.22 ms) default so 1.5 ms actually takes effect at 90 Hz.
       U_PACING_COMP_MIN_TIME_MS = "1.5";
+      U_PACING_COMP_TIME_FRACTION_PERCENT = "13.5";
       # Activates our fork's anti-half-rate app pacer (commit 92b649ac): frames
       # slightly over 11.1 ms keep their slot instead of dropping to 45 fps.
       U_PACING_APP_USE_MIN_FRAME_PERIOD = "1";
@@ -475,9 +477,10 @@ in {
       # threads with zero oversubscription; overridable per game in Launch Options.
       export WINE_CPU_TOPOLOGY="''${WINE_CPU_TOPOLOGY:-6:0,2,4,6,8,10}"
       # Cap DXVK shader-compiler threads on those 6 game P-cores so avatar loads
-      # in crowds do not starve Unity's main + worker threads, and keep Graphics
-      # Pipeline Library enabled to minimize pipeline-creation hitches.
-      export DXVK_CONFIG="''${DXVK_CONFIG:-dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True}"
+      # in crowds do not starve Unity's main + worker threads, keep Graphics
+      # Pipeline Library enabled to minimize pipeline-creation hitches, and cap
+      # DXVK frame queueing to 1 to avoid adding latency when CPU-bound.
+      export DXVK_CONFIG="''${DXVK_CONFIG:-dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True; dxvk.maxFrameLatency = 1}"
     '';
   };
 
