@@ -313,6 +313,9 @@ in {
     environment = {
       # Tracking by Valve's own lighthouse driver, from the SteamVR install.
       STEAMVR_LH_ENABLE = "1";
+      # So no camera tracking: leaves out basalt, which the module adds by default
+      # and which does not build with lz4 1.11.
+      VIT_SYSTEM_LIBRARY_PATH = null;
       # Our fork: known controllers and trackers may be off at start.
       LH_REMEMBER_DEVICES = "1";
       # DRM lease from Wayfire: the headset is ours alone, with its vblank events.
@@ -326,7 +329,7 @@ in {
       # Floor for our fork's adaptive compositor time (adapt_comp_time). With
       # gpuMinClock active, compositing finishes in ~0.3 ms GPU / ~1.4 ms total;
       # a 5 ms floor pinned it at 5.00 ms and wasted ~3 ms of latency and app
-      # headroom every frame. adapt_comp_time grows immediately up to half a
+      # headroom every frame. adapt_comp_time grows immediately up to 70% of a
       # frame if anything ever runs late.
       U_PACING_COMP_MIN_TIME_MS = "1.5";
       # Activates our fork's anti-half-rate app pacer (commit 92b649ac): frames

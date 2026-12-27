@@ -5,12 +5,12 @@
   fetchFromGitHub,
 }:
 monado.overrideAttrs {
-  version = "25.1.0-unstable-2026-12-25";
+  version = "25.1.0-unstable-2026-12-27";
   src = fetchFromGitHub {
     owner = "blockgameentity";
     repo = "monado";
-    rev = "790cb70179049af255567cc7e53b15a35750e192";
-    hash = "sha256-3DmnVFxF2oZTHnOmsl+taCV0bBjQnJcrS1Aza4+MqOs=";
+    rev = "55988bb268d73150590dc0fe933124a359d0cc02";
+    hash = "sha256-moHTPMeuY6mizsJdHBZdUJ80P4lxhnuoGssFMWBvfX0=";
   };
   # nixpkgs' one patch is a backport from main.
   patches = [ ];

@@ -65,13 +65,17 @@ commits, rebased when we update. Its `main` branch is untouched upstream.
   `In roles:` in the journal, `left` and `right` must both be Knuckles.
 - Idle with overlays: lets Monado count as idle while WayVR runs.
 - App pacing: a frame a little over 11.1 ms no longer drops the game to half
-  rate, at the cost of 4-8 ms more latency. The time kept for compositing grows
-  when frames need it.
+  rate, at the cost of 4-8 ms more latency. It goes by the game's whole loop:
+  half of VRChat's work comes after it delivers a frame, and counting only the
+  part before held a 15 ms loop at 45 fps (December 2026). Replaying that session
+  gives 60-78 fps where it ran at 44-56; crowds that need over 22 ms per frame gain
+  little. The time kept for compositing grows when frames need it, up to 70% of a
+  refresh: at 50%, 4-5% of the headset's own frames missed their refresh.
 - Lens mask: games skip the 15% of each eye the Index lenses never show.
   `LH_HIDDEN_AREA_MESH=0` turns it off if black edges are visible.
 - Motion smoothing (experimental): `XRT_COMPOSITOR_MOTION_SMOOTHING=1`
-  in `modules/vr.nix` moves things along in repeated frames. Outlines of moving
-  objects may smear, and it helps less when the GPU is the limit.
+  in `modules/vr.nix` moves things along in repeated frames, front edges included.
+  Outlines of moving objects may still smear, and it helps less when the GPU is the limit.
 - `XRT_METRICS_MAX_MB` bounds the frame timing recording. The last session is in
   `~/.local/state/monado/last-session.pb`; `tools/vr-report` in the fork reads it.
 
@@ -101,7 +105,7 @@ Monado takes the fastest mode by itself, so `XRT_COMPOSITOR_DESIRED_MODE` picks
 
 `U_PACING_COMP_MIN_TIME_MS` is the floor for the fork's adaptive compositor time
 (`1.5` ms here). With `gpuMinClock` active, compositing takes ~0.3 ms GPU / ~1.4 ms
-total, and `adapt_comp_time` grows immediately up to half a frame if any frame runs
+total, and `adapt_comp_time` grows immediately up to 70% of a frame if any frame runs
 late. `U_PACING_APP_USE_MIN_FRAME_PERIOD=1` enables the fork's anti-half-rate app
 pacer so frames slightly over 11.1 ms keep their slot instead of dropping to 45 fps.
 
