@@ -88,6 +88,9 @@ commits, rebased when we update. Its `main` branch is untouched upstream.
 - Motion smoothing (experimental): `XRT_COMPOSITOR_MOTION_SMOOTHING=1`
   in `modules/vr.nix` moves things along in repeated frames, front edges included.
   Outlines of moving objects may still smear, and it helps less when the GPU is the limit.
+  If the newest motion is not ready it uses the one before. Motion up to
+  `XRT_SMOOTHING_MAX_PIXELS` (160) counts; at 48, the limit until December 2026,
+  anything over about 8 m/s at 2 m was not smoothed.
 - `XRT_METRICS_MAX_MB` bounds the frame timing recording. The last session is in
   `~/.local/state/monado/last-session.pb`; `tools/vr-report` in the fork reads it.
 
@@ -99,6 +102,17 @@ driver returns that same time as the "actual" one, and without a target the time
 have no relation to the vblank. Monado then follows its own echo and drifts up to
 5 ms off the real vblank, visible as heavy jitter (December 2026). Before trying
 it again, compare its times with the vblank events.
+
+## Freezes while programs start on the GPU
+
+Every program that opens or closes the GPU (a test run, `nvidia-smi`, a
+screenshot tool) holds a lock of the whole NVIDIA driver for a moment. Monado made
+and freed a driver object on every frame to learn the time of the vblank, waited
+for that lock each time, and its presents waited along: the headset picture stood
+still for 60-200 ms at a time. Monado now asks 24 times at the start and then twice
+every 1 to 30 seconds (December 2026). With four short GPU programs starting over
+and over the picture stood still 27-48% of the time before and 0.7% after.
+A long-running program that uses the GPU is fine; starting one many times is not.
 
 ## Horizontal tear line
 

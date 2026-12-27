@@ -154,8 +154,10 @@ in
               ' | sort -rn | head -n "''${1:-3}" | awk '{mib=$1; $1=""; printf "%s%s %s MiB", sep, substr($0, 2), mib; sep=", "}'
             }
 
-            while true; do
-              IFS=', ' read -r used total < <("$smi" --query-gpu=memory.used,memory.total --format=csv,noheader,nounits) || { sleep 10; continue; }
+            # One nvidia-smi for good: every start and stop of a GPU program takes the
+            # driver's global lock, which other programs' frames wait for. If it ends,
+            # so does this, and systemd starts it again.
+            while IFS=', ' read -r used total; do
               free=$((total - used))
               now=$(date +%s)
 
@@ -173,9 +175,7 @@ in
               elif (( free > warn_mib + 2048 )); then
                 level=0
               fi
-
-              sleep 2
-            done
+            done < <("$smi" --query-gpu=memory.used,memory.total --format=csv,noheader,nounits -l 2)
           '';
         }
       );
