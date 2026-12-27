@@ -74,6 +74,8 @@ in
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
+        # comin's module takes pkgs.comin and no longer adds it by itself.
+        nixpkgs.overlays = [ comin.overlays.default ];
         services.comin = {
           enable = true;
           remotes = [
