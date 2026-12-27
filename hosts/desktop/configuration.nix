@@ -132,7 +132,9 @@
     minimumFreeGiB = 40;
     cpuBudget = 16;
     memoryBudgetMiB = 18432;
-    queueCredentials = "/home/desu/.config/gh/hosts.yml";
+    # Desktop gh stores its token in the user keyring, not ~/.config/gh/hosts.yml,
+    # so ci-demand reads a dedicated root-only hosts.yml copied from desu.
+    queueCredentials = "/var/lib/secrets/ci-gh-hosts.yml";
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
     pools = {
       examwatcher = {

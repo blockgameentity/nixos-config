@@ -208,8 +208,9 @@ and production services.
 On `desktop` (i7-14700K, 32 GiB RAM), Linux pools also run as VR-aware burst
 runners (`cpuBudget = 16`, `memoryBudgetMiB = 18432`, 8 vCPU / 8 GiB per guest,
 two concurrent VMs). `services.disposableRunners.optionalSecrets = true` guards
-the units with `ConditionPathExists` until `/var/lib/secrets/ci-blocked-ipv4`
-and `/var/lib/secrets/ci-*-token` are copied from `desu` (`0600 root:root`).
+the units with `ConditionPathExists` until `/var/lib/secrets/ci-blocked-ipv4`,
+`/var/lib/secrets/ci-gh-hosts.yml`, and `/var/lib/secrets/ci-*-token` are copied
+from `desu` (`0600 root:root`).
 When VR starts, `modules/vr-performance.nix` stops `ci-demand.service` so no
 new VMs boot and confines any running `ci-runners.slice` VMs to E-cores and a
 cgroup memory cap, restarting `ci-demand.service` when VR exits.
