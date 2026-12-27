@@ -111,6 +111,12 @@ pacer so frames slightly over 11.1 ms keep their slot instead of dropping to 45 
 
 `XRT_METRICS_FILE=<path>` records the timing of every frame (protobuf).
 
+`vr-threads report` shows what VRChat's threads did in the last session, per 5 minutes:
+how busy its main thread was, how long it waited for a free CPU or the disk, and how
+often it waited while every Unity worker was busy. A high last number means more
+`gameCpus` would help; a main thread near 100% means only a faster core or fewer
+avatars will.
+
 The journal should say `Created pacer (non-feedback version aka "fake")`. The name
 only means that the driver reports nothing about shown frames; the pacer does run
 on the real vblank.

@@ -18,6 +18,10 @@
   });
   xrizer = pkgs.callPackage ../packages/xrizer { };
   wayvr = pkgs.callPackage ../packages/wayvr { };
+  # What VRChat's threads do during a session, to see what limits it.
+  vr-threads = pkgs.writeShellScriptBin "vr-threads" ''
+    exec ${pkgs.python3}/bin/python3 -I ${../packages/vr-threads/vr-threads.py} "$@"
+  '';
 
   # The RTX 4090 has four display heads and the AW3425DW at 240 Hz seems to take
   # two, so with all three monitors on none is left for the headset: it stays dark
@@ -418,6 +422,23 @@ in {
     };
   };
 
+  # Reads the counters of /proc 20 times a second, 0.5 % of a core, on the E-cores.
+  systemd.user.services.vr-threads = {
+    description = "Record what VRChat's threads do while Monado runs";
+    wantedBy = [ "monado.service" ];
+    bindsTo = [ "monado.service" ];
+    after = [ "monado.service" ];
+    serviceConfig = {
+      ExecStart = "${lib.getExe vr-threads} record %S/monado";
+      # Ends with the game; the next game in the same session gets its own file.
+      Restart = "always";
+      RestartSec = 5;
+      Nice = 19;
+    } // lib.optionalAttrs (config.desu.vrPerformance.buildCpus != null) {
+      CPUAffinity = config.desu.vrPerformance.buildCpus;
+    };
+  };
+
   # Auto-minimize VRChat's 2D desktop mirror once when mapped during VR.
   systemd.user.services.vr-minimize-mirror = {
     description = "Minimize VRChat 2D mirror window while Monado runs";
@@ -455,6 +476,7 @@ in {
 
   environment.systemPackages = [
     wayvr # wayvrctl, and to start it by hand
+    vr-threads # vr-threads report
     vr-displays
     pkgs.lighthouse-steamvr
   ];
