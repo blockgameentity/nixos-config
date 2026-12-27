@@ -119,5 +119,98 @@
   # Nothing in the session is killed for memory; see modules/memory.nix.
   desu.memory.protectSession = true;
 
+  # On-demand Linux KVM CI burst runners on the 28-thread i7-14700K (ci/README.md).
+  # Uses 8-vCPU VMs (2 concurrent -> 16 vCPUs, leaving 12 threads free for desktop)
+  # and skips cleanly via optionalSecrets until /var/lib/secrets/ci-* tokens and
+  # ci-blocked-ipv4 are copied from desu. While VR runs, vr-performance.nix stops
+  # ci-demand (no new VMs boot) and confines any running VM in ci-runners.slice to
+  # the E-cores.
+  services.disposableRunners = {
+    enable = true;
+    optionalSecrets = true;
+    snapshots = true;
+    minimumFreeGiB = 40;
+    cpuBudget = 16;
+    memoryBudgetMiB = 18432;
+    queueCredentials = "/home/desu/.config/gh/hosts.yml";
+    blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
+    pools = {
+      examwatcher = {
+        priority = 0;
+        extraSlots = 1;
+        organization = "ExamWatcher";
+        runnerGroup = "Self-hosted CI";
+        tokenFile = "/var/lib/secrets/ci-examwatcher-token";
+        cpus = 8;
+        memoryMiB = 8192;
+        ttlSeconds = 14400;
+      };
+      desu-renai = {
+        extraSlots = 1;
+        organization = "desu-renai";
+        runnerGroup = "Default";
+        tokenFile = "/var/lib/secrets/ci-desu-renai-token";
+        cpus = 8;
+        memoryMiB = 8192;
+        ttlSeconds = 14400;
+      };
+      cheesetool = {
+        extraSlots = 1;
+        repository = "blockgameentity/cheesetool";
+        tokenFile = "/var/lib/secrets/ci-cheesetool-token";
+        cpus = 8;
+        memoryMiB = 8192;
+      };
+      pawchive-downloader = {
+        extraSlots = 1;
+        repository = "blockgameentity/pawchive_downloader";
+        tokenFile = "/var/lib/secrets/ci-pawchive-downloader-token";
+        cpus = 8;
+        memoryMiB = 8192;
+      };
+      lectica = {
+        extraSlots = 1;
+        repository = "O-Blocken/lectica";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-lectica-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-lectica-x64" ];
+        cpus = 8;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+      x-icebreak = {
+        extraSlots = 1;
+        repository = "desicebreak/icebreak";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-icebreak-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-icebreak-x64" ];
+        cpus = 8;
+        memoryMiB = 8192;
+        ttlSeconds = 14400;
+      };
+      y-scap = {
+        priority = 0;
+        extraSlots = 1;
+        repository = "ExamWatcher/scap";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-scap-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-scap-x64" ];
+        cpus = 8;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+      z-mirrordweller = {
+        extraSlots = 1;
+        repository = "blockgameentity/mirrordweller";
+        trust = "public";
+        tokenFile = "/var/lib/secrets/ci-mirrordweller-token";
+        labels = [ "self-hosted" "Linux" "X64" "ci-mirrordweller-x64" ];
+        cpus = 8;
+        memoryMiB = 8192;
+        ttlSeconds = 7200;
+      };
+    };
+  };
+
   system.stateVersion = "26.05";
 }

@@ -394,6 +394,17 @@
 
       case "$1" in
         run)
+          # Pause CI queue polling while VR runs so no new KVM CI guests boot;
+          # any guest already running in ci-runners.slice is confined to E-cores below.
+          if systemctl is-active --quiet ci-demand.service 2>/dev/null; then
+            : >"$RUNTIME_DIRECTORY/ci-demand-was-active"
+            systemctl stop --no-block ci-demand.service || true
+          fi
+          ${lib.optionalString (cfg.buildMemory != null) ''
+            if [ -d /sys/fs/cgroup/ci-runners.slice ]; then
+              set_mem_high /sys/fs/cgroup/ci-runners.slice "$build_mem_b"
+            fi
+          ''}
           ${lib.optionalString (cfg.gpuMinClock != null) ''
             ${nvidia-smi} --lock-gpu-clocks=${toString cfg.gpuMinClock},${toString cfg.gpuMaxClock} || true
           ''}
@@ -444,6 +455,10 @@
           done
           ;;
         restore)
+          if [ -e "$RUNTIME_DIRECTORY/ci-demand-was-active" ]; then
+            systemctl start --no-block ci-demand.service || true
+            rm -f "$RUNTIME_DIRECTORY/ci-demand-was-active"
+          fi
           ${lib.optionalString (cfg.gpuMinClock != null) ''
             ${nvidia-smi} --reset-gpu-clocks || true
           ''}
@@ -505,6 +520,7 @@ in {
     buildUnits = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
+        "ci-runners.slice"
         "nix-daemon.service"
         "sccache-dist-server.service"
         "attic-upload.service"

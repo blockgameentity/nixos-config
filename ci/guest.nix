@@ -33,7 +33,21 @@ in {
   networking.usePredictableInterfaceNames = false;
   networking.firewall.enable = true;
   services.openssh.enable = false;
-  virtualisation.docker.enable = true;
+  virtualisation.docker = {
+    enable = true;
+    # Pull container layers faster on fresh single-job VMs (default is 3).
+    daemon.settings = {
+      "max-concurrent-downloads" = 10;
+      "max-concurrent-uploads" = 10;
+    };
+  };
+  # Compressed RAM swap absorbs brief rustc/LTO linker spikes inside smaller
+  # VMs without touching disk, letting more VMs fit in a host's memory budget.
+  zramSwap = {
+    enable = true;
+    algorithm = "zstd";
+    memoryPercent = 50;
+  };
   # Jobs that build in containers with podman (desu-renai/renai's scripts/ci/leg.sh runs
   # `podman run --userns=keep-id`, which Podman 5 also allows as root).
   virtualisation.podman.enable = true;
@@ -47,8 +61,30 @@ in {
   nix.settings.substituters = [ "https://nix.desu.re/desu" ];
   nix.settings.trusted-public-keys = [ (import ../modules/nix-cache-keys.nix).desu ];
   # rustup: workflows install the toolchain their rust-toolchain.toml pins; its downloads
-  # run through nix-ld like the runner's node. fd and ripgrep: renai's repository checks.
-  environment.systemPackages = with pkgs; [ git bash coreutils curl cacert jq nix docker podman rustup fd ripgrep ];
+  # run through nix-ld like the runner's node. Pre-bake sccache, fast linkers (mold/lld),
+  # cargo-nextest, and common build tools so single-job VMs skip re-downloading them.
+  environment.systemPackages = with pkgs; [
+    git
+    bash
+    coreutils
+    curl
+    cacert
+    jq
+    nix
+    docker
+    podman
+    rustup
+    fd
+    ripgrep
+    sccache
+    mold
+    lld
+    cargo-nextest
+    pkg-config
+    cmake
+    ninja
+    zstd
+  ];
   systemd.services.ci-network = {
     wantedBy = [ "multi-user.target" ];
     before = [ "ci-job.service" ];

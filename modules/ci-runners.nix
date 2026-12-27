@@ -52,7 +52,7 @@ let
             resumeScript = "${../ci/macos/resume.sh}";
             jobScript = "${../ci/macos/run.sh}";
           };
-          name = "desu-ci-${pool.name}";
+          name = "${config.networking.hostName}-ci-${pool.name}";
           qemu = "${pkgs.qemu_kvm}/bin/qemu-system-x86_64";
           qemuImg = "${pkgs.qemu_kvm}/bin/qemu-img";
         };
@@ -183,6 +183,15 @@ in {
       example = "/var/lib/secrets/ci-blocked-ipv4";
       description = "Runtime file, one IPv4 CIDR per line (# comments allowed), loaded into the guest deny set at start. The service fails closed if it is missing or empty.";
     };
+    optionalSecrets = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Guard ci-network, ci-demand, ci-snapshots, and each ci-runner-* unit with
+        ConditionPathExists on its secret files so a secondary burst host can
+        switch cleanly before secrets are copied over.
+      '';
+    };
     snapshots = lib.mkEnableOption "validated pre-registration QEMU restore points";
     queueCredentials = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -274,6 +283,9 @@ in {
     users.users.ci-vm = { isSystemUser = true; group = "ci-vm"; extraGroups = [ "kvm" ]; };
     systemd.tmpfiles.rules = lib.optional (cfg.queueCredentials != null)
       "d /run/ci-claims 0700 ci-vm ci-vm 1d";
+    systemd.slices.ci-runners = {
+      description = "Disposable KVM CI runners";
+    };
     systemd.timers.ci-snapshots = lib.mkIf cfg.snapshots {
       wantedBy = [ "timers.target" ];
       timerConfig = { OnBootSec = "2min"; OnUnitInactiveSec = "15min"; };
@@ -281,8 +293,12 @@ in {
     systemd.services = lib.optionalAttrs cfg.snapshots {
       ci-snapshots = {
         wantedBy = [ "multi-user.target" ];
+        unitConfig = lib.optionalAttrs (cfg.optionalSecrets && cfg.blockedIPv4File != null) {
+          ConditionPathExists = cfg.blockedIPv4File;
+        };
         serviceConfig = {
           Type = "oneshot";
+          Slice = "ci-runners.slice";
           User = "ci-vm";
           Group = "ci-vm";
           SupplementaryGroups = [ "kvm" ];
@@ -305,6 +321,9 @@ in {
         wantedBy = [ "multi-user.target" ];
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
+        unitConfig = lib.optionalAttrs cfg.optionalSecrets {
+          ConditionPathExists = lib.optional (cfg.blockedIPv4File != null) cfg.blockedIPv4File ++ [ cfg.queueCredentials ];
+        };
         path = [ pkgs.gh pkgs.coreutils ];
         serviceConfig = {
           DynamicUser = true;
@@ -313,7 +332,7 @@ in {
           Environment = [ "GH_PROMPT_DISABLED=1" "GH_NO_UPDATE_NOTIFIER=1" ];
           ExecStart = "${lib.getExe pkgs.desmonika} demand ${json.generate "ci-demand.json" (map (pool: {
             inherit (pool) repository organization runnerGroup labels;
-            name = "desu-ci-${pool.name}";
+            name = "${config.networking.hostName}-ci-${pool.name}";
           }) allSlots)}";
           Restart = "always";
           RestartSec = 60;
@@ -326,6 +345,9 @@ in {
     } // { ci-network = {
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" "firewall.service" "docker.service" ];
+      unitConfig = lib.optionalAttrs (cfg.optionalSecrets && cfg.blockedIPv4File != null) {
+        ConditionPathExists = cfg.blockedIPv4File;
+      };
       path = with pkgs; [ iproute2 nftables ];
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
       script = ''
@@ -348,17 +370,26 @@ in {
         ${lib.concatMapStringsSep "\n" (pool: "ip link delete ${pool.tap} || true") allSlots}
         nft delete table inet ci_isolation || true
       '';
-    }; } // lib.listToAttrs (map (pool: lib.nameValuePair "ci-runner-${pool.name}" {
+    }; } // lib.listToAttrs (map (pool: let
+      conditionPaths =
+        lib.optional (pool.guest != "linux") (goldenDisk pool)
+        ++ lib.optionals cfg.optionalSecrets (
+          [ pool.tokenFile ]
+          ++ lib.optional (cfg.blockedIPv4File != null) cfg.blockedIPv4File
+        );
+    in lib.nameValuePair "ci-runner-${pool.name}" {
       wantedBy = [ "multi-user.target" ];
       requires = [ "ci-network.service" ];
       bindsTo = [ "ci-network.service" ];
       after = [ "ci-network.service" "network-online.target" ];
       wants = [ "network-online.target" ];
-      # A macOS or Windows pool waits for its published golden image.
-      unitConfig = lib.optionalAttrs (pool.guest != "linux") {
-        ConditionPathExists = goldenDisk pool;
+      # A macOS or Windows pool waits for its published golden image; secondary
+      # burst hosts with optionalSecrets also wait for their provisioned secrets.
+      unitConfig = lib.optionalAttrs (conditionPaths != [ ]) {
+        ConditionPathExists = conditionPaths;
       };
       serviceConfig = {
+        Slice = "ci-runners.slice";
         User = "ci-vm";
         Group = "ci-vm";
         SupplementaryGroups = [ "kvm" ];

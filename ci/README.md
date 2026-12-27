@@ -189,10 +189,31 @@ Controllers share job locks and boot only for matching demand. Replicas add
 no repository polling. They are appended after the base controllers so that
 adding a replica leaves the base addresses unchanged.
 
-On desu all on-demand guests share 18 vCPUs and 36 GiB. Each reserves its
-configured RAM plus 1 GiB for QEMU, rounded up to 256 MiB. The waiting job
-of the pool with the lowest `priority` (ExamWatcher), and the oldest among equals, takes both reservations under the admission lock or releases both.
-Process exit releases the locks. Four 8 GiB guests or three 10 GiB guests fit.
+All QEMU runners and snapshot builders run inside `ci-runners.slice`, and
+disposable per-job overlay disks (`disk.qcow2`) use `cache=unsafe,discard=unmap`
+since every guest disk is deleted when its job exits. The Linux guest image
+(`ci/guest.nix`) enables zstd `zramSwap` (50% of RAM), higher Docker pull/push
+concurrency (10), and pre-bakes `sccache`, `mold`, `lld`, `cargo-nextest`,
+`pkg-config`, `cmake`, `ninja`, and `zstd` so jobs skip downloading them.
+
+On `desu`, all on-demand guests share 20 vCPUs and 36 GiB. Standard Linux pools
+use 6 GiB RAM (backed by guest zstd zramSwap) and `x-icebreak` uses 8 GiB, while
+macOS and Windows pools stay at 8 GiB. Each reserves its configured RAM plus
+1 GiB for QEMU, rounded up to 256 MiB. The waiting job of the pool with the
+lowest `priority` (ExamWatcher), and the oldest among equals, takes both
+reservations under the admission lock or releases both. Process exit releases
+the locks. Up to five 6 GiB Linux guests fit concurrently alongside snapshots
+and production services.
+
+On `desktop` (i7-14700K, 32 GiB RAM), Linux pools also run as VR-aware burst
+runners (`cpuBudget = 16`, `memoryBudgetMiB = 18432`, 8 vCPU / 8 GiB per guest,
+two concurrent VMs). `services.disposableRunners.optionalSecrets = true` guards
+the units with `ConditionPathExists` until `/var/lib/secrets/ci-blocked-ipv4`
+and `/var/lib/secrets/ci-*-token` are copied from `desu` (`0600 root:root`).
+When VR starts, `modules/vr-performance.nix` stops `ci-demand.service` so no
+new VMs boot and confines any running `ci-runners.slice` VMs to E-cores and a
+cgroup memory cap, restarting `ci-demand.service` when VR exits.
+
 The budget is static and excludes production services and snapshot creation.
 Drain running guests before switching the network or controller generation.
 Check the new TAPs and guest claims before increasing capacity further.

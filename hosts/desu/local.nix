@@ -43,7 +43,9 @@
         organization = "desu-renai";
         runnerGroup = "Default";
         tokenFile = "/var/lib/secrets/ci-desu-renai-token";
-        memoryMiB = 8192;
+        # Guest zstd zramSwap (50%) gives ~9 GiB effective RAM in 6 GiB guest RAM,
+        # letting 5 Linux VMs fit concurrently inside desu's 36 GiB budget.
+        memoryMiB = 6144;
         # renai's jobs are cold builds (no cache survives a VM) of a large workspace on
         # 4 vCPUs, and its workflows allow up to 240 minutes; the default 1 h TTL would
         # retire a guest mid-job.
@@ -57,7 +59,7 @@
         # Private repositories only; explicitly exclude any public repositories.
         runnerGroup = "Self-hosted CI";
         tokenFile = "/var/lib/secrets/ci-examwatcher-token";
-        memoryMiB = 8192;
+        memoryMiB = 6144;
         # The desktop release build allows itself 180 minutes; the default 1 h would retire it mid-job.
         ttlSeconds = 14400;
       };
@@ -65,13 +67,13 @@
         extraSlots = 3;
         repository = "blockgameentity/cheesetool";
         tokenFile = "/var/lib/secrets/ci-cheesetool-token";
-        memoryMiB = 8192;
+        memoryMiB = 6144;
       };
       pawchive-downloader = {
         extraSlots = 2;
         repository = "blockgameentity/pawchive_downloader";
         tokenFile = "/var/lib/secrets/ci-pawchive-downloader-token";
-        memoryMiB = 8192;
+        memoryMiB = 6144;
       };
       # Lectica is public: its own trust = "public" pools. Only its nightly workflow
       # (pushes to the `nightly` branch) targets them; a fresh VM per job, no caches.
@@ -85,7 +87,7 @@
         trust = "public";
         tokenFile = "/var/lib/secrets/ci-lectica-token";
         labels = [ "self-hosted" "Linux" "X64" "ci-lectica-x64" ];
-        memoryMiB = 8192;
+        memoryMiB = 6144;
         ttlSeconds = 7200;
       };
     }) [ "lectica-1" "lectica-2" "lectica-3" ]) // {
@@ -148,7 +150,7 @@
         organization = "desu-renai";
         runnerGroup = "Default";
         tokenFile = "/var/lib/secrets/ci-desu-renai-token";
-        memoryMiB = 8192;
+        memoryMiB = 6144;
         ttlSeconds = 14400;
       };
     }) [ "renai-2" "renai-3" ]) // {
@@ -166,9 +168,8 @@
     } // builtins.listToAttrs (map (name: {
       # Icebreak (desicebreak/icebreak, public) builds its nightly on pushes to `nightly`:
       # Linux, Windows and macOS packages. Two base controllers and a burst slot
-      # share ci-icebreak-x64. The
-      # cold release builds (WebRTC, thin LTO) get 10 GiB and up to 4 h. Named x-* to
-      # sort after every other pool, as above.
+      # share ci-icebreak-x64. With guest zstd zramSwap, 8 GiB gives ~12 GiB effective RAM
+      # for WebRTC + thin LTO while letting 4 VMs coexist. Named x-* to sort last.
       inherit name;
       value = {
         extraSlots = if name == "x-icebreak-1" then 1 else 0;
@@ -176,7 +177,7 @@
         trust = "public";
         tokenFile = "/var/lib/secrets/ci-icebreak-token";
         labels = [ "self-hosted" "Linux" "X64" "ci-icebreak-x64" ];
-        memoryMiB = 10240;
+        memoryMiB = 8192;
         ttlSeconds = 14400;
       };
     }) [ "x-icebreak-1" "x-icebreak-2" ]) // {
@@ -202,7 +203,7 @@
         trust = "public";
         tokenFile = "/var/lib/secrets/ci-scap-token";
         labels = [ "self-hosted" "Linux" "X64" "ci-scap-x64" ];
-        memoryMiB = 8192;
+        memoryMiB = 6144;
         ttlSeconds = 7200;
       };
       y-scap-macos = {
@@ -227,7 +228,7 @@
         trust = "public";
         tokenFile = "/var/lib/secrets/ci-mirrordweller-token";
         labels = [ "self-hosted" "Linux" "X64" "ci-mirrordweller-x64" ];
-        memoryMiB = 8192;
+        memoryMiB = 6144;
         ttlSeconds = 7200;
       };
     }) [ "z-mirrordweller-1" "z-mirrordweller-2" ]) // {
@@ -243,9 +244,9 @@
       };
     };
     # Reserve roughly 10 GiB of the 46 GiB host for production and the OS.
-    # A busy repository can use spare seats without borrowing another token.
+    # With guest zramSwap, 5x 6 GiB Linux VMs (35 GiB) or 4 VMs with icebreak/macOS fit.
     memoryBudgetMiB = 36864;
-    cpuBudget = 18;
+    cpuBudget = 20;
     blockedIPv4File = "/var/lib/secrets/ci-blocked-ipv4";
   };
   # Keep the whole repository on the encrypted pool, outside mergerfs,

@@ -19,7 +19,7 @@
   "-nic",
   "tap,ifname=@TAP@,script=no,downscript=no,model=virtio-net-pci",
   "-drive",
-  "file=@WORK@/disk.qcow2,format=qcow2,if=virtio",
+  "file=@WORK@/disk.qcow2,format=qcow2,if=virtio,cache=unsafe,discard=unmap",
   "-fw_cfg",
   "name=opt/runner,file=@WORK@/jit",
   "-fw_cfg",

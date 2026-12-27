@@ -4,18 +4,24 @@ const fs = require('node:fs')
 const path = require('node:path')
 const env = process.env
 const win = process.platform === 'win32'
-const target = win ? 'pc-windows-msvc' : 'unknown-linux-musl'
-const digest = win
-  ? 'f3e893fc0fda950e02e2537fb4b9d2437d1cd5885bdf663daa0632c4d2e3bc76'
-  : '4b3f16ecc0fb2062961848ec79443fe1a925be80b9d1f9a6985a4fbd839e357c'
-const name = 'sccache-v0.22.0-x86_64-' + target
-const cwd = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'compiler-'))
-const url = 'https://github.com/mozilla/sccache/releases/download/v0.22.0/' + name + '.tar.gz'
-execFileSync('curl', ['-fsSL', '--retry', '2', '--max-time', '45', '-o', 'cache.tgz', url], { cwd })
-if (createHash('sha256').update(fs.readFileSync(path.join(cwd, 'cache.tgz'))).digest('hex') !== digest)
-  throw Error('sccache archive checksum failed')
-execFileSync('tar', ['-xzf', 'cache.tgz'], { cwd })
-const exe = path.join(cwd, name, win ? 'sccache.exe' : 'sccache')
+const preinstalled = !win && fs.existsSync('/run/current-system/sw/bin/sccache')
+  ? '/run/current-system/sw/bin/sccache'
+  : null
+let exe = preinstalled
+if (!exe) {
+  const target = win ? 'pc-windows-msvc' : 'unknown-linux-musl'
+  const digest = win
+    ? 'f3e893fc0fda950e02e2537fb4b9d2437d1cd5885bdf663daa0632c4d2e3bc76'
+    : '4b3f16ecc0fb2062961848ec79443fe1a925be80b9d1f9a6985a4fbd839e357c'
+  const name = 'sccache-v0.22.0-x86_64-' + target
+  const cwd = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'compiler-'))
+  const url = 'https://github.com/mozilla/sccache/releases/download/v0.22.0/' + name + '.tar.gz'
+  execFileSync('curl', ['-fsSL', '--retry', '2', '--max-time', '45', '-o', 'cache.tgz', url], { cwd })
+  if (createHash('sha256').update(fs.readFileSync(path.join(cwd, 'cache.tgz'))).digest('hex') !== digest)
+    throw Error('sccache archive checksum failed')
+  execFileSync('tar', ['-xzf', 'cache.tgz'], { cwd })
+  exe = path.join(cwd, name, win ? 'sccache.exe' : 'sccache')
+}
 // Only the server needs the runtime credential. Never put it in GITHUB_ENV.
 if (!env.ACTIONS_RUNTIME_TOKEN || !env.ACTIONS_RESULTS_URL) throw Error('No Actions cache endpoint')
 const nightly = env.CACHE_PURPOSE === 'nightly'

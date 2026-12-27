@@ -22,7 +22,7 @@
   "none",
   "-no-reboot",
   "-drive",
-  "id=disk,if=none,format=qcow2,discard=unmap,file=@WORK@/disk.qcow2",
+  "id=disk,if=none,format=qcow2,cache=unsafe,discard=unmap,file=@WORK@/disk.qcow2",
   "-device",
   "virtio-blk-pci,drive=disk,bootindex=1",
   "-drive",
