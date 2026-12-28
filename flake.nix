@@ -466,13 +466,7 @@
         modules = [ nixDownloads ./hosts/installer.nix ];
       };
       nixosConfigurations.laptop = mkHost { hostName = "laptop"; };
-      nixosConfigurations.desktop = mkHost {
-        hostName = "desktop";
-        modules = [
-          ./modules/ci-runners.nix
-          { services.disposableRunners.image = "${self.packages.x86_64-linux.ci-guest}/ci-guest.qcow2"; }
-        ];
-      };
+      nixosConfigurations.desktop = mkHost { hostName = "desktop"; };
       # NixOS under WSL2 on the desktop's Windows install: a terminal-only dev box
       # on the workstation channel. NixOS-WSL is imported by the host itself, and
       # its hardware file is empty (hosts/README.md, "WSL host").
