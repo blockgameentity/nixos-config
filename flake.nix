@@ -11,7 +11,7 @@
     nixpkgs-nextest.url = "github:NixOS/nixpkgs/ec6f7c48c75737d92c604970d30250b2611fd2a1";
     # Server-only application packages. Stable Zipline is marked insecure; the OS
     # stays stable.
-    nixpkgs-apps.url = "github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
+    nixpkgs-apps.url = "github:NixOS/nixpkgs/08188e72276848880a783b2a36619fe3766f3173";
     # Crane is only here so ironbar builds against one pinned copy (follows).
     crane.url = "github:ipetkov/crane/32daa78aa882b7a43c508d1d5a5ad18a7968d731"; # v0.24.0
     # Project dev shells use complete, matching stable/nightly toolchains. The
