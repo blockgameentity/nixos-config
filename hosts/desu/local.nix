@@ -30,8 +30,9 @@
     };
   };
   services.disposableRunners = {
-    # Room for the running guests; the golden images and the reseed node take most of the rest.
-    minimumFreeGiB = 100;
+    # Room for the running guests; the golden images and the reseed node take most
+    # of the rest. At 100, a 94% full disk refused every new job (2026-12-28).
+    minimumFreeGiB = 40;
     # These pools are trust = "private" (the default): the controller refuses jobs if a
     # repository is public or an organization group allows public repositories. A
     # public repository gets its own trust = "public" pool instead (ci/README.md).
