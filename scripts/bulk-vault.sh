@@ -16,6 +16,9 @@ vault() {
 expected=$(cat /var/lib/secrets/bulk-vault.id)
 actual=$(vault cat config | jq -er .id)
 [[ $expected =~ ^[0-9a-f]{64}$ && $actual == "$expected" ]]
+# A killed run (reboot, power cut) leaves a lock that blocks the check below.
+# This removes only locks whose process is gone or that stopped refreshing.
+vault unlock
 for disk in cold games hdd; do
   mountpoint -q "/mnt/bulk/$disk"
   test "$(findmnt -no FSTYPE "/mnt/bulk/$disk")" = btrfs
