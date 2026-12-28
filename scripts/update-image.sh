@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 name=${1:?usage: update-image.sh <mongo|redis|overleaf|authentik|bifrost>}
 case "$name" in
-  mongo) file=hosts/desu/local.nix image=docker.io/library/mongo match=docker.io/library/mongo tag=7.0 ;;
+  mongo) file=hosts/desu/local.nix image=docker.io/library/mongo match=docker.io/library/mongo tag=8.0 ;;
   redis) file=hosts/desu/local.nix image=docker.io/library/redis match=docker.io/library/redis tag=7.4-alpine ;;
   overleaf) file=hosts/desu/local.nix image=docker.io/rigon/sharelatex-full match=rigon/sharelatex-full tag=latest-shell-escape ;;
   bifrost) file=hosts/desu/local.nix image=docker.io/kartoffelchipss/bifrost match=docker.io/kartoffelchipss/bifrost tag=latest ;;

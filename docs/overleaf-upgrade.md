@@ -1,79 +1,55 @@
-# Overleaf database upgrade: Mongo 6.0 → 7.0, Redis 6.2 → 7.4
+# Overleaf upgrades
 
-The module now defaults to `mongo:7.0` (`desu.images.mongo`) and
-`redis:7.4-alpine` (`desu.images.redis`). Upstream Overleaf still pins 6.0/6.2, so
-this is an intentional local deviation. It is safe because Overleaf speaks
-`mongodb` node driver 6.12 and `ioredis` 4.27, both compatible with these servers.
+Overleaf runs `rigon/sharelatex-full` (Overleaf CE with all of TeX Live and shell
+escape), MongoDB 8.0 and Redis 7.4, pinned in `hosts/desu/local.nix`.
 
-## Tested here
+## 5.5.4 to 6.4.2
 
-Run against real containers, not assumed:
+`overleaf-upgrade.service` runs `scripts/overleaf-upgrade.sh` once, before the
+containers start, and leaves `/srv/overleaf/.upgraded-6` behind. In order:
 
-- MongoDB 6.0 data files were started with `mongo:7.0` (server 7.0.48): the seeded
-  `sharelatex.projects` document survived, the replica set came up writable, and
-  `featureCompatibilityVersion` reported `6.0` before and `7.0` after
-  `setFeatureCompatibilityVersion`.
-- The module's exact command (`--replSet overleaf`, no explicit `--bind_ip_all`) was
-  reachable from a *second* container as `mongo:27017`, and `rs.initiate` with host
-  `mongo:27017` worked.
-- Redis 6.2.24 wrote a snapshot that `redis:7.4-alpine` (7.4.12) loaded with both
-  keys and identical values.
+1. Pull every image, then copy `/srv/overleaf` to `/srv/overleaf-pre-6`.
+2. Start 5.5.7 on MongoDB 7 and flush the history queues.
+3. Move binary files into the history store (`OVERLEAF_FILESTORE_MIGRATION_LEVEL`
+   1, the script, then 2). 6.x reads them only from there.
+4. Raise the feature compatibility version to 7.0, start MongoDB 8, raise it to 8.0.
+5. Compare the document counts from before and after.
 
-Not tested: the third-party `rigon/sharelatex-full` image running against these
-versions end-to-end. That is verified on the first real deployment.
+Overleaf is unreachable meanwhile. Follow it with `journalctl -fu overleaf-upgrade`.
 
-## Fresh install on the new host (recommended)
+Rehearsed on 2026-12-28 with the same script and a throwaway 5.5.4 project (official
+5.5 images, the real 6.4.2 one): login, files, history and a PDF compile worked
+after it, and killing it halfway put the old data back.
 
-Restore **logical** dumps into empty volumes:
+`overleaf-secret.service` makes `/var/lib/secrets/overleaf.env` with
+`OVERLEAF_INVITE_TOKEN_SECRET`, which 6.2 and later need to start.
 
-1. `mongorestore --uri mongodb://localhost:27017 <dump>` into a Mongo 7.0 that has
-   already initiated the `overleaf` replica set.
-2. Overleaf Redis is a cache; do not restore it. Starting empty is expected and avoids
-   stale lock/docupdater entries from the old host.
-3. Verify `.deb`/login/compile, then `rs.status()` shows PRIMARY.
+### If it fails
 
-A fresh 7.0 database is created with FCV 7.0; no feature-compatibility step is needed.
+The script puts the 5.5 data back (the half-upgraded copy is kept as
+`/srv/overleaf.failed`) and Overleaf stays down. `systemctl start podman-overleaf`
+tries again. To return to 5.5.4, revert the commit.
 
-## Upgrading an existing 6.0 data directory in place
+### Going back after it succeeded
 
-Only when you copy physical `/data/db` files (not dumps) from a MongoDB 6.0 install:
+Revert the commit, and before it deploys, as root:
 
 ```console
-# 0. Logical backup first. Downgrades are NOT supported.
-mongodump --uri mongodb://localhost:27017 --out /var/backups/mongo-pre-7
-
-# 1. Stop Overleaf, then start Mongo 7 on the same data directory.
-systemctl stop podman-overleaf.service
-# switch desu.images.mongo to mongo:7.0 and redeploy, then:
-
-# 2. 7.0 reads 6.0 files but keeps FCV 6.0 until you raise it.
-podman exec overleaf-mongo mongosh --quiet --eval \
-  'db.adminCommand({getParameter:1,featureCompatibilityVersion:1})'
-
-podman exec overleaf-mongo mongosh --quiet --eval \
-  'db.adminCommand({setFeatureCompatibilityVersion:"7.0",confirm:true})'
-
-# 3. Start Overleaf and verify login + a PDF compile.
-systemctl start podman-overleaf.service
+systemctl stop podman-overleaf podman-overleaf-mongo podman-overleaf-redis
+mv /srv/overleaf /srv/overleaf-6
+cp -a --reflink=auto /srv/overleaf-pre-6 /srv/overleaf
+rm /srv/overleaf/.complete
 ```
 
-If the replica set was initiated by 6.0, the member host string (`mongo:27017`) is
-unchanged by the upgrade; the existing startup script only initiates an *uninitialised*
-set, so it will not fight the restored configuration.
+Everything written since the upgrade is lost. MongoDB cannot be downgraded in place.
 
-## Rollback
+### Cleaning up
 
-There is no in-place downgrade from 7.0. Recovery means restoring the `mongodump`
-above into a `mongo:6.0` deployment. Keep that dump until the new host has been
-verified in production.
+After a few weeks, delete `/srv/overleaf-pre-6` and
+`/srv/overleaf/data/data/old_user_files`, then remove the service and its script.
 
-## Redis
+## Next versions
 
-Redis holds session/docupdater state only; Overleaf rebuilds documents from Mongo.
-The snapshot format is compatible (verified), but flushing is acceptable:
-
-```console
-podman exec overleaf-redis redis-cli flushall
-```
-
-Do that only while Overleaf is stopped, so no live updater loses state mid-session.
+Read the [release notes](https://docs.overleaf.com/on-premises/release-notes), move
+to the newest release of the current major first, then change the pin. For a MongoDB
+major, set the feature compatibility version to the running major before the new one.

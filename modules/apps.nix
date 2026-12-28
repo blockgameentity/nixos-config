@@ -30,11 +30,10 @@ in {
     };
     mongo = lib.mkOption {
       type = lib.types.str;
-      default = "mongo:7.0";
+      default = "mongo:8.0";
       description = ''
-        Overleaf's MongoDB. Upstream still pins 6.0; 7.0 is a supported single-major
-        upgrade for the node driver (mongodb 6.x) Overleaf uses. Existing 6.0 data
-        files start on 7.0 but keep FCV 6.0 until setFeatureCompatibilityVersion.
+        Overleaf's MongoDB; 6.x needs 8.0. Move one major at a time and raise the
+        featureCompatibilityVersion in between (docs/overleaf-upgrade.md).
       '';
     };
     redis = lib.mkOption {
@@ -83,7 +82,7 @@ in {
       # www-data (33) and must traverse it (root:root 0750 => EACCES on
       # tmp/uploads and a permanent 502). The subdirectories are owned by 33.
       "d /srv/overleaf/data 0750 root 33 -"
-      # mongo:7.0 runs mongod as mongodb (999:999) and redis:*-alpine as redis
+      # mongo runs mongod as mongodb (999:999) and redis:*-alpine as redis
       # (999:1000). Their entrypoints chown the directory only at container
       # start, so a root-owned rule made every switch pull /data/db away from a
       # running mongod (fatal: "Permission denied" on its journal).
@@ -119,6 +118,8 @@ in {
           ports = [ "127.0.0.1:1337:80" ];
           volumes = [ "/srv/overleaf/data:/var/lib/overleaf" ];
           extraOptions = [ "--network=overleaf" ];
+          # OVERLEAF_INVITE_TOKEN_SECRET, made once by overleaf-secret.service.
+          environmentFiles = [ "/var/lib/secrets/overleaf.env" ];
           environment = {
             OVERLEAF_APP_NAME = "Overleaf Community Edition";
             OVERLEAF_MONGO_URL = "mongodb://mongo/sharelatex?replicaSet=overleaf";
@@ -175,8 +176,8 @@ in {
       };
       unitConfig.StartLimitIntervalSec = 0;
     }) config.virtualisation.oci-containers.containers) (lib.genAttrs [ "podman-overleaf-mongo" "podman-overleaf-redis" ] (_: {
-      requires = [ "app-network.service" ];
-      after = [ "app-network.service" ];
+      requires = [ "app-network.service" "overleaf-upgrade.service" ];
+      after = [ "app-network.service" "overleaf-upgrade.service" ];
     }) // {
       app-network = {
         before = [ "podman-overleaf.service" "podman-overleaf-mongo.service" "podman-overleaf-redis.service" ];
@@ -186,9 +187,49 @@ in {
           ${pkgs.podman}/bin/podman network exists overleaf || ${pkgs.podman}/bin/podman network create overleaf
         '';
       };
-      podman-overleaf = {
+      # Makes the secret 6.2+ refuses to start without. It signs share and invite
+      # links, so it is made once and kept (restic backs up /var/lib/secrets).
+      overleaf-secret = {
+        before = [ "podman-overleaf.service" ];
+        unitConfig.ConditionPathExists = "!/var/lib/secrets/overleaf.env";
+        serviceConfig = { Type = "oneshot"; UMask = "0077"; };
+        script = ''
+          secret=$(${pkgs.openssl}/bin/openssl rand -base64 32)
+          echo "OVERLEAF_INVITE_TOKEN_SECRET=$secret" > /var/lib/secrets/overleaf.env.new
+          mv /var/lib/secrets/overleaf.env.new /var/lib/secrets/overleaf.env
+        '';
+      };
+      # Moves 5.5 data to 6.x once, before the containers start. On failure the
+      # 5.5 data is put back and Overleaf stays down (docs/overleaf-upgrade.md).
+      overleaf-upgrade = {
         requires = [ "app-network.service" ];
-        after = [ "app-network.service" ];
+        after = [ "app-network.service" "network-online.target" ];
+        wants = [ "network-online.target" ];
+        unitConfig = {
+          ConditionPathExists = "!/srv/overleaf/.upgraded-6";
+          RequiresMountsFor = [ "/srv/overleaf" ];
+        };
+        restartIfChanged = false;
+        path = [ pkgs.podman pkgs.gawk ];
+        environment = {
+          MONGO7 = "docker.io/library/mongo@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208";
+          MONGO8 = cfg.images.mongo;
+          REDIS = cfg.images.redis;
+          BRIDGE = "docker.io/sharelatex/sharelatex@sha256:15b96730c84a46ad160329e1923cb4632c89888ae4f59cd36d7d6cd29c50cf64"; # 5.5.7
+          TARGET = cfg.images.overleaf;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          TimeoutStartSec = "2h";
+          # Time to put the old data back when stopped halfway.
+          TimeoutStopSec = "10min";
+          KillMode = "mixed";
+        };
+        script = builtins.readFile ../scripts/overleaf-upgrade.sh;
+      };
+      podman-overleaf = {
+        requires = [ "app-network.service" "overleaf-secret.service" "overleaf-upgrade.service" ];
+        after = [ "app-network.service" "overleaf-secret.service" "overleaf-upgrade.service" ];
         preStart = ''
           ready=0
           for attempt in $(seq 1 90); do

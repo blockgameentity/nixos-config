@@ -352,13 +352,12 @@
   };
   users.users.desu.hashedPasswordFile = "/var/lib/secrets/desu-password-hash";
   # Pinned to what runs on the old server today (inventory 2026-11-27).
-  # Held back, and left out of the weekly image updates (update.yml): from
-  # sha256:4d318d7e1a00 (2026-12) it refuses to start without
-  # OVERLEAF_INVITE_TOKEN_SECRET, and it is a big version jump. Back up Mongo first.
-  desu.images.overleaf = "rigon/sharelatex-full@sha256:7fadaaf023399671b0393db00753f4f0747c8da7c612c1c63dee423de0487fa9"; # tag latest-shell-escape
+  # Left out of the weekly image updates (update.yml): read the release notes
+  # and docs/overleaf-upgrade.md first.
+  desu.images.overleaf = "rigon/sharelatex-full@sha256:4960863adae8f70e1a73280eb2c9e44d75098016305801259d23fee549b7c150"; # 6.4.2-shell-escape
   # Overleaf's database and cache, pinned to the images running on desu
   # (`podman inspect`, 2026-12-09) so a pull can never move them under the data.
-  desu.images.mongo = "docker.io/library/mongo@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208"; # tag 7.0
+  desu.images.mongo = "docker.io/library/mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c"; # tag 8.0
   desu.images.redis = "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"; # tag 7.4-alpine
   desu.ttmlCookies = "/var/lib/secrets/youtube-cookies.txt";
   desu.images.ttml = "git.desu.re/registry/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
