@@ -306,7 +306,7 @@ in
     # This adds the wlr portal; without it NixOS ignores the settings below.
     wlr.enable = true;
     wlr.settings.screencast = {
-      max_fps = 60;
+      max_fps = 240;
       chooser_type = "simple";
       chooser_cmd = "${pkgs.slurp}/bin/slurp -f 'Monitor: %o' -or";
     };
