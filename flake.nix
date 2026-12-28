@@ -80,7 +80,7 @@
     mirrordweller.url = "github:blockgameentity/mirrordweller";
     # GTK4 file manager used by both Wayfire workstations.
     strata = {
-      url = "github:lgse/strata/bdd56a345c6bf255aa4078e33f67106e7b21994d"; # v1.5.0
+      url = "github:lgse/strata/64c7fa5dd937dcbe34374a829f68a6c195dab8e6"; # v1.5.1
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
