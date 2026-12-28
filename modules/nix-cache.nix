@@ -239,6 +239,7 @@ in
         config.nix.package
         pkgs.attic-client
         pkgs.jq
+        pkgs.curl
       ];
       unitConfig.ConditionPathExists = fillToken;
       serviceConfig = {
@@ -265,6 +266,12 @@ in
             failed="$failed $name"
           fi
         done
+        # Bloody's Blood starter exists only in this cache, which drops what nobody
+        # downloads for six months: download it.
+        stage0=$(nix eval --raw "$flake#packages.x86_64-linux.bloody.blood.stage0File")
+        hash=$(basename "$stage0" | cut -c1-32)
+        nar=$(curl -fsS "${local}/desu/$hash.narinfo" | sed -n "s/^URL: //p")
+        curl -fsS -o /dev/null "${local}/desu/$nar" || failed="$failed blood-stage0"
         if [ -n "$failed" ]; then
           echo "failed:$failed"
           exit 1

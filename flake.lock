@@ -20,6 +20,28 @@
         "type": "github"
       }
     },
+    "bloody": {
+      "inputs": {
+        "nixpkgs": [
+          "desu-pkgs",
+          "nixpkgs"
+        ],
+        "rust-overlay": "rust-overlay_2"
+      },
+      "locked": {
+        "lastModified": 1798461320,
+        "narHash": "sha256-oQX8liY6nE4Y2hUC4E5UA/NvET/USeJc1CIq2SJzaxA=",
+        "owner": "blockgameentity",
+        "repo": "Bloody",
+        "rev": "50c2b47a1fbeec5d07c320bb63e5ab7a41bfc040",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "Bloody",
+        "type": "github"
+      }
+    },
     "chaotic": {
       "inputs": {
         "flake-schemas": "flake-schemas",
@@ -174,20 +196,32 @@
         "ame": [
           "ame"
         ],
+        "bloody": "bloody",
+        "desmonika": [
+          "desmonika"
+        ],
         "hub": "hub",
         "icebreak": [
           "icebreak"
         ],
+        "ironbar": [
+          "ironbar"
+        ],
+        "mirrordweller": [
+          "mirrordweller"
+        ],
+        "monado": "monado",
         "nixpkgs": [
           "nixpkgs"
-        ]
+        ],
+        "xrizer": "xrizer"
       },
       "locked": {
-        "lastModified": 1798368559,
-        "narHash": "sha256-BUi1yD3vEQtgdxggDKEmxLvLRkugu95oxt5QNFlrxTk=",
+        "lastModified": 1798462407,
+        "narHash": "sha256-DA7oXkxXqGpKIU2VpixY+lruFr/QaUw7OnyQF7+fc7U=",
         "owner": "blockgameentity",
         "repo": "pkgs",
-        "rev": "de4cf382fc4a0314d122f83e671dd35f834b8b0e",
+        "rev": "70723feff13ef6d0028c1889dcbaebf25920d162",
         "type": "github"
       },
       "original": {
@@ -471,7 +505,7 @@
     "icebreak": {
       "inputs": {
         "nixpkgs": "nixpkgs_3",
-        "rust-overlay": "rust-overlay_2"
+        "rust-overlay": "rust-overlay_3"
       },
       "locked": {
         "lastModified": 1798345772,
@@ -514,7 +548,7 @@
     "lectica": {
       "inputs": {
         "nixpkgs": "nixpkgs_4",
-        "rust-overlay": "rust-overlay_3"
+        "rust-overlay": "rust-overlay_4"
       },
       "locked": {
         "lastModified": 1797951635,
@@ -555,7 +589,7 @@
         "crane": "crane_2",
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs_5",
-        "rust-overlay": "rust-overlay_4"
+        "rust-overlay": "rust-overlay_5"
       },
       "locked": {
         "lastModified": 1798221851,
@@ -568,6 +602,22 @@
       "original": {
         "owner": "blockgameentity",
         "repo": "mirrordweller",
+        "type": "github"
+      }
+    },
+    "monado": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798381150,
+        "narHash": "sha256-jFs3IsXp8YUF5RIGdDAvX9U7y5Ow1aLGIfuW1km7HvM=",
+        "owner": "blockgameentity",
+        "repo": "monado",
+        "rev": "6eb95fe360184f9667e230123cc13c4e3bc1c102",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "monado",
         "type": "github"
       }
     },
@@ -874,7 +924,7 @@
         "crane": "crane_3",
         "flake-utils": "flake-utils_2",
         "nixpkgs": "nixpkgs_7",
-        "rust-overlay": "rust-overlay_5"
+        "rust-overlay": "rust-overlay_6"
       },
       "locked": {
         "lastModified": 1797931321,
@@ -968,7 +1018,8 @@
     "rust-overlay_2": {
       "inputs": {
         "nixpkgs": [
-          "icebreak",
+          "desu-pkgs",
+          "bloody",
           "nixpkgs"
         ]
       },
@@ -989,6 +1040,27 @@
     "rust-overlay_3": {
       "inputs": {
         "nixpkgs": [
+          "icebreak",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795860178,
+        "narHash": "sha256-ohgonNy3+RvquNpQVDOiI7lanO246mw1qZ/RaBIXUFE=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "f88aa8dea8f4136a0897fd7baddb3a07481f29f6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "rust-overlay_4": {
+      "inputs": {
+        "nixpkgs": [
           "lectica",
           "nixpkgs"
         ]
@@ -1007,7 +1079,7 @@
         "type": "github"
       }
     },
-    "rust-overlay_4": {
+    "rust-overlay_5": {
       "inputs": {
         "nixpkgs": [
           "mirrordweller",
@@ -1028,7 +1100,7 @@
         "type": "github"
       }
     },
-    "rust-overlay_5": {
+    "rust-overlay_6": {
       "inputs": {
         "nixpkgs": [
           "renai",
@@ -1225,6 +1297,22 @@
       "original": {
         "owner": "numtide",
         "repo": "flake-utils",
+        "type": "github"
+      }
+    },
+    "xrizer": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798381727,
+        "narHash": "sha256-bmMR2bizUPUDu5PiIpgSibHTlsbgVDtjKmbwXwyvomU=",
+        "owner": "blockgameentity",
+        "repo": "xrizer",
+        "rev": "37f0e097c3dd8879070c83b3de6ce13cc00e79e1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "blockgameentity",
+        "repo": "xrizer",
         "type": "github"
       }
     }

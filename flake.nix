@@ -84,8 +84,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tsgo.url = "github:Effect-TS/tsgo";
-    # The packages maintained outside nixpkgs (alcom, ame, hub, limusic,
-    # wayfire master): github.com/blockgameentity/pkgs, cached at nix.desu.re.
+    # The packages maintained outside nixpkgs (alcom, ame, bloody, hub, limusic,
+    # wayfire master, ...): github.com/blockgameentity/pkgs, cached at nix.desu.re.
     # Its overlay puts them under pkgs.desu on every host (desuPkgsOverlay).
     desmonika = { url = "github:blockgameentity/desmonika"; flake = false; };
     hub-src = { url = "github:blockgameentity/hub"; flake = false; };
@@ -94,6 +94,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.ame.follows = "ame";
       inputs.icebreak.follows = "icebreak";
+      inputs.mirrordweller.follows = "mirrordweller";
+      inputs.ironbar.follows = "ironbar";
+      inputs.desmonika.follows = "desmonika";
     };
     # Declarative partitioning: new machines are installed from the desktop with
     # nixos-anywhere (hosts/worker/disk.nix, docs/hub.md).
