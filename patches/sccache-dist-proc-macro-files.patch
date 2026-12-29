@@ -1,8 +1,8 @@
 diff --git a/src/compiler/rust.rs b/src/compiler/rust.rs
-index ba3d338..b8c7c11 100644
+index 1259c4b..e285464 100644
 --- a/src/compiler/rust.rs
 +++ b/src/compiler/rust.rs
-@@ -2580,6 +2580,59 @@ impl pkg::InputsPackager for RustInputsPackager {
+@@ -3187,6 +3187,59 @@ impl pkg::InputsPackager for RustInputsPackager {
              }
          }
  

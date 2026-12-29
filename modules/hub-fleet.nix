@@ -81,6 +81,9 @@ let
           "--skip=compiler::compiler::test::test_compiler_get_cached_or_compile_dist_failed_compile"
           "--skip=compiler::compiler::test::test_compiler_get_cached_or_compile_dist_error"
           "--skip=scheduler_daemon_waits_for_jwks_and_serves_authenticated_requests"
+          # These want a root directory only root can write to; in the Nix sandbox / is
+          # another user's. The build servers' own directories do pass this check.
+          "--skip=private_cache_dir_tests"
         ];
         # Show every failing test file in one build, not just the first.
         cargoTestFlags = (old.cargoTestFlags or [ ]) ++ [ "--no-fail-fast" ];

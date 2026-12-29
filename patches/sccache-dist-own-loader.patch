@@ -1,5 +1,5 @@
 diff --git a/src/dist/cache.rs b/src/dist/cache.rs
-index 9152287..5243d42 100644
+index cbec151..ae5046a 100644
 --- a/src/dist/cache.rs
 +++ b/src/dist/cache.rs
 @@ -26,6 +26,11 @@ mod client {
@@ -9,7 +9,7 @@ index 9152287..5243d42 100644
 +    /// Which package a compiler's files were made into. The number goes up when
 +    /// packaging itself changes: a package made the old way is made again instead
 +    /// of being sent for as long as the compiler stays the same.
-+    const WEAK_MAP_FILE: &str = "weak_map-2.json";
++    const WEAK_MAP_FILE: &str = "weak_map-3.json";
 +
      #[derive(Clone, Debug)]
      pub struct CustomToolchain {
@@ -23,9 +23,9 @@ index 9152287..5243d42 100644
              if !weak_map_path.exists() {
                  fs::File::create(&weak_map_path)
                      .and_then(|mut f| f.write_all(b"{}"))
-@@ -294,7 +299,7 @@ mod client {
+@@ -297,7 +302,7 @@ mod client {
          fn record_weak(&self, weak_key: String, key: String) -> Result<()> {
-             let mut weak_map = self.weak_map.lock().unwrap();
+             let mut weak_map = self.weak_map.lock().expect("weak map lock poisoned");
              weak_map.insert(weak_key, key);
 -            let weak_map_path = self.cache_dir.join("weak_map.json");
 +            let weak_map_path = self.cache_dir.join(WEAK_MAP_FILE);
@@ -33,10 +33,10 @@ index 9152287..5243d42 100644
                  .map_err(Error::from)
                  .and_then(|f| serde_json::to_writer(f, &*weak_map).map_err(Error::from))
 diff --git a/src/dist/pkg.rs b/src/dist/pkg.rs
-index 8bc1744..51b27ef 100644
+index d3e7c28..dcb2aff 100644
 --- a/src/dist/pkg.rs
 +++ b/src/dist/pkg.rs
-@@ -98,7 +98,14 @@ mod toolchain_imp {
+@@ -99,10 +99,17 @@ mod toolchain_imp {
          }
  
          pub fn add_executable_and_deps(&mut self, executable: PathBuf) -> Result<()> {
@@ -46,12 +46,15 @@ index 8bc1744..51b27ef 100644
 +            // libraries, which the program never looks for. A library names no loader;
 +            // the one that loads it is the program's.
 +            let loader = program_interpreter(&executable);
-             let mut remaining = vec![executable];
-+            remaining.extend(loader.clone());
-             while let Some(obj_path) = remaining.pop() {
-                 assert!(obj_path.is_absolute());
-                 // If any parent directories are a symlink, resolve it first and record the link.
-@@ -110,9 +117,13 @@ mod toolchain_imp {
+             let mut remaining = vec![PendingLib {
+                 path: executable,
+                 soname: None,
+             }];
++            remaining.extend(loader.clone().map(|path| PendingLib { path, soname: None }));
+             while let Some(PendingLib {
+                 path: obj_path,
+                 soname,
+@@ -122,9 +129,13 @@ mod toolchain_imp {
                  if self.file_set.contains_key(&tar_path) {
                      continue;
                  }
@@ -68,12 +71,12 @@ index 8bc1744..51b27ef 100644
                  remaining.extend(ldd_libraries);
                  self.file_set.insert(tar_path, obj_path);
              }
-@@ -253,7 +264,29 @@ mod toolchain_imp {
+@@ -298,7 +309,29 @@ mod toolchain_imp {
      // - static + non-PIE = ET_EXEC, ldd stderrs something like "\tnot a dynamic executable" or
      //   "ldd: a.out: Not a valid dynamic program" and exits with code 1
      //
--    fn find_ldd_libraries(executable: &Path) -> Result<Vec<PathBuf>> {
-+    fn find_ldd_libraries(executable: &Path, loader: Option<&Path>) -> Result<Vec<PathBuf>> {
+-    fn find_ldd_libraries(executable: &Path) -> Result<Vec<PendingLib>> {
++    fn find_ldd_libraries(executable: &Path, loader: Option<&Path>) -> Result<Vec<PendingLib>> {
 +        // `ldd` is a script around `ld.so --list`; ask the right `ld.so` directly.
 +        if let Some(loader) = loader {
 +            match process::Command::new(loader)
@@ -99,7 +102,7 @@ index 8bc1744..51b27ef 100644
          let process::Output {
              status,
              stdout,
-@@ -297,6 +330,27 @@ mod toolchain_imp {
+@@ -342,6 +375,27 @@ mod toolchain_imp {
          Ok(parse_ldd_output(stdout))
      }
  
@@ -126,8 +129,8 @@ index 8bc1744..51b27ef 100644
 +
      // If it's a static PIE the output will be a line like "\tstatically linked", so be forgiving
      // in the parsing here and treat parsing oddities as an empty list.
-     fn parse_ldd_output(stdout: &str) -> Vec<PathBuf> {
-@@ -350,6 +404,37 @@ mod toolchain_imp {
+     fn parse_ldd_output(stdout: &str) -> Vec<PendingLib> {
+@@ -402,6 +456,37 @@ mod toolchain_imp {
          libs
      }
  
@@ -141,11 +144,11 @@ index 8bc1744..51b27ef 100644
 +        let libs = find_ldd_libraries(&exe, Some(&loader)).unwrap();
 +        let libc = libs
 +            .iter()
-+            .find(|lib| lib.file_name().is_some_and(|name| name == "libc.so.6"));
++            .find(|lib| lib.path.file_name().is_some_and(|name| name == "libc.so.6"));
 +        if let Some(libc) = libc {
 +            // The loader and the libc it loads are one build.
 +            assert_eq!(
-+                libc.canonicalize().unwrap().parent(),
++                libc.path.canonicalize().unwrap().parent(),
 +                loader.canonicalize().unwrap().parent()
 +            );
 +        }

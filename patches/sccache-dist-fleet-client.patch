@@ -1,5 +1,5 @@
 diff --git a/src/dist/http.rs b/src/dist/http.rs
-index 33232fb..5d0d82d 100644
+index e48202d..11d2d81 100644
 --- a/src/dist/http.rs
 +++ b/src/dist/http.rs
 @@ -29,6 +29,15 @@ mod common {
@@ -18,7 +18,7 @@ index 33232fb..5d0d82d 100644
      // Note that content-length is necessary due to https://github.com/tiny-http/tiny-http/issues/147
      pub trait ReqwestRequestBuilderExt: Sized {
          fn bincode<T: serde::Serialize + ?Sized>(self, bincode: &T) -> Result<Self>;
-@@ -254,8 +263,9 @@ mod server {
+@@ -255,8 +264,9 @@ mod server {
      use std::time::Duration;
  
      use super::common::{
@@ -30,7 +30,7 @@ index 33232fb..5d0d82d 100644
      };
      use super::urls;
      use crate::dist::{
-@@ -795,6 +805,17 @@ mod server {
+@@ -836,6 +846,17 @@ mod server {
                          }
                          let toolchain = try_or_400_log!(req_id, bincode_input(request));
                          trace!("Req {}: alloc_job: {:?}", req_id, toolchain);
@@ -47,8 +47,8 @@ index 33232fb..5d0d82d 100644
 +                        }
  
                          let alloc_job_res: AllocJobResult = try_or_500_log!(req_id, handler.handle_alloc_job(&requester, toolchain));
-                         let certs = server_certificates.lock().unwrap();
-@@ -1096,8 +1117,9 @@ mod client {
+                         let certs = server_certificates.lock().expect("server certificates lock poisoned");
+@@ -1138,8 +1159,9 @@ mod client {
      use std::time::Duration;
  
      use super::common::{
@@ -60,10 +60,10 @@ index 33232fb..5d0d82d 100644
      };
      use super::urls;
      use crate::errors::*;
-@@ -1189,7 +1211,10 @@ mod client {
+@@ -1231,7 +1253,10 @@ mod client {
              let scheduler_url = self.scheduler_url.clone();
              let url = urls::scheduler_alloc_job(&scheduler_url);
-             let mut req = self.client.lock().unwrap().post(url);
+             let mut req = self.client.lock().expect("client lock poisoned").post(url);
 -            req = req.bearer_auth(self.auth_token.clone()).bincode(&tc)?;
 +            req = req
 +                .bearer_auth(self.auth_token.clone())

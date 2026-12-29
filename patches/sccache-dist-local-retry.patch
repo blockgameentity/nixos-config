@@ -1,7 +1,8 @@
 diff --git a/src/compiler/compiler.rs b/src/compiler/compiler.rs
+index f2fafbd..ba6df54 100644
 --- a/src/compiler/compiler.rs
 +++ b/src/compiler/compiler.rs
-@@ -997,10 +997,22 @@
+@@ -1058,10 +1058,22 @@ where
                  )
              })?;
  
@@ -25,7 +26,7 @@ diff --git a/src/compiler/compiler.rs b/src/compiler/compiler.rs
          debug!(
              "fetched {:?}",
              jc.outputs
-@@ -1062,15 +1074,6 @@
+@@ -1131,15 +1143,6 @@ where
                  .with_context(|| "failed to rewrite outputs from compile")
          );
  

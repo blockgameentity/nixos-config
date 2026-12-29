@@ -1,8 +1,8 @@
 diff --git a/src/compiler/compiler.rs b/src/compiler/compiler.rs
-index 65abe90..54e3dbc 100644
+index ba6df54..9334685 100644
 --- a/src/compiler/compiler.rs
 +++ b/src/compiler/compiler.rs
-@@ -877,6 +877,98 @@ where
+@@ -932,6 +932,98 @@ where
          .map(move |o| (cacheable, DistType::NoDist, o))
  }
  
@@ -101,7 +101,7 @@ index 65abe90..54e3dbc 100644
  #[cfg(feature = "dist-client")]
  async fn dist_or_local_compile<T>(
      service: &server::SccacheService<T>,
-@@ -912,11 +1004,30 @@ where
+@@ -967,11 +1059,30 @@ where
          }
      };
  
@@ -135,7 +135,7 @@ index 65abe90..54e3dbc 100644
  
      let do_dist_compile = async move {
          let mut dist_compile_cmd =
-@@ -936,7 +1047,8 @@ where
+@@ -997,7 +1108,8 @@ where
          );
          let (dist_toolchain, maybe_dist_compile_executable) = dist_client
              .put_toolchain(local_executable, weak_toolchain_key, toolchain_packager)

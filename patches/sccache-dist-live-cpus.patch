@@ -1,8 +1,8 @@
 diff --git a/src/bin/sccache-dist/main.rs b/src/bin/sccache-dist/main.rs
-index c56d505..89dbc67 100644
+index c7c435d..b949fba 100644
 --- a/src/bin/sccache-dist/main.rs
 +++ b/src/bin/sccache-dist/main.rs
-@@ -439,6 +439,10 @@ fn load_weight(job_count: usize, core_count: usize) -> f64 {
+@@ -434,6 +434,10 @@ fn load_weight(job_count: usize, core_count: usize) -> f64 {
      // not based on hard data but an extrapolation to high core counts of the conventional wisdom
      // that slightly more jobs than cores achieve the shortest compile time. Which is originally
      // about local compiles and this is over the network, so be slightly less conservative.
@@ -13,7 +13,7 @@ index c56d505..89dbc67 100644
      let cores_plus_slack = core_count + 1 + core_count / 8;
      // Note >=, not >, because the question is "can we add another job"?
      if job_count >= cores_plus_slack {
-@@ -607,9 +611,8 @@ impl SchedulerIncoming for Scheduler {
+@@ -602,9 +606,8 @@ impl SchedulerIncoming for Scheduler {
          num_cpus: usize,
          job_authorizer: Box<dyn JobAuthorizer>,
      ) -> Result<HeartbeatServerResult> {
@@ -24,8 +24,8 @@ index c56d505..89dbc67 100644
 +        // (load_weight keeps jobs away from it).
  
          // LOCKS
-         let mut jobs = self.jobs.lock().unwrap();
-@@ -621,6 +624,8 @@ impl SchedulerIncoming for Scheduler {
+         let mut jobs = self.jobs.lock().expect("jobs lock poisoned");
+@@ -616,6 +619,8 @@ impl SchedulerIncoming for Scheduler {
              Some(ref mut details) if details.server_nonce == server_nonce => {
                  let now = Instant::now();
                  details.last_seen = now;
@@ -35,10 +35,10 @@ index c56d505..89dbc67 100644
                  let mut stale_jobs = Vec::new();
                  for (&job_id, &last_seen) in details.jobs_unclaimed.iter() {
 diff --git a/src/dist/http.rs b/src/dist/http.rs
-index d1e9d1c..33232fb 100644
+index 83bce28..e48202d 100644
 --- a/src/dist/http.rs
 +++ b/src/dist/http.rs
-@@ -265,10 +265,22 @@ mod server {
+@@ -266,13 +266,25 @@ mod server {
      };
      use crate::errors::*;
  
@@ -48,6 +48,9 @@ index d1e9d1c..33232fb 100644
 +    const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
      const HEARTBEAT_ERROR_INTERVAL: Duration = Duration::from_secs(10);
      pub const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(90);
+     // Toolchains and job inputs are streamed separately, so the bincode part of a request only
+     // holds things like a compile command or a heartbeat, and this is plenty.
+     const MAX_BINCODE_REQUEST_SIZE: u64 = 16 * 1024 * 1024;
  
 +    /// The CPUs this server offers the scheduler: the number in the file
 +    /// SCCACHE_DIST_CPUS_FILE names, read again at every heartbeat (0: no new
@@ -59,10 +62,10 @@ index d1e9d1c..33232fb 100644
 +            .unwrap_or_else(num_cpus)
 +    }
 +
-     pub fn bincode_req<T: serde::de::DeserializeOwned + 'static>(
-         req: reqwest::blocking::RequestBuilder,
-     ) -> Result<T> {
-@@ -929,8 +941,8 @@ mod server {
+     // The encoding of `bincode::deserialize_from`, but bounded: without a limit, bincode
+     // allocates whatever a length prefix asks for before reading the data, so a few bytes from
+     // a client could abort the process.
+@@ -971,8 +983,8 @@ mod server {
                  server_nonce,
                  handler,
              } = self;
@@ -73,7 +76,7 @@ index d1e9d1c..33232fb 100644
                  jwt_key: jwt_key.clone(),
                  server_nonce,
                  cert_digest,
-@@ -951,6 +963,7 @@ mod server {
+@@ -993,6 +1005,7 @@ mod server {
              thread::spawn(move || {
                  loop {
                      trace!(target: "sccache_heartbeat", "Performing heartbeat");
