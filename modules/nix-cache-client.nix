@@ -65,7 +65,10 @@ in
       ];
       wants = [ "network-online.target" ];
       unitConfig.ConditionPathExists = tokenFile;
-      path = [ pkgs.attic-client ];
+      path = [
+        pkgs.attic-client
+        pkgs.getent
+      ];
       serviceConfig = {
         LoadCredential = "token:${tokenFile}";
         DynamicUser = true;
@@ -78,6 +81,9 @@ in
       };
       script = ''
         export HOME=$RUNTIME_DIRECTORY XDG_CONFIG_HOME=$RUNTIME_DIRECTORY
+        # Wait for MagicDNS instead of failing: a switch restarts tailscaled
+        # right before starting this, and a failed start fails the switch.
+        until getent hosts ${cfg.server} >/dev/null; do sleep 2; done
         attic login --set-default desu ${server} "$(cat "$CREDENTIALS_DIRECTORY/token")" >/dev/null
         exec attic watch-store desu:workstations
       '';

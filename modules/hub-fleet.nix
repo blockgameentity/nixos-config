@@ -168,6 +168,16 @@ in
           enable = true;
           settings.Upload.URL = "http://${desu}:${toString ports.journal}";
         };
+        # Wait for MagicDNS in the main process instead of failing: a switch
+        # restarts tailscaled right before starting this, and a failed start
+        # fails the switch. (Off the tailnet the 3 min watchdog restarts it.)
+        systemd.services.systemd-journal-upload.serviceConfig.ExecStart = lib.mkIf (!isHub) [
+          ""
+          (pkgs.writeShellScript "journal-upload-wait-dns" ''
+            until ${pkgs.getent}/bin/getent hosts ${desu} >/dev/null; do sleep 2; done
+            exec ${config.systemd.package}/lib/systemd/systemd-journal-upload --save-state
+          '')
+        ];
 
         # --- metrics for Prometheus on desu (modules/monitoring.nix)
         services.prometheus.exporters.node = {
