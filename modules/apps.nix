@@ -1,12 +1,12 @@
 { config, lib, pkgs, ttml, ... }:
 let
   cfg = config.desu;
-  # Private images on our own Forgejo (git.desu.re/registry/..., a private
-  # organization): published by scripts/publish-image.sh, pinned by digest.
+  # Private images on our own Forgejo (the private organization `registry`, on
+  # loopback: modules/forgejo.nix): published by scripts/publish-image.sh, pinned by digest.
   # The server pulls with a read:package-only token made by `sudo hub-setup`,
   # which never enters git or the store.
   registryLogin = {
-    registry = "git.desu.re";
+    registry = "127.0.0.1:5000";
     username = "desu";
     passwordFile = "/var/lib/secrets/forgejo-registry-token";
   };

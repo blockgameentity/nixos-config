@@ -185,6 +185,8 @@ in
         "/srv/storage/authentik"
         "/var/lib/ttml-fixer"
         "/var/lib/forgejo"
+        # The key that is Forgejo's .onion address.
+        "/var/lib/tor/onion"
         # Vaultwarden: its data, and the consistent SQLite copy it makes each
         # night (modules/vaultwarden.nix).
         "/var/lib/vaultwarden"

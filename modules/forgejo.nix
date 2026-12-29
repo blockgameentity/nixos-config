@@ -1,6 +1,6 @@
 { config, lib, pkgs, ... }:
-# Public Forgejo at git.desu.re: anyone can browse public repositories, nobody
-# can sign up. Accounts are created only by the site admin (Site Administration
+# Forgejo as a Tor onion service, and nowhere else: anyone who knows the address
+# can browse public repositories with Tor Browser, nobody can sign up. Accounts are created only by the site admin (Site Administration
 # -> User Accounts -> Create, or `forgejo admin user create` below).
 #
 # The first (admin) account has to come from the CLI, since there is no signup:
@@ -9,10 +9,15 @@
 #     admin user create --admin --username desu --email <you> --random-password
 # (it prints the generated password; change it at first login).
 #
-# HTTPS only. Git over SSH would need a public port outside Cloudflare's proxy,
-# i.e. a grey-cloud record that exposes the origin IP, so SSH is disabled.
+# The address is made by Tor on first start and is not in this (public) repository:
+#   sudo cat /var/lib/tor/onion/forgejo/hostname
+# The key next to it IS the address, so modules/backup.nix keeps that directory.
+# Git over it: git -c http.proxy=socks5h://127.0.0.1:9050 clone http://ADDRESS/OWNER/REPO
+#
+# No Caddy, Cloudflare or certificate: Tor encrypts end to end and hands the
+# requests to Forgejo on loopback. Git over SSH stays off.
 let
-  domain = "git.desu.re";
+  onionAddress = "/var/lib/tor/onion/forgejo/hostname";
   port = 3030;
   registryPort = 5000;
   mirrorEnvironment = {
@@ -30,16 +35,49 @@ let
   };
 in
 {
+  services.tor = {
+    enable = true;
+    # Only the onion service: no relay, no SOCKS port.
+    relay.onionServices.forgejo = {
+      version = 3;
+      map = [
+        {
+          port = 80;
+          target = {
+            addr = "127.0.0.1";
+            inherit port;
+          };
+        }
+      ];
+    };
+  };
+  # Forgejo needs its address to start; Tor writes it moments after its own first
+  # start. Afterwards the file is there, and Forgejo does not depend on Tor running.
+  systemd.services.forgejo-address = {
+    description = "Wait for Forgejo's onion address";
+    after = [ "tor.service" ];
+    wants = [ "tor.service" ];
+    requiredBy = [ "forgejo.service" ];
+    before = [ "forgejo.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      TimeoutStartSec = 120;
+    };
+    script = "until [ -s ${onionAddress} ]; do sleep 1; done";
+  };
+
   services.forgejo = {
     enable = true;
+    secrets.server.DOMAIN = onionAddress;
     # SQLite: single-owner forge, and a plain file copy of /var/lib/forgejo
     # (with the unit stopped) is a complete backup; see modules/backup.nix.
     database.type = "sqlite3";
     lfs.enable = true;
     settings = {
       server = {
-        DOMAIN = domain;
-        ROOT_URL = "https://${domain}/";
+        # DOMAIN is filled in from onionAddress when Forgejo starts.
+        ROOT_URL = "http://%(DOMAIN)s/";
         PROTOCOL = "http";
         HTTP_ADDR = "127.0.0.1";
         HTTP_PORT = port;
@@ -55,16 +93,19 @@ in
         # Public instance: anonymous visitors may view public repositories.
         REQUIRE_SIGNIN_VIEW = false;
         DEFAULT_KEEP_EMAIL_PRIVATE = true;
+        # Author address of commits made on the web, which github-sync also pushes to
+        # GitHub: a fixed name, or it would be noreply.<the onion address>.
+        NO_REPLY_ADDRESS = "noreply.git.desu.re";
       };
       openid = {
         ENABLE_OPENID_SIGNIN = false;
         ENABLE_OPENID_SIGNUP = false;
       };
       oauth2_client.ENABLE_AUTO_REGISTRATION = false;
-      session.COOKIE_SECURE = true;
-      # Caddy on loopback is the only proxy Forgejo talks to; it rewrites
-      # X-Forwarded-For to Cloudflare's CF-Connecting-IP (modules/edge.nix).
-      security.REVERSE_PROXY_TRUSTED_PROXIES = "127.0.0.1/32,::1/128";
+      # Plain http inside Tor's own encryption, so a Secure cookie would be dropped.
+      session.COOKIE_SECURE = false;
+      # Tor passes no client address, so ignore whatever a visitor claims to be.
+      security.REVERSE_PROXY_LIMIT = 0;
       mailer.ENABLED = false;
     };
   };
@@ -72,22 +113,22 @@ in
   # The module does not put the CLI on PATH; the bootstrap command above needs it.
   environment.systemPackages = [ config.services.forgejo.package ];
 
-  desu.edge.proxies.${domain}.port = port;
-
-  # The container registry (git.desu.re/OWNER/IMAGE): TTML and SPAR live in
-  # the private organization `registry` (scripts/publish-image.sh, made by
-  # `sudo hub-setup`). Pulls go through git.desu.re; pushes come over the
-  # tailnet to this port instead, because Cloudflare refuses request bodies
-  # over 100 MB and image layers are bigger. Login tokens are still issued at
-  # git.desu.re (the registry's token realm is ROOT_URL).
+  # The container registry: TTML and SPAR live in the private organization
+  # `registry` (scripts/publish-image.sh, made by `sudo hub-setup`). desu pulls from
+  # this port on loopback, pushes come over the tailnet; nothing else of Forgejo is
+  # served here. Forgejo sends clients to ROOT_URL for their login token, which
+  # is the onion address, so that is rewritten to the address they came in on.
   services.forgejo.settings.packages.ENABLED = true;
   services.caddy.virtualHosts."http://:${toString registryPort}".extraConfig = ''
     @registry path /v2 /v2/*
     handle @registry {
-      reverse_proxy 127.0.0.1:${toString port}
+      reverse_proxy 127.0.0.1:${toString port} {
+        header_down WWW-Authenticate `realm="[^"]*/v2/token"` `realm="http://{http.request.hostport}/v2/token"`
+      }
     }
     respond 404
   '';
+  virtualisation.containers.registries.insecure = [ "127.0.0.1:${toString registryPort}" ];
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ registryPort ];
 
   # Everything on GitHub is here too: services/forgejo/github-mirror.sh creates what
@@ -140,7 +181,10 @@ in
         runtimeInputs = with pkgs; [ coreutils curl git git-lfs jq ];
         text = builtins.readFile ../services/forgejo/github-sync.sh;
       });
-      LoadCredential = "github-mirror:/var/lib/secrets/github-mirror";
+      LoadCredential = [
+        "github-mirror:/var/lib/secrets/github-mirror"
+        "onion:${onionAddress}"
+      ];
       DynamicUser = true;
       StateDirectory = "github-sync";
       StateDirectoryMode = "0700";

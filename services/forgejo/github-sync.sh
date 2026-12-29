@@ -1,4 +1,4 @@
-# github-sync - keep every repository the same on GitHub and Forgejo (git.desu.re),
+# github-sync - keep every repository the same on GitHub and Forgejo,
 # whichever of the two was pushed to. Run every few minutes by github-sync.timer
 # (modules/forgejo.nix); github-mirror creates the repositories.
 #
@@ -144,6 +144,10 @@ cat >"$state/.gitconfig" <<EOF
     helper = "!f() { echo username=x-access-token; echo password=\$(tr -d '[:space:]' <\"\$GITHUB_TOKEN_FILE\"); }; f"
 [credential "$forge"]
     helper = "!f() { echo username=x-access-token; echo password=\$(tr -d '[:space:]' <\"$creds/github-mirror_forgejo.token\"); }; f"
+# Forgejo links LFS files at its onion address. Those requests go to its loopback port as if
+# it were a proxy, not over Tor. (git-lfs does not apply insteadOf to the verify link.)
+[http "http://$(cat "$creds/onion")"]
+    proxy = $forge
 [gc]
     auto = 2000
 EOF

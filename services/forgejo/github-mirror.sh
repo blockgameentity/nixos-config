@@ -1,5 +1,5 @@
 # github-mirror - make sure every GitHub repository of the configured owners has
-# a pull mirror in Forgejo (git.desu.re). Run daily by github-mirror.timer
+# a pull mirror in Forgejo. Run daily by github-mirror.timer
 # (modules/forgejo.nix); Forgejo itself then keeps each mirror in sync.
 #
 # Per owner (GitHub user or organization, from $MIRROR_OWNERS) it lists every
@@ -8,7 +8,7 @@
 #   - creates a missing mirror there (code, branches, tags and LFS; GitHub
 #     issues and pull requests are not mirrored),
 #   - keeps the mirror's visibility equal to GitHub's: a private repository is
-#     never public on git.desu.re, and turning one private on GitHub hides the
+#     never public on Forgejo, and turning one private on GitHub hides the
 #     mirror on the next run.
 # Nothing is ever deleted: a repository removed from GitHub keeps its mirror.
 #

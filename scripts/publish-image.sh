@@ -6,10 +6,9 @@
 #   scripts/publish-image.sh ttml [tag]
 #   scripts/publish-image.sh spar [tag]
 #
-# The push goes over the tailnet straight to desu (port 5000, modules/forgejo.nix):
-# through Cloudflare, git.desu.re refuses request bodies over 100 MB, and image
-# layers are bigger. The pin names git.desu.re, where desu pulls from; a digest is
-# the same wherever the image was pushed.
+# The push goes over the tailnet straight to desu (port 5000, modules/forgejo.nix).
+# The pin names the same port on loopback, where desu pulls from; a digest is the
+# same wherever the image was pushed.
 #
 # Needs podman (virtualisation.podman) and the push login, which `hub join` sets
 # up from desu's handoff (or by hand, with a Forgejo token that has write:package):
@@ -20,7 +19,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 what=${1:-}
 tag=${2:-$(date +%Y%m%d-%H%M)}
 push_registry=desu.taile365fb.ts.net:5000
-pull_registry=git.desu.re
+pull_registry=127.0.0.1:5000
 
 case "$what" in
   ttml) input=ttml; flake=github:blockgameentity/ttml-fixer; name=ttml-fixer ;;

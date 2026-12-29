@@ -44,7 +44,15 @@ let
         site = h;
         via = "local";
       };
-    }) sites;
+    }) sites
+    # Tor only (modules/forgejo.nix), so there is no public address to check.
+    ++ lib.optional config.services.forgejo.enable {
+      targets = [ "http://127.0.0.1:${toString config.services.forgejo.settings.server.HTTP_PORT}/" ];
+      labels = {
+        site = "Forgejo (Tor)";
+        via = "local";
+      };
+    };
   blackboxConfig = pkgs.writeText "blackbox.yml" (
     builtins.toJSON {
       modules = {

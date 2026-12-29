@@ -67,7 +67,7 @@ in
     proxies = lib.mkOption {
       type = lib.types.attrsOf proxyType;
       default = { };
-      example = lib.literalExpression ''{ "git.desu.re" = { port = 3030; }; }'';
+      example = lib.literalExpression ''{ "vault.desu.re" = { port = 8222; }; }'';
     };
   };
   config = {

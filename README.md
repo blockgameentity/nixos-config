@@ -108,7 +108,7 @@ flowchart TB
     auth -->|OIDC| files["i · Zipline"]
     auth -->|login| dashboard["status · Grafana"]
     sites --> vault["vault · Vaultwarden"]
-    sites --> forge["git · Forgejo and LFS"]
+    tor["Tor onion service"] --> forge["Forgejo and LFS"]
     forge --> registry["Container registry"]
     registry --> images["TTML and SPAR"]
     sites --> binary["nix · public Attic endpoint"]
@@ -223,7 +223,7 @@ Web traffic reaches Caddy through Cloudflare. The [edge firewall](modules/edge.n
 | [overleaf.desu.re](https://overleaf.desu.re) | [Overleaf](modules/apps.nix) uses MongoDB and Redis. Read the [database upgrade notes](docs/overleaf-upgrade.md) before changing versions. |
 | [ttml.desu.re](https://ttml.desu.re) | The TTML API delegates work to a separate worker. [Client access](docs/ttml-clients.md) covers tokens and CORS. |
 | [auth.desu.re](https://auth.desu.re) and [i.desu.re](https://i.desu.re) | [Authentik and Zipline](docs/file-hosting.md) handle identity and uploads. |
-| [git.desu.re](https://git.desu.re) | [Forgejo](modules/forgejo.nix) serves Git, LFS, and the private container registry used by TTML and SPAR. |
+| Tor only, no public name | [Forgejo](modules/forgejo.nix) serves Git, LFS, and the private container registry used by TTML and SPAR. |
 | [vault.desu.re](https://vault.desu.re) | [Vaultwarden](modules/vaultwarden.nix) serves Bitwarden clients. Its admin page stays private. |
 | [nix.desu.re/desu](https://nix.desu.re/desu) | [Attic](modules/nix-cache.nix) serves public substitutes. The private `workstations` cache is reachable over the tailnet. |
 | [status.desu.re](https://status.desu.re) | [Grafana](modules/monitoring.nix) displays Prometheus data behind Authentik. |

@@ -34,7 +34,7 @@ let
     config.desu.images.spar
   ];
   imageNames = lib.concatMapStringsSep " " (
-    i: lib.removePrefix "git.desu.re/registry/" i
+    i: lib.removePrefix "127.0.0.1:5000/registry/" i
   ) images;
   setup = pkgs.writeShellApplication {
     name = "hub-setup";
@@ -137,7 +137,7 @@ let
       creds="$admin_user:$(cat $secrets/forgejo-setup.token)"
       for img in ${imageNames}; do
         name=''${img%@*}; digest=''${img#*@}
-        if skopeo inspect --raw --creds "$creds" "docker://git.desu.re/registry/$img" >/dev/null 2>&1; then
+        if skopeo inspect --raw --tls-verify=false --creds "$creds" "docker://127.0.0.1:5000/registry/$img" >/dev/null 2>&1; then
           echo "$name: already there"
           continue
         fi
@@ -146,7 +146,7 @@ let
         skopeo copy --quiet --preserve-digests \
           --src-creds "blockgameentity:$(cat $secrets/ghcr-token)" \
           --dest-creds "$creds" --dest-tls-verify=false \
-          "docker://ghcr.io/blockgameentity/$img" "docker://127.0.0.1:${toString forgejo.settings.server.HTTP_PORT}/registry/$name:migrated"
+          "docker://ghcr.io/blockgameentity/$img" "docker://127.0.0.1:5000/registry/$name:migrated"
       done
 
       step atuin

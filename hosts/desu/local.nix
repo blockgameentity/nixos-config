@@ -361,8 +361,8 @@
   desu.images.mongo = "docker.io/library/mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c"; # tag 8.0
   desu.images.redis = "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"; # tag 7.4-alpine
   desu.ttmlCookies = "/var/lib/secrets/youtube-cookies.txt";
-  desu.images.ttml = "git.desu.re/registry/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
-  desu.images.spar = "git.desu.re/registry/spar-bot@sha256:112572aae8761b908626decf0632611c8b875b33e7eb6c49edf364af25d4567a";
+  desu.images.ttml = "127.0.0.1:5000/registry/ttml-fixer@sha256:fd37459a9056e2a0a6886d3dcb1835a126a726f5c9decb747425db4d79e04584";
+  desu.images.spar = "127.0.0.1:5000/registry/spar-bot@sha256:112572aae8761b908626decf0632611c8b875b33e7eb6c49edf364af25d4567a";
   # Discord <-> Fluxer bridge (modules/bifrost.nix).
   desu.bifrost.image = "docker.io/kartoffelchipss/bifrost@sha256:126bfbcf408ca8adbfcc3c7ee54d8d3fc41c66a647a85e56a631417e2dd094d2"; # tag latest (1.7.6)
 }
