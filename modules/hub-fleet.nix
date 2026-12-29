@@ -166,8 +166,17 @@ in
         # --- logs: everything goes to desu as well (`hub logs`)
         services.journald.upload = lib.mkIf (!isHub) {
           enable = true;
-          settings.Upload.URL = "http://${desu}:${toString ports.journal}";
+          settings.Upload = {
+            URL = "http://${desu}:${toString ports.journal}";
+            # systemd-journal-remote decompresses every HTTP chunk it receives
+            # as a whole blob, so a large compressed upload split over several
+            # reads is dropped ("Empty reply from server"), failing this unit.
+            Compression = "no";
+          };
         };
+        systemd.services.systemd-journal-upload.restartTriggers = lib.mkIf (!isHub) [
+          config.environment.etc."systemd/journal-upload.conf".source
+        ];
         # Wait for MagicDNS in the main process instead of failing: a switch
         # restarts tailscaled right before starting this, and a failed start
         # fails the switch. (Off the tailnet the 3 min watchdog restarts it.)
@@ -328,8 +337,12 @@ in
           settings.Remote = {
             SplitMode = "host";
             MaxUse = "15G";
+            Compression = "no"; # see services.journald.upload above
           };
         };
+        systemd.services.systemd-journal-remote.restartTriggers = [
+          config.environment.etc."systemd/journal-remote.conf".source
+        ];
         # `hub logs NODE` reads them as desu.
         users.users.${config.desu.primaryUser}.extraGroups = [
           "systemd-journal"
