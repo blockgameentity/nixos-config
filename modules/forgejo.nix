@@ -13,6 +13,7 @@
 #   sudo cat /var/lib/tor/onion/forgejo/hostname
 # The key next to it IS the address, so modules/backup.nix keeps that directory.
 # Git over it: git -c http.proxy=socks5h://127.0.0.1:9050 clone http://ADDRESS/OWNER/REPO
+# (the desktop is set up for it: a plain `git clone` works there).
 #
 # No Caddy, Cloudflare or certificate: Tor encrypts end to end and hands the
 # requests to Forgejo on loopback. Git over SSH stays off.

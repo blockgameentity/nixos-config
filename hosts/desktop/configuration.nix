@@ -32,7 +32,21 @@
   # `podman compose` is only a front end: it execs an external provider found on
   # $PATH (docker-compose, then podman-compose) and talks to it over the rootless
   # podman.socket. Without one, `ew dev` / `ew doctor` fail at the compose step.
-  environment.systemPackages = [ pkgs.docker-compose ];
+  environment.systemPackages = [
+    pkgs.docker-compose
+    # Has its own Tor inside, on port 9150; independent of the service below.
+    pkgs.tor-browser
+  ];
+
+  # Tor for everything else, as a SOCKS proxy on 127.0.0.1:9050 (client only, no
+  # relay). Git takes it by itself for .onion addresses, such as our Forgejo's
+  # (modules/forgejo.nix): `git clone http://ADDRESS.onion/OWNER/REPO`.
+  services.tor = {
+    enable = true;
+    client.enable = true;
+  };
+  home-manager.users.desu.programs.git.settings."http \"http://*.onion\"".proxy =
+    "socks5h://127.0.0.1:9050";
 
   # Grayscale antialiasing only. The main display (AW3425DW) is QD-OLED with a
   # triangular subpixel layout, so RGB subpixel rendering would add colour
