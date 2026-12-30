@@ -8,8 +8,7 @@
 # Left out: the Kotlin extension host (a Gradle build that downloads its
 # libraries; on the desktop SCANCORE downloads the Extensions runtime itself
 # at first use, a generic Linux Java that runs through nix-ld,
-# modules/graphical.nix), the optional Python novel pack (downloaded into the
-# app, like Arch's package leaves it out), and the tests.
+# modules/graphical.nix) and the tests.
 {
   lib,
   stdenv,
@@ -34,13 +33,13 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "scancore";
-  version = "2.18.1";
+  version = "4.5.0";
 
   src = fetchFromGitHub {
     owner = "medium-gh";
     repo = "scancore";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-gfVWIZu8j8rGTxUAVaZIniQYXJUhqnNii2EhSrwZFNw=";
+    hash = "sha256-WQifpifc4Cn0p0Isgw/xir0wh6AhepNzaV619dmVKnY=";
   };
 
   # Qt 6.12 added a QList::append overload that makes a bare {...} ambiguous.
@@ -75,7 +74,6 @@ stdenv.mkDerivation (finalAttrs: {
     (lib.cmakeBool "FETCHCONTENT_FULLY_DISCONNECTED" true)
     (lib.cmakeBool "SCANCORE_BUILD_TESTS" false)
     (lib.cmakeBool "SCANCORE_WITH_EXTENSION_HOST" false)
-    (lib.cmakeBool "SCANCORE_WITH_NOVEL_PACK_INSTALLER" false)
   ];
 
   # The app's own install rule is the binary alone: the launcher entry, icon,
@@ -96,7 +94,7 @@ stdenv.mkDerivation (finalAttrs: {
   meta = {
     description = "Comics, novels and anime in one app";
     homepage = "https://github.com/medium-gh/scancore";
-    license = lib.licenses.mit;
+    license = lib.licenses.gpl3Plus;
     mainProgram = "scancore";
     platforms = [ "x86_64-linux" ];
   };
