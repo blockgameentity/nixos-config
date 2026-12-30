@@ -15,8 +15,6 @@ let
     "v4l-utils"
     "onnxruntime"
     "opencv"
-    "sdl2-compat"
-    "SDL2"
   ];
 in
 monado.overrideAttrs (old: {
@@ -30,7 +28,10 @@ monado.overrideAttrs (old: {
   # nixpkgs' one patch is a backport from main.
   patches = [ ];
   # Drop unused camera/SLAM/other-HMD drivers and their heavy shared libraries
-  # (OpenCV, ONNXRuntime, GStreamer, RealSense, Libsurvive, UVC/V4L2, SDL2).
+  # (OpenCV, ONNXRuntime, GStreamer, RealSense, Libsurvive, UVC/V4L2).
+  # SDL2 stays although Monado itself hardly uses it: SteamVR's lighthouse driver
+  # (closed, loaded at run time) needs libSDL2-2.0.so.0 and only finds it because
+  # monado-service has it loaded. Without it no headset is found.
   buildInputs = builtins.filter (
     p: !(builtins.elem (p.pname or (lib.getName p)) droppedInputs)
   ) (old.buildInputs or [ ]);
@@ -42,6 +43,5 @@ monado.overrideAttrs (old: {
     (lib.cmakeBool "XRT_HAVE_LIBUVC" false)
     (lib.cmakeBool "XRT_HAVE_V4L2" false)
     (lib.cmakeBool "XRT_BUILD_DRIVER_SURVIVE" false)
-    (lib.cmakeBool "XRT_HAVE_SDL2" false)
   ];
 })
