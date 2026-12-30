@@ -520,6 +520,9 @@ in {
           ++ lib.optional (cfg.blockedIPv4File != null) cfg.blockedIPv4File
         );
     in lib.nameValuePair "ci-runner-${pool.name}" {
+      # A deploy must not kill a running job. The unit restarts after every job
+      # (Restart=always) and picks up its new definition then.
+      restartIfChanged = false;
       wantedBy = [ "multi-user.target" ];
       requires = [ "ci-network.service" ];
       bindsTo = [ "ci-network.service" ];
