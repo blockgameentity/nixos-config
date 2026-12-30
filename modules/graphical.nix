@@ -52,6 +52,8 @@
       "claude-code"
       # Google Antigravity terminal agent, `agy` (home/graphical.nix).
       "antigravity-cli"
+      # File manager, unfree only for its bundled UnRAR (modules/wayfire.nix).
+      "strata"
     ];
 
   # No autologin, by decision. `services.getty.autologinUser` and

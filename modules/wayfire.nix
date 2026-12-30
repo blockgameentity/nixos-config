@@ -56,7 +56,13 @@ let
     '';
   };
   ironbarPackage = ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  strataPackage = strata.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  # RAR extraction and CBR covers need RARLAB's unfree UnRAR, which the flake's
+  # own package leaves out. Built from this host's pkgs, so its unfree rules
+  # apply (modules/graphical.nix allows "strata").
+  strataPackage = pkgs.callPackage "${strata}/package.nix" {
+    rarSupport = true;
+    buildCommit = strata.shortRev or null;
+  };
   palette = import ../palette.nix;
   ly = style: color: "0x${style}${lib.toUpper (lib.removePrefix "#" color)}";
 
