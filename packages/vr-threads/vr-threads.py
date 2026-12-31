@@ -2,9 +2,11 @@
 
 record follows VRChat.exe while VR runs and writes one JSON line per 5 s to
 DIR/last-threads.jsonl (the session before is .old). It only reads the counters
-under /proc that top reads, so nothing touches the game.
+under /proc that top reads, so nothing touches the game, and the GPU's load from
+the driver (NVML).
 """
 import collections
+import ctypes
 import json
 import os
 import sys
@@ -87,6 +89,72 @@ def busy():
     return out
 
 
+class Sample(ctypes.Structure):
+    _fields_ = [("t", ctypes.c_ulonglong), ("value", ctypes.c_ulonglong)]
+
+
+class ProcessSample(ctypes.Structure):
+    _fields_ = [("pid", ctypes.c_uint), ("t", ctypes.c_ulonglong)] + [
+        (k, ctypes.c_uint) for k in ("sm", "mem", "enc", "dec")]
+
+
+class Gpu:
+    """GPU load since the last read. The driver samples it by itself, five times a
+    second, so this asks once per SPAN. The library stays open: starting a GPU
+    program such as nvidia-smi each time would freeze the headset (docs/vr.md)."""
+    LIB = "/run/opengl-driver/lib/libnvidia-ml.so.1"
+
+    def __init__(self):
+        self.nvml = None
+        self.last = int(time.time() * 1e6)
+        try:
+            nvml = ctypes.CDLL(self.LIB)
+            self.dev = ctypes.c_void_p()
+            if nvml.nvmlInit_v2() == 0 and nvml.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(self.dev)) == 0:
+                self.nvml = nvml
+        except (OSError, AttributeError) as e:
+            print("no GPU load:", e, file=sys.stderr)
+
+    def samples(self, kind):
+        n, value_type = ctypes.c_uint(0), ctypes.c_int()
+        args = (self.dev, kind, ctypes.c_ulonglong(self.last), ctypes.byref(value_type), ctypes.byref(n))
+        if self.nvml.nvmlDeviceGetSamples(*args, None) or not n.value:
+            return []
+        buf = (Sample * n.value)()
+        if self.nvml.nvmlDeviceGetSamples(*args, buf):
+            return []
+        return [s.value & 0xFFFFFFFF for s in buf[:n.value] if s.t > self.last]
+
+    def processes(self):
+        """name -> its part of the load"""
+        n = ctypes.c_uint(0)
+        since = ctypes.c_ulonglong(self.last)
+        self.nvml.nvmlDeviceGetProcessUtilization(self.dev, None, ctypes.byref(n), since)
+        buf = (ProcessSample * max(1, n.value))()
+        out = collections.Counter()
+        if n.value and self.nvml.nvmlDeviceGetProcessUtilization(self.dev, buf, ctypes.byref(n), since) == 0:
+            by_pid = collections.defaultdict(list)
+            for s in buf[:n.value]:
+                by_pid[s.pid].append(s.sm)
+            for pid, v in by_pid.items():
+                out[read(f"/proc/{pid}/comm").strip() or "?"] += sum(v) / len(v)
+        return {k: round(v) for k, v in out.most_common(5) if v >= 0.5}
+
+    def read(self):
+        if not self.nvml:
+            return None
+        now = int(time.time() * 1e6)
+        load, power = self.samples(1), self.samples(0)
+        clock, temp, limits = ctypes.c_uint(), ctypes.c_uint(), ctypes.c_ulonglong()
+        self.nvml.nvmlDeviceGetClockInfo(self.dev, 0, ctypes.byref(clock))
+        self.nvml.nvmlDeviceGetTemperature(self.dev, 0, ctypes.byref(temp))
+        self.nvml.nvmlDeviceGetCurrentClocksThrottleReasons(self.dev, ctypes.byref(limits))
+        out = {"load": load, "W": round(sum(power) / len(power) / 1000) if power else None,
+               "MHz": clock.value, "C": temp.value, "limits": limits.value, "use": self.processes()}
+        self.last = now
+        return out
+
+
 def record(directory):
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, "last-threads.jsonl")
@@ -97,6 +165,7 @@ def record(directory):
     if os.path.exists(path):
         os.replace(path, path + ".old")
     with open(path, "w", buffering=1) as out:
+        gpu = Gpu()
         prev, pf, pb, t0 = threads(pid), faults(pid), busy(), time.monotonic()
         while prev and out.tell() < MAX_BYTES:
             gfx = [t for t, v in prev.items() if v[0].startswith("UnityGfxDevice")][:1]
@@ -125,8 +194,28 @@ def record(directory):
                     "main_wait": round(wait["main"], 1),
                     "faults": nf - pf, **memory(pid), "huge": huge_blocks(),
                     "cpu": {c: round((nb[c] - pb.get(c, 0)) / took) for c in nb},
+                    "gpu": gpu.read(),
                 }) + "\n")
             prev, pf, pb, t0 = now, nf, nb, time.monotonic()
+
+
+def report_gpu(groups):
+    rows = []
+    for k in sorted(groups):
+        g = [r["gpu"] for r in groups[k] if r.get("gpu")]
+        load = sorted(x for r in g for x in r["load"])
+        if not load:
+            continue
+        mean = lambda v: sum(v) / max(1, len(v))
+        part = lambda name: mean([r["use"].get(name, 0) for r in g])
+        rows.append(f"{time.strftime('%H:%M', time.localtime(k * 300))}"
+                    f"{mean(load):7.0f}{load[int(len(load) * 0.9)]:6d}{100 * mean([x >= 95 for x in load]):6.0f} |"
+                    f"{part(GAME):7.0f}{part('monado-service'):8.0f} |"
+                    f"{mean([r['W'] for r in g if r['W']]):5.0f}{mean([r['MHz'] for r in g]):6.0f}{mean([r['C'] for r in g]):4.0f}")
+    if rows:
+        print("\nGPU load %: mean, 90th percentile, % of time at 95 or more; part of the game and Monado")
+        print("start   mean   p90  full | VRChat  Monado |    W   MHz   C")
+        print("\n".join(rows), end="\n\n")
 
 
 def report(path):
@@ -153,6 +242,7 @@ def report(path):
               f"{mean(lambda r: named(r, WORKER)):12.0f}{100 * full:9.1f}% |"
               f"{mean(lambda r: r['faults'] / SPAN):9.0f}{mean(lambda r: r.get('VmRSS', 0)) / 1024:8.1f}"
               f"{mean(lambda r: r.get('VmSwap', 0)):8.0f}{mean(lambda r: r['huge']):5.0f}")
+    report_gpu(groups)
     use = collections.Counter()
     n = sum(map(len, groups.values()))
     for g in groups.values():

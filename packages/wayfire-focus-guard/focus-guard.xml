@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="focus-guard">
+		<_short>Focus Guard</_short>
+		<category>Window Management</category>
+		<option name="apps" type="string">
+			<_short>Guarded applications</_short>
+			<_long>App-ids or process names, separated by spaces. Their windows cannot take the focus or open on top while another application is active.</_long>
+			<default></default>
+		</option>
+	</plugin>
+</wayfire>

@@ -100,8 +100,9 @@ commits, rebased when we update. Its `main` branch is untouched upstream.
 - Unused camera/SLAM/other-HMD drivers (OpenCV, ONNXRuntime, GStreamer, RealSense,
   Libsurvive, UVC/V4L2, SDL2) are disabled in `packages/monado` to keep RSS and
   shared-library load minimal.
-- `XRT_METRICS_MAX_MB` bounds the frame timing recording. The last session is in
-  `~/.local/state/monado/last-session.pb`; `tools/vr-report` in the fork reads it.
+- `XRT_METRICS_MAX_MB` (512, about 6 hours) bounds the frame timing recording. The
+  last session is in `~/.local/state/monado/last-session.pb`; `tools/vr-report` in the
+  fork reads it. A longer session also has `last-session.pb.old`, the part before.
 
 ## Do not use VK_EXT_present_timing
 
@@ -159,7 +160,8 @@ pacer so frames slightly over 11.1 ms keep their slot instead of dropping to 45 
 how busy its main thread was, how long it waited for a free CPU or the disk, and how
 often it waited while every Unity worker was busy. A high last number means more
 `gameCpus` would help; a main thread near 100% means only a faster core or fewer
-avatars will.
+avatars will. It also lists the GPU's load, power and clock and how much of the load is
+VRChat's: a GPU near 100% means a lower render scale would help.
 
 The journal should say `Created pacer (non-feedback version aka "fake")`. The name
 only means that the driver reports nothing about shown frames; the pacer does run

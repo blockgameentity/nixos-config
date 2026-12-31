@@ -359,9 +359,10 @@ in {
       IPC_EXIT_WHEN_IDLE_DELAY_MS = "30000";
       # Frame timing of the session, about 83 MB per hour. In RAM (/run/user), so
       # that a busy disk never holds up a frame; at the limit it starts over and
-      # keeps the full file as .old. postStop moves it to disk.
+      # keeps the full file as .old, so this holds 6 hours, and never less than
+      # the last 6 of a longer session. postStop moves it to disk.
       XRT_METRICS_FILE = "%t/monado-metrics.pb";
-      XRT_METRICS_MAX_MB = "128";
+      XRT_METRICS_MAX_MB = "512";
     };
     # Keeps the last session; skips starts without a game (under 1 MB).
     postStop = ''
@@ -427,7 +428,8 @@ in {
     };
   };
 
-  # Reads the counters of /proc 20 times a second, 0.5 % of a core, on the E-cores.
+  # Reads the counters of /proc 20 times a second and the GPU load every 5 s,
+  # 0.5 % of a core, on the E-cores.
   systemd.user.services.vr-threads = {
     description = "Record what VRChat's threads do while Monado runs";
     wantedBy = [ "monado.service" ];

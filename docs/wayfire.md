@@ -22,7 +22,7 @@ graphical glitches on the portrait monitor. All three turned out to be diagnosab
 were "Wayfire is bad at this" — they were a stale plugin list, a duplicated portal service, and one
 upstream bug that was already fixed in git but in no release.
 
-## The seven defects
+## The eight defects
 
 ### 1. Distorted windows on the portrait monitor
 
@@ -209,6 +209,25 @@ has a buffer. We carried the same change as a patch while on 0.20.2.
 Workaround on older versions: run `xdotool windowunmap <id>; xdotool windowmap <id>` on the
 dialog (find it with `xwininfo -root -tree`).
 
+### 8. Unity steals the focus
+
+**Symptom**: while Unity imports, compiles shaders or builds in the background, its progress windows
+keep opening on top of the application in use and take the keyboard focus, many times a minute.
+
+**Cause**: Wayfire focuses and raises every new window, and every X11 window that asks for it with
+`_NET_ACTIVE_WINDOW`. Upstream's `focus-steal-prevent` does not fit: `deny_focus_views` denies the
+focus always, so it would also break Unity's own popups (defect 6) and opening Unity from the taskbar.
+
+**Evidence** (2026-12-31): in a headless Wayfire with X11 test windows, every window type Unity uses
+took the focus and covered the active window.
+
+**Fix**: our own plugin `focus-guard` (`packages/wayfire-focus-guard/`, built in
+`packages/wayfire-plugins-extra.nix`). While another application is active, a window of an application
+in `[focus-guard] apps` opens below the active window, without focus, and is reported as demanding
+attention. "Another application" means another process. Clicks, alt-tab and the taskbar still focus it,
+and nothing changes while the guarded application itself is active. The same goes for Unity's first
+window: if something else is active when it finishes loading, it opens behind that.
+
 ## The stale-plugin-list lesson
 
 Almost every option value in the old `wayfire.ini` was a stock default. What had drifted was the
@@ -301,6 +320,7 @@ succeeds, and the output carries the plugins this config needs — `xdg-activati
 | `docs/wayfire.md` | this file |
 | blockgameentity/pkgs `pkgs/wayfire` | wayfire **master** at a pinned commit, with our patches |
 | `patches/wayfire-xwayland-transient-popup-focus.patch` | fix for defect 6 (X focus for transient popups) |
+| `packages/wayfire-focus-guard/` | fix for defect 8 (Unity cannot steal the focus), our own plugin |
 | `home/files/wayfire/wayfire.ini` | the working config, from the CachyOS install (deviations listed below) |
 | `home/files/wayfire/scripts/` | `outputs.sh` (DSC staging), `clipboard.sh`, `slideshow.sh` (awww + lutgen), `screenshot.sh` (incl. Zipline upload) |
 | `home/files/ironbar/config.toml`, `style.css` | the bar, including the per-monitor autohide block |

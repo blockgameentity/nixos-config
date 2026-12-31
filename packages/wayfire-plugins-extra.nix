@@ -60,6 +60,21 @@ stdenv.mkDerivation rec {
       --replace-fail "wayfire.get_variable(pkgconfig: 'metadatadir')" "join_paths(get_option('datadir'), 'wayfire', 'metadata')"
     substituteInPlace subprojects/wayfire-shadows/meson.build \
       --replace-fail "wayfire.get_variable( pkgconfig: 'metadatadir' )" "join_paths(get_option('datadir'), 'wayfire', 'metadata')"
+
+    # Our own plugin: Unity cannot take the focus from another application.
+    # See docs/wayfire.md.
+    cp ${./wayfire-focus-guard/focus-guard.cpp} src/focus-guard.cpp
+    cp ${./wayfire-focus-guard/focus-guard.xml} metadata/focus-guard.xml
+    cat >> src/meson.build <<'EOF'
+
+    shared_module('focus-guard', 'focus-guard.cpp',
+      dependencies: [wayfire],
+      install: true, install_dir: join_paths(get_option('libdir'), 'wayfire'))
+    EOF
+    cat >> metadata/meson.build <<'EOF'
+
+    install_data('focus-guard.xml', install_dir: join_paths(get_option('datadir'), 'wayfire', 'metadata'))
+    EOF
   '';
 
   nativeBuildInputs = [

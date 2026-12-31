@@ -217,11 +217,11 @@
         "xrizer": "xrizer"
       },
       "locked": {
-        "lastModified": 1798632456,
-        "narHash": "sha256-dEc5sGQFeoNrMy86Vj5IXqBqweOAjE5XDdg1uyYw6OA=",
+        "lastModified": 1798675523,
+        "narHash": "sha256-9SlAMJk6lL8EGAjL4vcB/HrSyiEMUd8kPxORKFJnvWA=",
         "owner": "blockgameentity",
         "repo": "pkgs",
-        "rev": "bec1d79875a65f7cdc5d1fa5425b824e447af831",
+        "rev": "579a112bd212873917eca0333f7b6cb63845f791",
         "type": "github"
       },
       "original": {
