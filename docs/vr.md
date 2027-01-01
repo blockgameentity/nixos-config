@@ -10,7 +10,8 @@ xrizer.
 1. Install SteamVR. **Before switching to this configuration**, turn everything
    on and run Room Setup. Afterwards the module points OpenVR at xrizer.
 2. `nh os switch`, then restart Steam.
-3. VRChat > Properties > Compatibility: the Proton RTSP build. No launch options.
+3. VRChat > Properties > Compatibility: `proton-desu`. Launch options:
+   `PROTON_USE_WAYLAND=1 %command%`; the rest comes from `modules/vr.nix`.
 4. Start VR once with every controller and tracker on, so they are remembered.
 
 To run Room Setup again: `systemctl --user stop monado.service monado.socket`,
@@ -161,7 +162,8 @@ how busy its main thread was, how long it waited for a free CPU or the disk, and
 often it waited while every Unity worker was busy. A high last number means more
 `gameCpus` would help; a main thread near 100% means only a faster core or fewer
 avatars will. It also lists the GPU's load, power and clock and how much of the load is
-VRChat's: a GPU near 100% means a lower render scale would help.
+VRChat's: a GPU near 100% means a lower render scale would help. `P-MHz` is the clock of
+the fastest core the game may use: well under 5500 means the power limit holds it back.
 
 The journal should say `Created pacer (non-feedback version aka "fake")`. The name
 only means that the driver reports nothing about shown frames; the pacer does run
@@ -201,18 +203,23 @@ zero-allocation steady-state `end_frame` / view-cache paths. Its `main` branch i
 
 ## Our Proton
 
-[`packages/proton-rtsp`](../packages/proton-rtsp/default.nix) is the Proton-RTSP
-release with two changes. It keeps its name in Steam.
+[`packages/proton-desu`](../packages/proton-desu/default.nix) is `proton-desu` in Steam: the
+official GE-Proton, which plays VRChat's videos and streams (RTSP, HLS, YouTube) and has
+native Wayland, with three changes. It replaced the Proton-RTSP fork in January 2027.
 
-- Its own FFmpeg. Proton borrows Steam's, whose H.264 decoder does not open, so
-  web videos in VRChat worlds failed and were retried every 10 seconds.
+- DXVK that compiles shaders without stopping the game, see "Avatar freezes".
 - A rebuilt `ntdll.so` that starts processes without copying the game's page
   tables. The copy froze VRChat for 0.3 s at each video lookup. From a 3 GB test
   program the median start went from 165 to 11 ms, and the worst freeze of another
-  thread from 263 to 28 ms.
+  thread from 263 to 28 ms (measured with the fork).
+- Only games that come with OpenVR or OpenXR ask for a headset. Steam runs a small
+  Windows program with our Proton every time it starts, and Proton asked Monado's socket
+  for it: starting Steam turned on the headset and the base stations. `PROTON_VR=1
+  %command%` is for a VR game it does not recognize, `PROTON_VR=0 %command%` for a game
+  with optional VR that should stay on the desktop. Other Proton versions still wake Monado.
 
-`ntdll.so` is prebuilt and only fits this release: when updating Proton, rebuild it
-with the patch next to it, or drop it.
+`ntdll.so` is prebuilt and only fits this release: when updating Proton, run
+[`build-ntdll.sh`](../packages/proton-desu/build-ntdll.sh).
 
 If VRChat hangs before its window appears, look for a `wine64-preloader` crash with
 SIGSYS in `coredumpctl`. That is a Wine bug with rare load addresses, which
@@ -259,7 +266,7 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   ignores `-screen-width`/`-screen-height` and forces a fullscreen 2D mirror,
   which cost Wayfire ~47% of a P-core; minimizing drops Wayfire to ~15% without
   stalling Wine's Wayland loop, and leaves desktop VRChat untouched).
-- Up to 12 GB of a game's memory plus Monado (512 MB) and WayVR (256 MB) cannot
+- Up to 18 GB of a game's memory plus Monado (512 MB) and WayVR (256 MB) cannot
   be swapped out (`memory.min`; with `memory.low` 1.2 GB of VRChat still was,
   and Monado swapped 58.7 MB without it).
 - `app.slice` loses its shared `memory.high` while individual background slices
@@ -275,15 +282,15 @@ kernel log), so `idle.sh` does not blank the ultrawide while Monado runs.
   `kcompactd` defrag wakeups from background builds.
 - `scx_bpfland` is paused. With many jobs on the E-cores it stalled tasks for 5
   seconds, and the kernel removed it.
-- The GPU core clock gets a floor of 2235 MHz (with `nvidiaPersistenced` enabled
-  in [`modules/desktop.nix`](../modules/desktop.nix)), Steam's NVIDIA shader
-  cache is raised to 4 GB with cleanup disabled, `WINE_CPU_TOPOLOGY=6:0,2,4,6,8,10`
+- The GPU core clock is held between 2235 and 2700 MHz and the power limit drops
+  from 450 to 380 W. Locked up to the 3105 MHz top bin, the card twice fell off the
+  bus (Xid 79) seconds after VRChat started. `nvidiaPersistenced` is enabled
+  in [`modules/desktop.nix`](../modules/desktop.nix) so the settings hold.
+- Steam's NVIDIA shader cache is raised to 4 GB with cleanup disabled, `WINE_CPU_TOPOLOGY=6:0,2,4,6,8,10`
   exposes the 6 dedicated physical game P-cores to Wine/Proton (cutting Unity
   `Job.Worker` threads from ~24 to 5 with zero SMT or Monado/IRQ contention),
-  `DXVK_CONFIG` caps shader compiler threads to 2 (`dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True; dxvk.maxFrameLatency = 1`)
-  so crowd avatar loads do not starve Unity's main and worker threads and DXVK
-  does not queue extra frames ahead of Monado, and udev rules disable USB
-  autosuspend on the Valve Index internal hubs and Watchman dongles.
+  and udev rules disable USB autosuspend on the Valve Index internal hubs and
+  Watchman dongles.
 
 VRChat is single-thread CPU-bound on Unity's main thread (~9-10 ms total CPU per
 frame vs ~4.5-5.0 ms RTX 4090 GPU at 240% scale), so P-core clock and isolation
@@ -306,6 +313,47 @@ With 80 players (2026-12-27) VRChat runs at about 54 fps, 18 ms of CPU per frame
 main thread spends about half of its time waiting for RAM. Two things that did not
 help: other layouts of its threads on the cores (within 2%, or worse), and merging its
 memory into 2 MB pages from outside (no free blocks, no change per player).
+
+### Avatar freezes
+
+VRChat stands still while DXVK compiles the shaders of a new avatar. From 2026-12-27 to
+2027-01-01 `DXVK_CONFIG` held that to 2 threads, meant to protect VRChat's own threads.
+In a 9 s freeze both ran at 100% while the main thread slept and four of the six game
+cores were idle. In the hour before memory ran short, 69 of 73 s of freezes were in
+5 s samples with shader compiling. Replaying 1032 recorded VRChat pipelines on the game
+cores took 14.6 s with 2 threads and 6.5 s with 6.
+
+Now VRChat does not wait at all. Our Proton has a DXVK that skips a draw until its
+shaders are ready ([`dxvk-async.nix`](../packages/proton-desu/dxvk-async.nix)), so an
+avatar appears piece by piece. In a test program that draws 40 new shaders at once, the
+longest frame went from 500 ms to 3-6 ms, and all were visible after 0.5 s either way.
+Those are E-cores at 1.1 GHz. On the game cores the longest frame is about 1 ms with the 4
+compiler threads `modules/vr.nix` gives it, and 5-10 ms with 6. Not yet measured in VRChat
+itself.
+
+- `DXVK_ASYNC=0 %command%` in the launch options turns it off, for example if something
+  stays invisible.
+- It changes DXVK, not VRChat's files or memory. Its author knows of no ban for it, but
+  says to use it with anti-cheat games at your own risk.
+- E-cores do not help: at full clock they take 1.4 times as long per shader, and in VR
+  they are capped at 1.1 GHz.
+- Building DXVK for AVX2 does not help: 1.25 ms per frame of draw calls with and without.
+  (It can be done: drop the `#error` in `util_bit.h` and pass
+  `-Wa,-muse-unaligned-vector-move` for GCC bug 54412.)
+
+`dxvk.enableGraphicsPipelineLibrary` is left alone too: `True` does not mean "on", it
+turns off the optimized pipelines DXVK otherwise makes in the background.
+
+Session of 2027-01-01 (3.5 h, 47 fps on average):
+
+- With 30 players and no swapping it ran at 31-37 fps; the GPU was 50-70% busy and the
+  main thread 85%. Several times the time VRChat takes to render a frame went from 4 to
+  12 ms or back within a second at the same player count, which looks like a mirror or
+  camera turned on or off; with it off the same crowd ran at 65-78 fps.
+- Freezes over 0.2 s came with an avatar being set up three times as often as chance.
+- A Unity Editor (16 GB) ran next to it with the cap on `app-t3code.slice` lifted. In the
+  80-player world VRChat then had 8.5 GB in swap and stood still for 120 s out of 5
+  minutes. The memory kept for games went from 12 to 18 GB after this.
 
 Check: `systemctl status vr-performance` and, with a game running,
 `grep Cpus_allowed_list /proc/$(pgrep -f 'VRChat\.exe' | head -1)/status`.

@@ -6,7 +6,6 @@
   lib,
   pkgs,
   lectica,
-  proton-rtsp-wayland-ge,
   ...
 }: {
   # mkHost in flake.nix already imports modules/base.nix; do not import it again
@@ -168,10 +167,8 @@
     enable = true;
     # Listed in Steam under a game's Properties > Compatibility.
     extraCompatPackages = [
-      # With fixes for videos and freezes in VRChat worlds.
-      (pkgs.callPackage ../packages/proton-rtsp {
-        proton = proton-rtsp-wayland-ge.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      })
+      # With fixes for freezes in VRChat. Called proton-desu in Steam.
+      (pkgs.callPackage ../packages/proton-desu { })
     ];
   };
 

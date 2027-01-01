@@ -1,0 +1,53 @@
+Proton asks the OpenXR runtime for its Vulkan extensions in every program, also in the
+d3ddriverquery64 that Steam runs when it starts. Monado is socket activated, so the
+question alone turned on the headset and the base stations. Now only games that
+come with OpenVR or OpenXR ask. PROTON_VR=1 or 0 in the launch options overrules it.
+--- a/proton
++++ b/proton
+@@ -545,6 +545,36 @@
+ def unix_to_nt_file_name(path):
+     return '\\??\\unix' + path
+ 
++def game_has_vr():
++    if os.environ.get('PROTON_VR', '') in ('0', '1'):
++        return os.environ['PROTON_VR'] == '1'
++
++    # Not set for the programs Steam runs for itself.
++    root = os.environ.get('STEAM_COMPAT_INSTALL_PATH', '')
++    if not root:
++        # A game added to Steam by hand.
++        exe = sys.argv[2] if len(sys.argv) > 2 else ''
++        steam = os.path.realpath(os.environ.get('STEAM_COMPAT_CLIENT_INSTALL_PATH', '/'))
++        if not exe.startswith('/') or os.path.realpath(exe).startswith(steam + '/'):
++            return False
++        root = os.path.dirname(exe)
++
++    # Libraries (openvr_api.dll, openxr_loader.dll, UnityOpenXR.dll, XRSDKOpenVR.dll)
++    # and the folders that engines keep them in.
++    for _, dirs, files in os.walk(root):
++        for name in files:
++            name = name.lower()
++            if name.endswith('.dll') and ('openvr' in name or 'openxr' in name):
++                return True
++        if any(d.lower() in ('openvr', 'openxr') for d in dirs):
++            return True
++    return False
++
++def hide_vr_runtimes(env):
++    log('No VR in this game, not asking for a headset (PROTON_VR=1 overrules)')
++    env.pop('PROTON_VR_RUNTIME', None)
++    env['XR_RUNTIME_JSON'] = '/nonexistent/openxr_runtime.json'
++
+ def setup_openvr_paths():
+     if 'VR_PATHREG_OVERRIDE' in g_session.env:
+         openvr_paths = g_session.env['VR_PATHREG_OVERRIDE']
+@@ -3388,6 +3418,9 @@
+ 
+     g_session.init_session(sys.argv[1] != "runinprefix")
+ 
++    if not game_has_vr():
++        hide_vr_runtimes(g_session.env)
++
+     # protonfixes execution
+     protonfixes.setup(g_session.env, "PATH", ld_path_var, prepend_to_env_str)
+     protonfixes.setup_mount_drives(setup_dir_drive)

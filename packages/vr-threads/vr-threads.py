@@ -79,6 +79,16 @@ def huge_blocks():
     return n
 
 
+def game_mhz(pid):
+    """Clock of the fastest CPU the game may use, where its main thread most likely is."""
+    try:
+        cpus = os.sched_getaffinity(int(pid))
+    except OSError:
+        return 0
+    clocks = [read(f"/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_cur_freq") for c in cpus]
+    return max((int(c) // 1000 for c in clocks if c.strip()), default=0)
+
+
 def busy():
     """All-CPU jiffies per CPU actually spent working."""
     out = {}
@@ -192,7 +202,7 @@ def record(directory):
                     "use": {k: round(v, 1) for k, v in use.most_common(12)},
                     "wait": {k: round(v, 1) for k, v in wait.most_common(6)},
                     "main_wait": round(wait["main"], 1),
-                    "faults": nf - pf, **memory(pid), "huge": huge_blocks(),
+                    "faults": nf - pf, **memory(pid), "huge": huge_blocks(), "mhz": game_mhz(pid),
                     "cpu": {c: round((nb[c] - pb.get(c, 0)) / took) for c in nb},
                     "gpu": gpu.read(),
                 }) + "\n")
@@ -227,7 +237,7 @@ def report(path):
             continue
         groups[int(r["t"] // 300)].append(r)
     print("main thread, % of time: CPU used, ready but no CPU free, disk; workers: all busy while main waits")
-    print("start   cpu nocpu  disk | draw cpu | workers cpu  all-busy | faults/s  RSS GB swap MB huge")
+    print("start   cpu nocpu  disk | draw cpu | workers cpu  all-busy | faults/s  RSS GB swap MB huge P-MHz")
     for k in sorted(groups):
         g = groups[k]
         n = len(g)
@@ -241,7 +251,8 @@ def report(path):
               f"{mean(lambda r: named(r, 'UnityGfxDevice')):9.0f} |"
               f"{mean(lambda r: named(r, WORKER)):12.0f}{100 * full:9.1f}% |"
               f"{mean(lambda r: r['faults'] / SPAN):9.0f}{mean(lambda r: r.get('VmRSS', 0)) / 1024:8.1f}"
-              f"{mean(lambda r: r.get('VmSwap', 0)):8.0f}{mean(lambda r: r['huge']):5.0f}")
+              f"{mean(lambda r: r.get('VmSwap', 0)):8.0f}{mean(lambda r: r['huge']):5.0f}"
+              f"{mean(lambda r: r.get('mhz', 0)):6.0f}")
     report_gpu(groups)
     use = collections.Counter()
     n = sum(map(len, groups.values()))

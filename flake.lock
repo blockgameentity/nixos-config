@@ -872,27 +872,6 @@
         "type": "github"
       }
     },
-    "proton-rtsp-wayland-ge": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1789707486,
-        "narHash": "sha256-3ZYzLGdHTcl6I8r1Rh52snIfePcbKqzRPSZIdPBwA4I=",
-        "owner": "Go08er",
-        "repo": "Proton-RTSP-Wayland-GE",
-        "rev": "173de34abeb395fb9a2c9dd50d80fb5eb2113a96",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Go08er",
-        "ref": "v11.1.0-beta.4",
-        "repo": "Proton-RTSP-Wayland-GE",
-        "type": "github"
-      }
-    },
     "ren": {
       "inputs": {
         "crane": [
@@ -968,7 +947,6 @@
         "nixpkgs-apps": "nixpkgs-apps",
         "nixpkgs-nextest": "nixpkgs-nextest",
         "nixpkgs-stable": "nixpkgs-stable",
-        "proton-rtsp-wayland-ge": "proton-rtsp-wayland-ge",
         "ren": "ren",
         "renai": "renai",
         "spar": "spar",

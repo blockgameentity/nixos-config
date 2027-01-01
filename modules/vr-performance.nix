@@ -5,7 +5,8 @@
 # slice/scope (including Steam/steamwebhelper) plus system build units are
 # confined to the E-cores via cgroup v2 cpuset (instantaneous on fork, no
 # polling race). E-cores are frequency-capped to 1.1 GHz to leave the 125 W
-# package budget for VRChat's active P-cores, GPU clocks get a floor, VR memory
+# package budget for VRChat's active P-cores, GPU clocks get a floor and a
+# ceiling below the top boost bins, the GPU power limit drops to 380 W, VR memory
 # is pinned against swap, background slices get tighter memory.high limits to
 # prevent kswapd0/compaction storms, THP switches to madvise, and scx_bpfland is
 # paused for BORE/EEVDF. Everything is saved and restored when Monado stops.
@@ -408,6 +409,12 @@
           ${lib.optionalString (cfg.gpuMinClock != null) ''
             ${nvidia-smi} --lock-gpu-clocks=${toString cfg.gpuMinClock},${toString cfg.gpuMaxClock} || true
           ''}
+          ${lib.optionalString (cfg.gpuPowerLimit != null) ''
+            if [ ! -e "$RUNTIME_DIRECTORY/gpu-power-limit" ]; then
+              ${nvidia-smi} --query-gpu=power.limit --format=csv,noheader,nounits >"$RUNTIME_DIRECTORY/gpu-power-limit" || true
+            fi
+            ${nvidia-smi} --power-limit=${toString cfg.gpuPowerLimit} || true
+          ''}
           ${lib.optionalString (cfg.buildCpus != null) ''
             set_units ${cfg.buildCpus}
             cat ${lib.head buildCpuDirs}/scaling_governor >"$RUNTIME_DIRECTORY/build-governor"
@@ -461,6 +468,12 @@
           fi
           ${lib.optionalString (cfg.gpuMinClock != null) ''
             ${nvidia-smi} --reset-gpu-clocks || true
+          ''}
+          ${lib.optionalString (cfg.gpuPowerLimit != null) ''
+            if [ -r "$RUNTIME_DIRECTORY/gpu-power-limit" ]; then
+              ${nvidia-smi} --power-limit="$(cut -d. -f1 "$RUNTIME_DIRECTORY/gpu-power-limit")" || true
+              rm -f "$RUNTIME_DIRECTORY/gpu-power-limit"
+            fi
           ''}
           ${lib.optionalString (cfg.buildCpus != null) ''
             set_units ""
@@ -616,9 +629,10 @@ in {
     gameMemory = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       # A hard guarantee for what the game really uses, up to this much; the rest
-      # of the system has to do with the remaining RAM and swap. VRChat with 80
-      # players needs 11 GB: at 8G, builds pushed 3.8 GB of it to disk (2026-12-27).
-      default = "12G";
+      # of the system has to do with the remaining RAM and swap. VRChat needs 13-14 GB
+      # with 30 players, 17 with 65 and up to 23 with 80. At 12G, a Unity Editor in the
+      # background pushed up to 8.5 GB of it to swap (2027-01-01).
+      default = "18G";
       description = "Memory of Steam games kept from being swapped out; null for none.";
     };
 
@@ -664,8 +678,20 @@ in {
 
     gpuMaxClock = lib.mkOption {
       type = lib.types.ints.positive;
-      default = 3105;
+      # 3105 MHz is the top of the RTX 4090's clock table, above its stock boost
+      # (~2750 MHz). Locked up to there, a cold card at VR start ran its highest,
+      # highest-voltage bins and twice dropped off the bus (Xid 79) within
+      # seconds of VRChat starting, on 2027-01-01.
+      default = 2700;
       description = "Highest GPU core clock (MHz) while the floor is set.";
+    };
+
+    gpuPowerLimit = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      # 450 W is the RTX 4090's default. A lower limit trims the load spikes
+      # that trip the card's power delivery; VR loses a few percent at most.
+      default = 380;
+      description = "GPU power limit (W) while VR runs, restored afterwards; null leaves it alone.";
     };
   };
 

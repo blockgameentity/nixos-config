@@ -1,0 +1,396 @@
+diff --git a/src/dxvk/dxvk_context.cpp b/src/dxvk/dxvk_context.cpp
+index 28741ea..e4f34b2 100644
+--- a/src/dxvk/dxvk_context.cpp
++++ b/src/dxvk/dxvk_context.cpp
+@@ -6758,6 +6758,15 @@ namespace dxvk {
+     if (unlikely(m_state.cp.pipeline != nullptr))
+       this->unbindComputePipeline();
+ 
++    // Creating the pipeline object needs the shaders' binding layouts. Skip the
++    // draw while a worker is still converting one, rather than wait for it here.
++    if (unlikely(!this->checkShadersConverted()) && m_device->config().enableAsync
++     && this->checkAsyncCompilationCompat()) {
++      m_state.gp.pipeline = nullptr;
++      m_state.gp.flags = DxvkGraphicsPipelineFlags();
++      return false;
++    }
++
+     auto newPipeline = lookupGraphicsPipeline(m_state.gp.shaders);
+     m_state.gp.pipeline = newPipeline;
+ 
+@@ -6812,7 +6821,8 @@ namespace dxvk {
+                 DxvkContextFlag::GpIndependentSets);
+ 
+     // Retrieve and bind actual Vulkan pipeline handle
+-    auto pipelineInfo = m_state.gp.pipeline->getPipelineHandle(m_state.gp.state);
++    auto pipelineInfo = m_state.gp.pipeline->getPipelineHandle(m_state.gp.state,
++      this->checkAsyncCompilationCompat());
+ 
+     if (unlikely(!pipelineInfo.handle))
+       return false;
+@@ -7612,7 +7622,7 @@ namespace dxvk {
+   }
+ 
+ 
+-  void DxvkContext::updateRenderTargets() {
++  void DxvkContext::updateRenderTargets(bool isDraw) {
+     if (m_flags.test(DxvkContextFlag::GpDirtyRenderTargets)) {
+       m_flags.clr(DxvkContextFlag::GpDirtyRenderTargets);
+ 
+@@ -7654,6 +7664,13 @@ namespace dxvk {
+ 
+       m_state.om.framebufferInfo = std::move(fbInfo);
+ 
++      if (isDraw) {
++        const auto now = dxvk::high_resolution_clock::now();
++
++        for (uint32_t i = 0; i < m_state.om.framebufferInfo.numAttachments(); i++)
++          m_state.om.framebufferInfo.getAttachment(i).view->notifyRtBinding(now);
++      }
++
+       m_flags.set(DxvkContextFlag::GpDirtyPipelineState);
+     } else if (m_flags.test(DxvkContextFlag::GpRenderPassNeedsFlush)) {
+       // End render pass to flush pending resolves
+@@ -7661,6 +7678,29 @@ namespace dxvk {
+     }
+   }
+ 
++  bool DxvkContext::checkShadersConverted() const {
++    const auto& shaders = m_state.gp.shaders;
++    bool converted = true;
++
++    for (const auto* shader : { &shaders.vs, &shaders.tcs, &shaders.tes, &shaders.gs, &shaders.fs }) {
++      if (*shader != nullptr && unlikely(!(*shader)->isConverted())) {
++        // No-op if a worker has already been asked to
++        m_common->pipelineManager().requestCompileShader(*shader);
++        converted = false;
++      }
++    }
++
++    return converted;
++  }
++
++  bool DxvkContext::checkAsyncCompilationCompat() const {
++    for (uint32_t i = 0; i < m_state.om.framebufferInfo.numAttachments(); i++) {
++      const auto& view = m_state.om.framebufferInfo.getAttachment(i).view;
++      if (!view->getRtBindingAsyncCompilationCompat())
++        return false;
++    }
++    return true;
++  }
+ 
+   bool DxvkContext::flushDeferredClear(
+     const DxvkImage&              image,
+@@ -8262,7 +8302,7 @@ namespace dxvk {
+     // End render pass if there are pending resolves
+     if (m_flags.any(DxvkContextFlag::GpDirtyRenderTargets,
+                     DxvkContextFlag::GpRenderPassNeedsFlush))
+-      this->updateRenderTargets();
++      this->updateRenderTargets(true);
+ 
+     if (m_flags.test(DxvkContextFlag::GpXfbActive)) {
+       // If transform feedback is active and there is a chance that we might
+diff --git a/src/dxvk/dxvk_context.h b/src/dxvk/dxvk_context.h
+index df247b9..466d0d0 100644
+--- a/src/dxvk/dxvk_context.h
++++ b/src/dxvk/dxvk_context.h
+@@ -1725,7 +1725,7 @@ namespace dxvk {
+     DxvkFramebufferInfo makeFramebufferInfo(
+       const DxvkRenderTargets&      renderTargets);
+ 
+-    void updateRenderTargets();
++    void updateRenderTargets(bool isDraw = false);
+     
+     bool flushDeferredClear(
+       const DxvkImage&              image,
+@@ -1860,6 +1860,10 @@ namespace dxvk {
+     Rc<DxvkSampler> createBlitSampler(
+             VkFilter                  filter);
+ 
++    [[nodiscard]] bool checkShadersConverted() const;
++
++    [[nodiscard]] bool checkAsyncCompilationCompat() const;
++
+     DxvkGraphicsPipeline* lookupGraphicsPipeline(
+       const DxvkGraphicsPipelineShaders&  shaders);
+ 
+diff --git a/src/dxvk/dxvk_graphics.cpp b/src/dxvk/dxvk_graphics.cpp
+index e3f110d..96c20f3 100644
+--- a/src/dxvk/dxvk_graphics.cpp
++++ b/src/dxvk/dxvk_graphics.cpp
+@@ -1107,7 +1107,8 @@ namespace dxvk {
+ 
+ 
+   DxvkGraphicsPipelineHandle DxvkGraphicsPipeline::getPipelineHandle(
+-    const DxvkGraphicsPipelineStateInfo& state) {
++    const DxvkGraphicsPipelineStateInfo& state,
++    const bool                           async) {
+     DxvkGraphicsPipelineInstance* instance = this->findInstance(state);
+ 
+     if (unlikely(!instance)) {
+@@ -1115,6 +1116,9 @@ namespace dxvk {
+       if (!this->validatePipelineState(state, true))
+         return DxvkGraphicsPipelineHandle();
+ 
++      if (async && m_device->config().enableAsync)
++        return this->requestPipelineAsync(state);
++
+       // Prevent other threads from adding new instances and check again
+       std::unique_lock<dxvk::mutex> lock(m_mutex);
+       instance = this->findInstance(state);
+@@ -1139,8 +1143,67 @@ namespace dxvk {
+   }
+ 
+ 
++  DxvkGraphicsPipelineHandle DxvkGraphicsPipeline::requestPipelineAsync(
++    const DxvkGraphicsPipelineStateInfo& state) {
++    std::unique_lock<dxvk::mutex> lock(m_asyncMutex);
++
++    // Workers add the instance before they remove the
++    // request, so check in the opposite order here.
++    if (this->findAsyncRequest(state) != m_asyncRequests.end())
++      return DxvkGraphicsPipelineHandle();
++
++    if (auto* instance = this->findInstance(state))
++      return instance->getHandle();
++
++    // Every skipped draw gets here, but only the first one may queue a
++    // job: others would block more workers on the same pipeline.
++    m_asyncRequests.push_back(state);
++    lock.unlock();
++
++    m_workers->compileGraphicsPipeline(this, state, DxvkPipelinePriority::High);
++    return DxvkGraphicsPipelineHandle();
++  }
++
++
++  bool DxvkGraphicsPipeline::compilePipelineAsync(
++    const DxvkGraphicsPipelineStateInfo& state) {
++    { std::unique_lock<dxvk::mutex> lock(m_asyncMutex);
++
++      if (this->findAsyncRequest(state) == m_asyncRequests.end())
++        return false;
++    }
++
++    DxvkGraphicsPipelineInstance* instance = nullptr;
++
++    { std::unique_lock<dxvk::mutex> lock(m_mutex);
++      instance = this->findInstance(state);
++
++      // Same as on the rendering thread: link quickly if
++      // possible, and leave the optimized variant for later.
++      if (!instance)
++        instance = this->createInstance(state, this->canCreateBasePipeline(state));
++    }
++
++    { std::unique_lock<dxvk::mutex> lock(m_asyncMutex);
++
++      auto entry = this->findAsyncRequest(state);
++
++      if (entry != m_asyncRequests.end())
++        m_asyncRequests.erase(entry);
++    }
++
++    if (!instance->fastHandle.load())
++      m_workers->compileGraphicsPipeline(this, state, DxvkPipelinePriority::Low);
++
++    return true;
++  }
++
++
+   void DxvkGraphicsPipeline::compilePipeline(
+     const DxvkGraphicsPipelineStateInfo& state) {
++    if (this->compilePipelineAsync(state))
++      return;
++
+     if (m_device->config().enableGraphicsPipelineLibrary == Tristate::True)
+       return;
+ 
+diff --git a/src/dxvk/dxvk_graphics.h b/src/dxvk/dxvk_graphics.h
+index f3c37bd..1c5709b 100644
+--- a/src/dxvk/dxvk_graphics.h
++++ b/src/dxvk/dxvk_graphics.h
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
++#include <algorithm>
+ #include <mutex>
++#include <vector>
+ 
+ #include "dxvk_bind_mask.h"
+ #include "dxvk_constant_state.h"
+@@ -586,11 +588,13 @@ namespace dxvk {
+      * Retrieves a pipeline handle for the given pipeline
+      * state. If necessary, a new pipeline will be created.
+      * \param [in] state Pipeline state vector
++     * \param [in] async If \c true, returns no handle until a worker has made one
+      * \returns Pipeline handle and handle type
+      */
+     DxvkGraphicsPipelineHandle getPipelineHandle(
+-      const DxvkGraphicsPipelineStateInfo&    state);
+-    
++      const DxvkGraphicsPipelineStateInfo&    state,
++            bool                              async);
++
+     /**
+      * \brief Compiles a pipeline
+      * 
+@@ -653,6 +657,11 @@ namespace dxvk {
+ 
+     alignas(CACHE_LINE_SIZE)
+     dxvk::mutex                                   m_mutex;
++    alignas(CACHE_LINE_SIZE)
++    dxvk::mutex                                   m_asyncMutex;
++
++    std::vector<DxvkGraphicsPipelineStateInfo>    m_asyncRequests;
++
+     DxvkPipelineVariantTable<
+       DxvkGraphicsPipelineStateInfo,
+       DxvkGraphicsPipelineInstance>               m_pipelines;
+@@ -669,6 +678,17 @@ namespace dxvk {
+       DxvkGraphicsPipelineFastInstanceObject,
+       DxvkHash, DxvkEq> m_fastPipelines;
+ 
++    auto findAsyncRequest(const DxvkGraphicsPipelineStateInfo& state) {
++      return std::find_if(m_asyncRequests.begin(), m_asyncRequests.end(),
++        [&state] (const DxvkGraphicsPipelineStateInfo& other) { return other.eq(state); });
++    }
++
++    DxvkGraphicsPipelineHandle requestPipelineAsync(
++      const DxvkGraphicsPipelineStateInfo& state);
++
++    bool compilePipelineAsync(
++      const DxvkGraphicsPipelineStateInfo& state);
++
+     DxvkGraphicsPipelineInstance* createInstance(
+       const DxvkGraphicsPipelineStateInfo& state,
+             bool                           doCreateBasePipeline);
+diff --git a/src/dxvk/dxvk_image.h b/src/dxvk/dxvk_image.h
+index 7c0378e..f496586 100644
+--- a/src/dxvk/dxvk_image.h
++++ b/src/dxvk/dxvk_image.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include "../util/util_time.h"
++
+ #include "dxvk_descriptor_pool.h"
+ #include "dxvk_fence.h"
+ #include "dxvk_format.h"
+@@ -275,6 +277,41 @@ namespace dxvk {
+           && this->info().format   == view->info().format;
+     }
+ 
++    /**
++     * \brief Notes that the view is being rendered to
++     *
++     * Counts for how many frames the view has been in steady use, which decides
++     * whether draws to it may be skipped while their pipeline compiles. Goes by
++     * time and not by presented frames: in VR the only window is the desktop
++     * mirror, which presents nothing while it is minimized. Uses less than 5 ms
++     * apart are the same frame. Ten seconds without any start over, which is
++     * long enough for a game that froze to still count as rendering steadily.
++     * \param [in] now Current time
++     */
++    void notifyRtBinding(dxvk::high_resolution_clock::time_point now) {
++      if (now - m_rtBindingLast > std::chrono::seconds(10))
++        m_rtBindingCount = 0;
++
++      m_rtBindingLast = now;
++
++      if (!m_rtBindingCount || now - m_rtBindingCounted >= std::chrono::milliseconds(5)) {
++        m_rtBindingCounted = now;
++        m_rtBindingCount += 1;
++      }
++    }
++
++    /**
++     * \brief Checks for async pipeline compatibility
++     *
++     * A target drawn only once, such as a baked texture, would
++     * keep the hole that a skipped draw leaves.
++     * \returns \c true if async compilation is supported
++     */
++    [[nodiscard]] bool getRtBindingAsyncCompilationCompat() const {
++      return m_rtBindingCount > 5;
++    }
++
++
+     /**
+      * \brief Checks whether this view overlaps with another one
+      *
+@@ -329,6 +366,10 @@ namespace dxvk {
+ 
+     std::array<const DxvkDescriptor*, ViewCount> m_views = { };
+ 
++    dxvk::high_resolution_clock::time_point m_rtBindingLast    = { };
++    dxvk::high_resolution_clock::time_point m_rtBindingCounted = { };
++    uint32_t                                m_rtBindingCount   = 0;
++
+     const DxvkDescriptor* createView(VkImageViewType type) const;
+ 
+     void updateViews();
+diff --git a/src/dxvk/dxvk_options.cpp b/src/dxvk/dxvk_options.cpp
+index ed52368..babbd15 100644
+--- a/src/dxvk/dxvk_options.cpp
++++ b/src/dxvk/dxvk_options.cpp
+@@ -1,8 +1,12 @@
+ #include "dxvk_options.h"
+ 
++#include "../util/util_env.h"
++
+ namespace dxvk {
+ 
+   DxvkOptions::DxvkOptions(const Config& config) {
++    enableAsync           = config.getOption<bool>    ("dxvk.enableAsync",            true)
++                         && env::getEnvVar("DXVK_ASYNC") != "0";
+     enableDebugUtils      = config.getOption<bool>    ("dxvk.enableDebugUtils",       false);
+     enableMemoryDefrag    = config.getOption<Tristate>("dxvk.enableMemoryDefrag",     Tristate::Auto);
+     numCompilerThreads    = config.getOption<int32_t> ("dxvk.numCompilerThreads",     0);
+diff --git a/src/dxvk/dxvk_options.h b/src/dxvk/dxvk_options.h
+index 994fa9e..195ab7d 100644
+--- a/src/dxvk/dxvk_options.h
++++ b/src/dxvk/dxvk_options.h
+@@ -36,6 +36,9 @@ namespace dxvk {
+     /// Enables pipeline lifetime tracking
+     Tristate trackPipelineLifetime = Tristate::Auto;
+ 
++    /// Enable async pipelines
++    bool enableAsync = true;
++
+     /// Shader-related options
+     Tristate useRawSsbo = Tristate::Auto;
+ 
+diff --git a/src/dxvk/dxvk_shader.h b/src/dxvk/dxvk_shader.h
+index c3628ba..52e68e5 100644
+--- a/src/dxvk/dxvk_shader.h
++++ b/src/dxvk/dxvk_shader.h
+@@ -291,6 +291,13 @@ namespace dxvk {
+       return m_needsCompile.exchange(false);
+     }
+ 
++    /**
++     * \brief Checks whether layout and metadata are available
++     *
++     * If not, querying them converts the shader on the calling thread.
++     */
++    virtual bool isConverted() const { return true; }
++
+     /**
+      * \brief Queries shader binding layout
+      * \returns Pipeline layout builder
+diff --git a/src/dxvk/dxvk_shader_ir.h b/src/dxvk/dxvk_shader_ir.h
+index a97992f..f83dea8 100644
+--- a/src/dxvk/dxvk_shader_ir.h
++++ b/src/dxvk/dxvk_shader_ir.h
+@@ -138,6 +138,10 @@ namespace dxvk {
+      */
+     DxvkShaderMetadata getShaderMetadata();
+ 
++    bool isConverted() const {
++      return m_convertedIr.load(std::memory_order_acquire);
++    }
++
+     /**
+      * \brief Compiles shader to internal IR
+      */

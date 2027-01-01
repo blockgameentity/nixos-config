@@ -151,10 +151,6 @@
       url = "github:serokell/deploy-rs";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    proton-rtsp-wayland-ge = {
-      url = "github:Go08er/Proton-RTSP-Wayland-GE/v11.1.0-beta.4";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
   outputs =
     {
@@ -189,7 +185,6 @@
       flake-compat,
       lig,
       ren,
-      proton-rtsp-wayland-ge,
       comin,
       deploy-rs,
       ...
@@ -268,7 +263,6 @@
               invokeai
               lig
               ren
-              proton-rtsp-wayland-ge
               comin
               nixos-wsl
               nixpkgs-nextest

@@ -478,11 +478,10 @@ in {
       # Matches vr-performance.nix gameCpus ("0-11") so Unity spawns 5 Job.Worker
       # threads with zero oversubscription; overridable per game in Launch Options.
       export WINE_CPU_TOPOLOGY="''${WINE_CPU_TOPOLOGY:-6:0,2,4,6,8,10}"
-      # Cap DXVK shader-compiler threads on those 6 game P-cores so avatar loads
-      # in crowds do not starve Unity's main + worker threads, keep Graphics
-      # Pipeline Library enabled to minimize pipeline-creation hitches, and cap
-      # DXVK frame queueing to 1 to avoid adding latency when CPU-bound.
-      export DXVK_CONFIG="''${DXVK_CONFIG:-dxvk.numCompilerThreads = 2; dxvk.enableGraphicsPipelineLibrary = True; dxvk.maxFrameLatency = 1}"
+      # Of those six cores, four may compile shaders. VRChat keeps drawing meanwhile
+      # (packages/proton-desu/dxvk-async.nix) and needs the other two: with six its
+      # frames got longer, and with two, avatars took up to 9 s. See "Avatar freezes" in docs/vr.md.
+      export DXVK_CONFIG="''${DXVK_CONFIG:-dxvk.numCompilerThreads = 4}"
     '';
   };
 

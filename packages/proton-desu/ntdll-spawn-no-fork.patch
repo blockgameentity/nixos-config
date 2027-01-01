@@ -1,6 +1,6 @@
-diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
---- a/dlls/ntdll/unix/loader.c	2026-09-16 23:10:31.000000000 +0200
-+++ b/dlls/ntdll/unix/loader.c	2026-12-22 13:45:39.350654347 +0100
+diff -ruN a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+--- a/dlls/ntdll/unix/loader.c	2027-01-01 07:39:58.795685321 +0100
++++ b/dlls/ntdll/unix/loader.c	2027-01-01 07:40:10.488409857 +0100
 @@ -37,6 +37,9 @@
  #include <sys/stat.h>
  #include <sys/mman.h>
@@ -11,25 +11,37 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
  #include <unistd.h>
  #include <malloc.h>
  #include <dlfcn.h>
-@@ -545,15 +548,25 @@
+@@ -482,21 +485,34 @@
  }
  
  
 -static void preloader_exec( char **argv, WORD machine )
 -{
  #ifdef HAVE_WINE_PRELOADER
-+static char *get_preloader( const char *loader, WORD machine )
++/* may replace the loader with the one that goes with the preloader */
++static char *get_preloader( char **loader, WORD machine )
 +{
 +    char *ret = NULL;
 +
  #if !defined(__arm__) && !defined(__aarch64__)
-     if (machine == IMAGE_FILE_MACHINE_AMD64)
--        asprintf( &argv[0], "%s64-preloader", argv[1] );
-+        asprintf( &ret, "%s64-preloader", loader );
+-    const char *p;
++    char *p;
+ 
+     if (machine == IMAGE_FILE_MACHINE_AMD64
+-        && ((p = remove_tail( argv[1], "x86_64-unix/wine" )) || (p = remove_tail( argv[1], "i386-unix/wine64" ))))
++        && ((p = remove_tail( *loader, "x86_64-unix/wine" )) || (p = remove_tail( *loader, "i386-unix/wine64" ))))
+     {
+-        asprintf( &argv[0], "%si386-unix/wine64-preloader", p );
+-        asprintf( &argv[1], "%si386-unix/wine64", p );
++        asprintf( &ret, "%si386-unix/wine64-preloader", p );
++        free( *loader );
++        asprintf( loader, "%si386-unix/wine64", p );
++        free( p );
+     }
      else
  #endif
 -        asprintf( &argv[0], "%s-preloader", argv[1] );
-+        asprintf( &ret, "%s-preloader", loader );
++        asprintf( &ret, "%s-preloader", *loader );
 +    return ret;
 +}
 +#endif
@@ -37,11 +49,11 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +static void preloader_exec( char **argv, WORD machine )
 +{
 +#ifdef HAVE_WINE_PRELOADER
-+    argv[0] = get_preloader( argv[1], machine );
++    argv[0] = get_preloader( &argv[1], machine );
  
  #ifdef __APPLE__
      {
-@@ -585,23 +598,56 @@
+@@ -528,24 +544,60 @@
  }
  
  
@@ -77,6 +89,7 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +                                            const struct pe_image_info *pe_info )
  {
 +    static char noexec[] = "WINELOADERNOEXEC=1";
++    static char winearch[] = "WINEARCH=wow64";
      WORD machine = pe_info->machine;
      ULONGLONG res_start = pe_info->base;
      ULONGLONG res_end = pe_info->base + pe_info->map_size;
@@ -85,15 +98,18 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +    char **src = environ, **env;
 +    struct wineloader_exec *exec;
 +    unsigned int i, count = 0;
++    BOOL force_wow64 = FALSE;
  
      if (pe_info->wine_fakedll) res_start = res_end = 0;
-     if (pe_info->image_flags & IMAGE_FLAGS_ComPlusNativeReady) machine = native_machine;
+     if (pe_info->image_flags & IMAGE_FLAGS_ComPlusNativeReady)
+         machine = is_machine_64bit( native_machine ) ? IMAGE_FILE_MACHINE_AMD64 : native_machine;
  
 -    unsetenv( "WINE_LD_PRELOAD" );
 +    if (!(exec = calloc( 1, sizeof(*exec) ))) return NULL;
 +
 +    while (src[count]) count++;
-+    if (!(env = exec->envp = malloc( (count + 8) * sizeof(*env) ))) goto failed;
++    /* room for the eight variables below and the terminator */
++    if (!(env = exec->envp = malloc( (count + 9) * sizeof(*env) ))) goto failed;
 +    for (i = 0; i < count && src[i]; i++) env[i] = src[i];
 +    env[i] = NULL;
 +
@@ -102,7 +118,7 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
  
      /* HACK: Unset LD_PRELOAD before executing explorer.exe to disable buggy gameoverlayrenderer.so */
      if (ld_preload && argv[2] && !strcmp( argv[2], "C:\\windows\\system32\\explorer.exe" ) &&
-@@ -610,14 +656,19 @@
+@@ -554,14 +606,19 @@
          static char const gorso[] = "gameoverlayrenderer.so";
          static int gorso_len = sizeof(gorso) - 1;
          int len = strlen( ld_preload );
@@ -128,7 +144,7 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
          do
          {
              if (!(next = strchr( tmp, ':' ))) next = tmp + strlen( tmp );
-@@ -631,22 +682,81 @@
+@@ -575,11 +632,19 @@
          }
          while (*next);
  
@@ -138,8 +154,6 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
      }
  
 -    if (ld_preload) setenv( "WINE_LD_PRELOAD", ld_preload, 1 );
--
--    signal( SIGPIPE, SIG_DFL );
 +    if (ld_preload)
 +    {
 +        if (asprintf( &exec->wine_preload, "WINE_LD_PRELOAD=%s", ld_preload ) == -1)
@@ -150,6 +164,22 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +        env_put( env, exec->wine_preload );
 +    }
  
+     /* HACK: NCSOFT PURPLE's VMProtect-packed purple-agent.exe fails its loader check
+      * ("Initialization Error 1") in old-style WoW64, but runs in new WoW64 mode.
+@@ -589,19 +654,75 @@
+         const char *name = argv[2], *p;
+ 
+         for (p = argv[2]; *p; p++) if (*p == '\\' || *p == '/') name = p + 1;
+-        if (!strcasecmp( name, "purple-agent.exe" )) setenv( "WINEARCH", "wow64", 1 );
++        if (!strcasecmp( name, "purple-agent.exe" ))
++        {
++            force_wow64 = TRUE;
++            env_put( env, winearch );
++        }
+     }
+ 
+-    signal( SIGPIPE, SIG_DFL );
+-
 -    snprintf( socket_env, sizeof(socket_env), "WINESERVERSOCKET=%u", socketfd );
 -    snprintf( preloader_reserve, sizeof(preloader_reserve), "WINEPRELOADRESERVE=%x%08x-%x%08x",
 +    snprintf( exec->socket_env, sizeof(exec->socket_env), "WINESERVERSOCKET=%u", socketfd );
@@ -159,11 +189,12 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +    env_put( env, exec->socket_env );
 +    env_put( env, noexec );
 +
-+    exec->loader[0] = get_alternate_wineloader( machine );
++    /* get_alternate_wineloader() has none either for WINEARCH=wow64 in a 64-bit process */
++    if (!is_win64 || !force_wow64) exec->loader[0] = get_alternate_wineloader( machine );
 +    if (!(exec->loader[1] = strdup( wineloader ))) goto failed;
 +#ifdef HAVE_WINE_PRELOADER
 +    for (i = 0; i < 2; i++)
-+        if (exec->loader[i]) exec->preloader[i] = get_preloader( exec->loader[i], machine );
++        if (exec->loader[i]) exec->preloader[i] = get_preloader( &exec->loader[i], machine );
 +#endif
 +    return exec;
 +
@@ -171,8 +202,11 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +    free_wineloader( exec );
 +    return NULL;
 +}
-+
-+
+ 
+-    putenv( preloader_reserve );
+-    putenv( socket_env );
+ 
+-    return loader_exec( argv, machine );
 +/***********************************************************************
 + *           run_wineloader
 + *
@@ -183,9 +217,7 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +void run_wineloader( const struct wineloader_exec *exec, char **argv )
 +{
 +    unsigned int i;
- 
--    putenv( preloader_reserve );
--    putenv( socket_env );
++
 +    for (i = 0; i < 2; i++)
 +    {
 +        if (!exec->loader[i]) continue;
@@ -203,8 +235,7 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
 +void free_wineloader( struct wineloader_exec *exec )
 +{
 +    unsigned int i;
- 
--    return loader_exec( argv, machine );
++
 +    if (!exec) return;
 +    for (i = 0; i < 2; i++)
 +    {
@@ -219,9 +250,9 @@ diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
  }
  
  
-diff -ru a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
---- a/dlls/ntdll/unix/process.c	2026-09-16 23:10:31.000000000 +0200
-+++ b/dlls/ntdll/unix/process.c	2026-12-22 13:45:03.864494253 +0100
+diff -ruN a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+--- a/dlls/ntdll/unix/process.c	2027-01-01 07:39:58.795685321 +0100
++++ b/dlls/ntdll/unix/process.c	2027-01-01 07:40:10.488409857 +0100
 @@ -27,6 +27,11 @@
  
  #include <errno.h>
@@ -234,7 +265,7 @@ diff -ru a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
  #include <signal.h>
  #include <stdarg.h>
  #include <stdio.h>
-@@ -402,68 +407,181 @@
+@@ -399,68 +404,181 @@
  
  
  /***********************************************************************
@@ -459,7 +490,7 @@ diff -ru a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
      return status;
  }
  
-@@ -567,10 +685,9 @@
+@@ -564,10 +682,9 @@
  static NTSTATUS fork_and_exec( OBJECT_ATTRIBUTES *attr, const char *unix_name, int unixdir,
                                 const RTL_USER_PROCESS_PARAMETERS *params )
  {
@@ -472,7 +503,7 @@ diff -ru a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
  
  #ifdef HAVE_PIPE2
      if (pipe2( fd, O_CLOEXEC ) == -1)
-@@ -589,69 +706,28 @@
+@@ -586,69 +703,28 @@
          isatty(1) && is_unix_console_handle( params->hStdOutput ))
          stdout_fd = 1;
  
@@ -559,10 +590,10 @@ diff -ru a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
      if (stdin_fd != -1 && stdin_fd != 0) close( stdin_fd );
      if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
      return status;
-diff -ru a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
---- a/dlls/ntdll/unix/unix_private.h	2026-09-16 23:10:31.000000000 +0200
-+++ b/dlls/ntdll/unix/unix_private.h	2026-12-22 13:45:05.835558691 +0100
-@@ -228,7 +228,22 @@
+diff -ruN a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+--- a/dlls/ntdll/unix/unix_private.h	2027-01-01 07:39:58.795685321 +0100
++++ b/dlls/ntdll/unix/unix_private.h	2027-01-01 07:40:10.488409857 +0100
+@@ -234,7 +234,22 @@
                                    const RTL_USER_PROCESS_PARAMETERS *params,
                                    const struct pe_image_info *pe_info, DWORD *info_size );
  extern char *get_alternate_wineloader( WORD machine );
@@ -584,5 +615,5 @@ diff -ru a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
 +extern void run_wineloader( const struct wineloader_exec *exec, char **argv );
 +extern void free_wineloader( struct wineloader_exec *exec );
  extern NTSTATUS load_builtin( const struct pe_image_info *image_info, UNICODE_STRING *nt_name,
-                               ANSI_STRING *exp_name, USHORT machine, SECTION_IMAGE_INFORMATION *info,
-                               void **module, SIZE_T *size, ULONG_PTR limit_low, ULONG_PTR limit_high, off_t offset );
+                               ANSI_STRING *exp_name, void *version_res, ULONG version_len,
+                               USHORT machine, SECTION_IMAGE_INFORMATION *info,
