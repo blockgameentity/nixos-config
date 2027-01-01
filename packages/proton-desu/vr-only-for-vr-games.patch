@@ -1,16 +1,20 @@
 Proton asks the OpenXR runtime for its Vulkan extensions in every program, also in the
 d3ddriverquery64 that Steam runs when it starts. Monado is socket activated, so the
 question alone turned on the headset and the base stations. Now only games that
-come with OpenVR or OpenXR ask. PROTON_VR=1 or 0 in the launch options overrules it.
+come with OpenVR or OpenXR ask, and not with --no-vr. PROTON_VR=1 or 0 in the launch options overrules it.
 --- a/proton
 +++ b/proton
-@@ -545,6 +545,36 @@
+@@ -545,6 +545,40 @@
  def unix_to_nt_file_name(path):
      return '\\??\\unix' + path
  
 +def game_has_vr():
 +    if os.environ.get('PROTON_VR', '') in ('0', '1'):
 +        return os.environ['PROTON_VR'] == '1'
++
++    # VRChat's desktop mode, a choice in Steam's launch menu.
++    if '--no-vr' in sys.argv:
++        return False
 +
 +    # Not set for the programs Steam runs for itself.
 +    root = os.environ.get('STEAM_COMPAT_INSTALL_PATH', '')
@@ -41,7 +45,7 @@ come with OpenVR or OpenXR ask. PROTON_VR=1 or 0 in the launch options overrules
  def setup_openvr_paths():
      if 'VR_PATHREG_OVERRIDE' in g_session.env:
          openvr_paths = g_session.env['VR_PATHREG_OVERRIDE']
-@@ -3388,6 +3418,9 @@
+@@ -3388,6 +3422,9 @@
  
      g_session.init_session(sys.argv[1] != "runinprefix")
  

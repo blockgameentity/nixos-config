@@ -214,7 +214,8 @@ native Wayland, with three changes. It replaced the Proton-RTSP fork in January 
   thread from 263 to 28 ms (measured with the fork).
 - Only games that come with OpenVR or OpenXR ask for a headset. Steam runs a small
   Windows program with our Proton every time it starts, and Proton asked Monado's socket
-  for it: starting Steam turned on the headset and the base stations. `PROTON_VR=1
+  for it: starting Steam turned on the headset and the base stations. VRChat's desktop mode
+  (`--no-vr`) does not ask either. `PROTON_VR=1
   %command%` is for a VR game it does not recognize, `PROTON_VR=0 %command%` for a game
   with optional VR that should stay on the desktop. Other Proton versions still wake Monado.
 

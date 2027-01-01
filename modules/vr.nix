@@ -481,7 +481,8 @@ in {
       # Of those six cores, four may compile shaders. VRChat keeps drawing meanwhile
       # (packages/proton-desu/dxvk-async.nix) and needs the other two: with six its
       # frames got longer, and with two, avatars took up to 9 s. See "Avatar freezes" in docs/vr.md.
-      export DXVK_CONFIG="''${DXVK_CONFIG:-dxvk.numCompilerThreads = 4}"
+      # One frame in the queue keeps the input delay low when playing on the desktop.
+      export DXVK_CONFIG="''${DXVK_CONFIG:-dxvk.numCompilerThreads = 4; dxvk.maxFrameLatency = 1}"
     '';
   };
 
